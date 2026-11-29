@@ -1,12 +1,14 @@
 package com.greenlink.admin.adapter.in.web;
 
 import com.greenlink.admin.adapter.in.web.dto.CreateOrderRequest;
+import com.greenlink.admin.adapter.in.web.dto.PreviewOrderAmountRequest;
 import com.greenlink.admin.adapter.in.web.dto.PriceAdjustmentRequest;
 import com.greenlink.admin.adapter.in.web.dto.ReasonRequest;
 import com.greenlink.admin.adapter.in.web.dto.UpdateOrderRequest;
 import com.greenlink.admin.adapter.in.web.dto.UpdateOrderStatusRequest;
 import com.greenlink.core.application.common.dto.PageResult;
 import com.greenlink.core.application.order.dto.CreateOrderCommand;
+import com.greenlink.core.application.order.dto.OrderAmountPreview;
 import com.greenlink.core.application.order.dto.OrderResult;
 import com.greenlink.core.application.order.dto.UpdateOrderCommand;
 import com.greenlink.core.application.orderhistory.dto.OrderHistoryResult;
@@ -15,6 +17,7 @@ import com.greenlink.core.application.order.usecase.CreateOrderUseCase;
 import com.greenlink.core.application.order.usecase.DeleteOrderUseCase;
 import com.greenlink.core.application.order.usecase.GetOrderUseCase;
 import com.greenlink.core.application.order.usecase.GetOrdersUseCase;
+import com.greenlink.core.application.order.usecase.PreviewOrderAmountUseCase;
 import com.greenlink.core.application.order.usecase.UpdateOrderStatusUseCase;
 import com.greenlink.core.application.order.usecase.UpdateOrderUseCase;
 import com.greenlink.core.application.orderhistory.usecase.GetOrderHistoryUseCase;
@@ -56,6 +59,7 @@ public class OrderController {
     private final RequestPriceAdjustmentUseCase requestPriceAdjustmentUseCase;
     private final DecidePriceAdjustmentUseCase decidePriceAdjustmentUseCase;
     private final GetPriceAdjustmentsUseCase getPriceAdjustmentsUseCase;
+    private final PreviewOrderAmountUseCase previewOrderAmountUseCase;
 
     public OrderController(GetOrdersUseCase getOrdersUseCase,
                            GetOrderUseCase getOrderUseCase,
@@ -68,7 +72,8 @@ public class OrderController {
                            SendDeliveryAlimtalkUseCase sendDeliveryAlimtalkUseCase,
                            RequestPriceAdjustmentUseCase requestPriceAdjustmentUseCase,
                            DecidePriceAdjustmentUseCase decidePriceAdjustmentUseCase,
-                           GetPriceAdjustmentsUseCase getPriceAdjustmentsUseCase) {
+                           GetPriceAdjustmentsUseCase getPriceAdjustmentsUseCase,
+                           PreviewOrderAmountUseCase previewOrderAmountUseCase) {
         this.getOrdersUseCase = getOrdersUseCase;
         this.getOrderUseCase = getOrderUseCase;
         this.createOrderUseCase = createOrderUseCase;
@@ -81,6 +86,7 @@ public class OrderController {
         this.requestPriceAdjustmentUseCase = requestPriceAdjustmentUseCase;
         this.decidePriceAdjustmentUseCase = decidePriceAdjustmentUseCase;
         this.getPriceAdjustmentsUseCase = getPriceAdjustmentsUseCase;
+        this.previewOrderAmountUseCase = previewOrderAmountUseCase;
     }
 
     @GetMapping
@@ -142,7 +148,8 @@ public class OrderController {
                 receiverName, messageStatus, ribbonLeft, resolvedDeleted,
                 address, recipientName, vendorName, orderingCompanyName, sortBy, sortDir,
                 resolvedCompletedAtFrom, resolvedCompletedAtTo);
-        PageResult<OrderResult> result = isVendor
+        boolean vendorView = isVendor || isSuperVendorView(auth, view);
+        PageResult<OrderResult> result = vendorView
                 ? getOrdersUseCase.getVendorOrdersPaged(condition, PageRequest.of(page, size))
                 : getOrdersUseCase.getOrdersPaged(condition, PageRequest.of(page, size));
         if (isVendor) {
@@ -156,9 +163,13 @@ public class OrderController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<OrderResult> getOne(@PathVariable Long id, Authentication auth) {
+    public ResponseEntity<OrderResult> getOne(@PathVariable Long id,
+                                              @RequestParam(required = false) String view,
+                                              Authentication auth) {
         OrderResult result = getOrderUseCase.getOrder(id, hasRole(auth, "ROLE_SUPER_ADMIN"));
-        return ResponseEntity.ok(isVendorFor(auth, result) ? maskPhones(result).toVendorView() : forOrderingCaller(auth, result));
+        if (isVendorFor(auth, result)) return ResponseEntity.ok(maskPhones(result).toVendorView());
+        if (isSuperVendorView(auth, view)) return ResponseEntity.ok(result.toVendorView());
+        return ResponseEntity.ok(forOrderingCaller(auth, result));
     }
 
     @PostMapping
@@ -174,6 +185,22 @@ public class OrderController {
         if (hasRole(auth, "ROLE_ORDERING")) cmd = cmd.withVendorAmount(null);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(forOrderingCaller(auth, createOrderUseCase.createOrder(cmd)));
+    }
+
+    @PostMapping("/amount-preview")
+    public ResponseEntity<OrderAmountPreview> previewAmount(Authentication auth,
+                                                            @RequestBody @Valid PreviewOrderAmountRequest req) {
+        if (!hasRole(auth, "ROLE_SUPER_ADMIN")) {
+            if (!hasRole(auth, "ROLE_ORDERING")) return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+            if (req.orderId() != null) {
+                Long callerCompanyId = (auth instanceof org.springframework.security.authentication.UsernamePasswordAuthenticationToken token
+                        && token.getDetails() instanceof Long cid) ? cid : null;
+                if (callerCompanyId == null || !callerCompanyId.equals(getOrderUseCase.getOrder(req.orderId()).orderingCompanyId())) {
+                    return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+                }
+            }
+        }
+        return ResponseEntity.ok(previewOrderAmountUseCase.preview(req.toCommand()));
     }
 
     @PutMapping("/{id}")
@@ -222,14 +249,18 @@ public class OrderController {
     }
 
     @GetMapping("/{id}/history")
-    public ResponseEntity<List<OrderHistoryResult>> getHistory(@PathVariable Long id, Authentication auth) {
+    public ResponseEntity<List<OrderHistoryResult>> getHistory(@PathVariable Long id,
+                                                               @RequestParam(required = false) String view,
+                                                               Authentication auth) {
         boolean isVendor = hasRole(auth, "ROLE_VENDOR")
                 && (!hasRole(auth, "ROLE_ORDERING") || isVendorFor(auth, getOrderUseCase.getOrder(id)));
+        boolean superVendorView = isSuperVendorView(auth, view);
         List<OrderHistoryResult> history = getOrderHistoryUseCase.getHistory(id);
-        if (isVendor) {
+        if (isVendor || superVendorView) {
             history = history.stream()
                     .map(h -> new OrderHistoryResult(h.id(), h.orderId(), h.action(),
-                            hideFeeAmounts(maskPhone(h.detail())), h.actorCompany(), h.actorName(), h.actorAdminId(), h.createdAt()))
+                            hideFeeAmounts(isVendor ? maskPhone(h.detail()) : h.detail()),
+                            h.actorCompany(), h.actorName(), h.actorAdminId(), h.createdAt()))
                     .toList();
         }
         return ResponseEntity.ok(history);
@@ -277,12 +308,13 @@ public class OrderController {
     }
 
     @GetMapping("/{id}/price-adjustments")
-    public ResponseEntity<List<PriceAdjustmentResult>> getPriceAdjustments(Authentication auth, @PathVariable Long id) {
+    public ResponseEntity<List<PriceAdjustmentResult>> getPriceAdjustments(Authentication auth, @PathVariable Long id,
+                                                                           @RequestParam(required = false) String view) {
         boolean superAdmin = hasRole(auth, "ROLE_SUPER_ADMIN");
         OrderResult order = getOrderUseCase.getOrder(id, superAdmin);
         if (!superAdmin && !canViewAdjustments(auth, order)) return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         List<PriceAdjustmentResult> adjustments = getPriceAdjustmentsUseCase.getAdjustments(id);
-        if (isVendorFor(auth, order)) {
+        if (isVendorFor(auth, order) || isSuperVendorView(auth, view)) {
             Long fee = order.vendorFee();
             adjustments = adjustments.stream().map(a -> a.toVendorView(fee)).toList();
         }
@@ -323,6 +355,11 @@ public class OrderController {
         if (!hasRole(auth, "ROLE_VENDOR")) return false;
         if (!hasRole(auth, "ROLE_ORDERING")) return true;
         return order.vendorId() != null && order.vendorId().equals(Long.parseLong(String.valueOf(auth.getPrincipal())));
+    }
+
+    /** 수주목록 화면(view=VENDOR)에서는 슈퍼관리자도 수주사와 동일한 금액 시점으로 본다. */
+    private static boolean isSuperVendorView(Authentication auth, String view) {
+        return hasRole(auth, "ROLE_SUPER_ADMIN") && "VENDOR".equalsIgnoreCase(view);
     }
 
     private static boolean hasRole(Authentication auth, String role) {

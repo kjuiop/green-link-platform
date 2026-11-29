@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { OrderStatusBadge, DeliveryTimeTypeBadge } from '@/components/common/StatusBadge'
 import { X, GripHorizontal } from 'lucide-react'
 import { useOrderDetail, LoadedOrderDetail } from '@/components/common/useOrderDetail'
+import type { OrderView } from '@/lib/api/orderApi'
 import {
   OrderActionButtons, SaveErrorBanner,
   BasicInfoCard, DeliveryInfoCard, RibbonCard, ContactCard, MemoCard,
@@ -19,11 +20,12 @@ interface Props {
   onClose: () => void
   onFocus: () => void
   onUpdated?: () => void
+  view?: OrderView
 }
 
 const POPUP_OVERLAY = 'absolute inset-0 z-10 flex items-center justify-center rounded-lg bg-black/50'
 
-export function OrderDetailPopup({ orderId, zIndex, initialOffset = 0, onClose, onFocus, onUpdated }: Props) {
+export function OrderDetailPopup({ orderId, zIndex, initialOffset = 0, onClose, onFocus, onUpdated, view }: Props) {
   const [pos, setPos] = useState(() => {
     if (typeof window === 'undefined') return { x: 60 + initialOffset * 32, y: 40 + initialOffset * 32 }
     return {
@@ -35,7 +37,7 @@ export function OrderDetailPopup({ orderId, zIndex, initialOffset = 0, onClose, 
   posRef.current = pos
   const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null)
 
-  const detail = useOrderDetail(orderId, { onUpdated, onClose })
+  const detail = useOrderDetail(orderId, { onUpdated, onClose, view })
   const { order, draft, loading, loadError } = detail
 
   useEffect(() => {

@@ -6,7 +6,10 @@ import com.greenlink.core.application.order.dto.DeliveryShareResult;
 import com.greenlink.core.application.order.dto.OrderItemCommand;
 import com.greenlink.core.application.order.dto.OrderItemResult;
 import com.greenlink.core.application.order.dto.OrderResult;
+import com.greenlink.core.application.order.dto.OrderAmountPreview;
 import com.greenlink.core.application.order.dto.PendingAdjustment;
+import com.greenlink.core.application.order.dto.PreviewOrderAmountCommand;
+import com.greenlink.core.application.order.usecase.PreviewOrderAmountUseCase;
 import com.greenlink.core.domain.order.model.OrderSearchCondition;
 import com.greenlink.core.application.order.dto.UpdateOrderCommand;
 import com.greenlink.core.application.order.usecase.CreateOrderUseCase;
@@ -69,7 +72,7 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class OrderService implements CreateOrderUseCase, GetOrderUseCase,
         GetOrdersUseCase, UpdateOrderUseCase, UpdateOrderStatusUseCase,
-        DeleteOrderUseCase, GetDeliveryShareUseCase {
+        DeleteOrderUseCase, GetDeliveryShareUseCase, PreviewOrderAmountUseCase {
 
     private static final Map<OrderStatus, String> STATUS_LABEL = Map.of(
             OrderStatus.PENDING,   "발주대기",
@@ -463,6 +466,29 @@ public class OrderService implements CreateOrderUseCase, GetOrderUseCase,
             }
         }
         return result;
+    }
+
+    @Override
+    public OrderAmountPreview preview(PreviewOrderAmountCommand cmd) {
+        Long vendorCompanyId = cmd.vendorId() != null
+                ? adminRepository.findById(cmd.vendorId()).map(Admin::getCompanyId).orElse(null)
+                : null;
+        List<OrderItemCommand> commands = toItemCommands(null, cmd.productId(), null, cmd.quantity());
+        List<OrderItem> items;
+        long adjustAmount = 0L;
+        if (cmd.orderId() != null) {
+            Order order = findActiveOrder(cmd.orderId());
+            adjustAmount = order.getAdjustAmount();
+            List<OrderItem> beforeItems = loadItems(order);
+            items = isSameSelection(order, cmd.vendorId(), beforeItems, commands)
+                    ? beforeItems
+                    : orderItemPricer.price(vendorCompanyId, commands).items();
+        } else {
+            items = orderItemPricer.price(vendorCompanyId, commands).items();
+        }
+        long amount = items.stream().mapToLong(OrderItem::getAmount).sum();
+        long extraCost = cmd.extraCost() != null ? cmd.extraCost() : 0L;
+        return new OrderAmountPreview(items.get(0).getUnitPrice(), amount, adjustAmount, amount + extraCost + adjustAmount);
     }
 
     @Override
