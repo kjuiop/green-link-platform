@@ -5,7 +5,12 @@ on:
     branches:
       - main
     paths:
-      - 'backend/**'
+      - 'backend/green-link-core/**'
+      - 'backend/green-link-admin-api/**'
+      - 'backend/build.gradle'
+      - 'backend/settings.gradle'
+      - 'backend/gradle/**'
+      - '.github/workflows/deploy-backend-prod.yml'
   workflow_dispatch:
 
 jobs:

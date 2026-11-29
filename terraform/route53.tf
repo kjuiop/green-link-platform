@@ -35,3 +35,20 @@ resource "aws_route53_record" "dev_api" {
   ttl     = 300
   records = [aws_eip.backend.public_ip]
 }
+
+# shop-api (EC2, nginx → 8082/8083)
+resource "aws_route53_record" "shop_api" {
+  zone_id = data.aws_route53_zone.main.zone_id
+  name    = "shop-api.${var.domain_name}"
+  type    = "A"
+  ttl     = 300
+  records = [aws_eip.backend.public_ip]
+}
+
+resource "aws_route53_record" "dev_shop_api" {
+  zone_id = data.aws_route53_zone.main.zone_id
+  name    = "dev-shop-api.${var.domain_name}"
+  type    = "A"
+  ttl     = 300
+  records = [aws_eip.backend.public_ip]
+}

@@ -64,9 +64,11 @@ logs-front:
 
 # ── EC2 환경변수 동기화 ──────────────────────────────────────────────────────
 sync-env:
-	ssh -i $(SERVER_KEY) $(SERVER_USER)@$(SERVER_HOST) "mkdir -p $(SERVER_DIR)/logs/dev $(SERVER_DIR)/logs/prod"
+	ssh -i $(SERVER_KEY) $(SERVER_USER)@$(SERVER_HOST) "mkdir -p $(SERVER_DIR)/logs/dev $(SERVER_DIR)/logs/prod $(SERVER_DIR)/logs/shop-dev $(SERVER_DIR)/logs/shop-prod"
 	scp -i $(SERVER_KEY) .env.dev  $(SERVER_USER)@$(SERVER_HOST):$(SERVER_DIR)/.env.dev
 	scp -i $(SERVER_KEY) .env.prod $(SERVER_USER)@$(SERVER_HOST):$(SERVER_DIR)/.env.prod
+	scp -i $(SERVER_KEY) .env.shop.dev  $(SERVER_USER)@$(SERVER_HOST):$(SERVER_DIR)/.env.shop.dev
+	scp -i $(SERVER_KEY) .env.shop.prod $(SERVER_USER)@$(SERVER_HOST):$(SERVER_DIR)/.env.shop.prod
 	@echo "env files synced to $(SERVER_HOST):$(SERVER_DIR)"
 
 # ── EC2 배포 (운영) ──────────────────────────────────────────────────────────
