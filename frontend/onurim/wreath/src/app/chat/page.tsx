@@ -59,7 +59,9 @@ function reducer(state: ChatState, action: Action): ChatState {
       const evidence = { ...state.event.evidence }
       if (action.evidence) evidence[action.slot] = action.evidence
       else delete evidence[action.slot]
-      const event = { ...state.event, ...action.patch, evidence }
+      if (action.slot === 'venueName' || action.slot === 'region') delete evidence.region
+      const staleAddress = action.slot === 'venueName' || action.slot === 'region' ? { address: '' } : {}
+      const event = { ...state.event, ...action.patch, ...staleAddress, evidence }
       const skipped = state.skipped.filter((slot) => slot !== action.slot)
       const messages: ChatMessage[] = [...state.messages, { role: 'user', text: action.userText }]
       if (action.echo) messages.push({ role: 'ai', text: action.echo })
@@ -153,13 +155,13 @@ function ChatView({ initial }: { initial: EventInfo }) {
                 userText: candidate.label,
               })
             }
-            onSubmit={(value, typed) =>
+            onSubmit={(value, typed, interpreted) =>
               dispatch({
                 type: 'answer',
                 slot: 'scheduledAt',
                 patch: { scheduledAt: value },
                 userText: typed,
-                echo: typed === '달력으로 선택' ? undefined : `${formatScheduledAt(value)}(으)로 이해했어요.`,
+                echo: interpreted ? `${formatScheduledAt(value)}(으)로 이해했어요.` : undefined,
               })
             }
           />

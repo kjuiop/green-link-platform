@@ -15,14 +15,21 @@ export default function HomePage() {
   const [text, setText] = useState('')
   const [imageName, setImageName] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const [failed, setFailed] = useState(false)
 
   async function submit() {
     const input = text.trim()
     if ((!input && !imageName) || loading) return
     setLoading(true)
-    const { event } = await readEvent({ text: input, imageName })
-    setDraft({ event, vendor: null, product: null })
-    router.push('/chat')
+    setFailed(false)
+    try {
+      const { event } = await readEvent({ text: input, imageName })
+      setDraft({ event, vendor: null, product: null })
+      router.push('/chat')
+    } catch {
+      setFailed(true)
+      setLoading(false)
+    }
   }
 
   function startManual() {
@@ -51,6 +58,12 @@ export default function HomePage() {
           onSubmit={submit}
           loading={loading}
         />
+
+        {failed && (
+          <p role="alert" className="mt-4 text-sm text-red-600">
+            읽는 중 문제가 생겼어요. 잠시 후 다시 시도하거나 아래 방법으로 직접 알려 주세요.
+          </p>
+        )}
 
         <div className="mt-6 space-y-3">
           <button

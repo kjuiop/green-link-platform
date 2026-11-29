@@ -6,6 +6,7 @@ import { Chips, inputClass } from '@/components/Field'
 import { RegionPicker } from '@/components/RegionPicker'
 import { interpretAnswer } from '@/lib/api/wreathApi'
 import { EVENT_KINDS } from '@/lib/event'
+import { formatScheduledAt } from '@/lib/format'
 import type { EventKind, ScheduleCandidate } from '@/types/wreath'
 
 const primaryButton =
@@ -86,7 +87,7 @@ export function RegionAnswer({ onSubmit }: { onSubmit: (sido: string, sigungu: s
 interface ScheduleAnswerProps {
   candidates: ScheduleCandidate[]
   onPickCandidate: (candidate: ScheduleCandidate) => void
-  onSubmit: (value: string, typed: string) => void
+  onSubmit: (value: string, typed: string, interpreted: boolean) => void
 }
 
 export function ScheduleAnswer({ candidates, onPickCandidate, onSubmit }: ScheduleAnswerProps) {
@@ -103,7 +104,7 @@ export function ScheduleAnswer({ candidates, onPickCandidate, onSubmit }: Schedu
     setFailed(false)
     try {
       const value = await interpretAnswer('scheduledAt', text)
-      if (value) onSubmit(value, text)
+      if (value) onSubmit(value, text, true)
       else setFailed(true)
     } finally {
       setPending(false)
@@ -161,7 +162,7 @@ export function ScheduleAnswer({ candidates, onPickCandidate, onSubmit }: Schedu
           <button
             type="button"
             disabled={!picked}
-            onClick={() => onSubmit(picked, '달력으로 선택')}
+            onClick={() => onSubmit(picked, formatScheduledAt(picked), false)}
             aria-label="보내기"
             className={primaryButton}
           >
