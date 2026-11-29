@@ -4,7 +4,6 @@ import com.greenlink.admin.adapter.out.persistence.order.QOrderJpaEntity;
 import com.greenlink.core.domain.order.model.Order;
 import com.greenlink.core.domain.order.model.OrderStatus;
 import com.greenlink.core.domain.settlement.port.SettlementQueryPort;
-import com.querydsl.core.types.dsl.CaseBuilder;
 import com.querydsl.core.types.dsl.NumberExpression;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import org.springframework.stereotype.Repository;
@@ -55,8 +54,7 @@ public class SettlementQueryRepository implements SettlementQueryPort {
         return queryFactory
                 .select(o.orderingCompanyId,
                         o.count(),
-                        orderTotal.sum(),
-                        o.vendorAmount.coalesce(0L).sum())
+                        orderTotal.sum())
                 .from(o)
                 .where(o.status.eq(OrderStatus.DELIVERED)
                         .and(o.completedAt.goe(fromDate))
@@ -70,7 +68,7 @@ public class SettlementQueryRepository implements SettlementQueryPort {
                         t.get(o.orderingCompanyId),
                         nvl(t.get(o.count())),
                         nvl(t.get(orderTotal.sum())),
-                        nvl(t.get(o.vendorAmount.coalesce(0L).sum()))
+                        0L
                 ))
                 .toList();
     }
@@ -113,7 +111,7 @@ public class SettlementQueryRepository implements SettlementQueryPort {
         return new OrderSettlementRaw(
                 o.getId(), o.getOrderNumber(), counterpartCompanyId,
                 o.getProductName(), o.getPlaceName(), o.getOrdererName(),
-                o.getCompletedAt(), orderAmount, o.getVendorAmount(),
+                o.getCompletedAt(), orderAmount,
                 o.getExtraCost(), o.getVendorFee(), o.getAdjustAmount()
         );
     }
@@ -123,11 +121,9 @@ public class SettlementQueryRepository implements SettlementQueryPort {
         return o.amount.add(o.extraCost.coalesce(0L)).add(o.adjustAmount.coalesce(0L));
     }
 
-    /** 수주사 정산금액: vendorAmount 스냅샷 우선, null이면 발주금액 − vendorFee */
+    /** 수주사 정산금액 = 발주금액 − vendorFee */
     private static NumberExpression<Long> effectiveVendorAmount(QOrderJpaEntity o) {
-        return new CaseBuilder()
-                .when(o.vendorAmount.isNotNull()).then(o.vendorAmount)
-                .otherwise(orderTotal(o).subtract(o.vendorFee.coalesce(0L)));
+        return orderTotal(o).subtract(o.vendorFee.coalesce(0L));
     }
 
     private static long nvl(Long v) { return v != null ? v : 0L; }

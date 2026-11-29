@@ -12,7 +12,7 @@ class OrderAdjustAmountTest {
     private Order order(OrderStatus status, long amount, Long extraCost) {
         return Order.of(
                 1L, "DF-1", 1L, 10L, 20L, status,
-                null, "상품", 1, amount, null, extraCost, null,
+                null, "상품", 1, amount, extraCost, null,
                 "2026-10-23", "FIXED", "14", "00", null,
                 "주소", null, null, null, null, null,
                 null, null, null, "주문자", "010-1111-2222",

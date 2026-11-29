@@ -20,7 +20,6 @@ public interface SettlementQueryPort {
             String ordererName,
             String completedAt,
             long orderAmount,
-            Long vendorAmount,
             Long extraCost,
             Long vendorFee,
             long adjustAmount

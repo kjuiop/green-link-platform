@@ -15,7 +15,7 @@ class OrderSheetFactoryTest {
     private Order order(String timeType, String hour, String minute, String custom, String recipient) {
         return Order.of(
                 10L, "DF-1", 1L, 100L, 200L, OrderStatus.ACCEPTED,
-                null, "장미", 1, 50000L, null, 5000L, 55000L,
+                null, "장미", 1, 50000L, 5000L, 55000L,
                 "2026-11-21", timeType, hour, minute, custom,
                 "서울시 강남구", "101호", "생일", "그랜드볼룸", "A홀", null,
                 "축하합니다", "홍길동", null, "주문자", "010-1234-5678",

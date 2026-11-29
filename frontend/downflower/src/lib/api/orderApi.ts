@@ -25,7 +25,6 @@ type BackendOrder = {
   productName: string
   quantity: number
   amount: number
-  vendorAmount: number | null
   extraCost: number | null
   adjustAmount: number | null
   pendingAdjustment: PendingAdjustment | null
@@ -74,7 +73,6 @@ export type CreateOrderPayload = {
   productName: string
   quantity: number
   amount: number
-  vendorAmount?: number
   extraCost?: number
   deliveryDate: string
   deliveryTimeType: string
@@ -121,7 +119,6 @@ function toFrontend(o: BackendOrder): Order {
     productName: o.productName,
     quantity: o.quantity,
     amount: o.amount,
-    vendorAmount: o.vendorAmount ?? undefined,
     extraCost: o.extraCost ?? undefined,
     adjustAmount: o.adjustAmount ?? 0,
     pendingAdjustment: o.pendingAdjustment ?? undefined,
@@ -249,10 +246,36 @@ function refreshMemberSummary() {
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('member-summary-refresh'))
 }
 
-export async function fetchOrder(id: string): Promise<Order> {
-  const res = await fetchWithAuth(`/api/orders/${id}`, { headers: authHeaders() })
+export type OrderView = 'ORDERING' | 'VENDOR'
+
+function viewQuery(view?: OrderView): string {
+  return view ? `?view=${view}` : ''
+}
+
+export async function fetchOrder(id: string, view?: OrderView): Promise<Order> {
+  const res = await fetchWithAuth(`/api/orders/${id}${viewQuery(view)}`, { headers: authHeaders() })
   if (!res.ok) throw new Error('발주 정보를 불러오지 못했습니다.')
   return toFrontend(await res.json())
+}
+
+export type AmountPreview = { unitPrice: number; amount: number; adjustAmount: number; totalAmount: number }
+
+export type AmountPreviewPayload = {
+  orderId?: number
+  vendorId: number
+  productId: number
+  quantity: number
+  extraCost?: number
+}
+
+export async function previewOrderAmount(payload: AmountPreviewPayload): Promise<AmountPreview> {
+  const res = await fetchWithAuth('/api/orders/amount-preview', {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify(payload),
+  })
+  if (!res.ok) throw new Error('금액을 계산하지 못했습니다.')
+  return res.json()
 }
 
 export async function createOrder(payload: CreateOrderPayload): Promise<Order> {
@@ -337,8 +360,8 @@ export type OrderHistoryItem = {
   createdAt: string
 }
 
-export async function fetchOrderHistory(orderId: string): Promise<OrderHistoryItem[]> {
-  const res = await fetchWithAuth(`/api/orders/${orderId}/history`, { headers: authHeaders() })
+export async function fetchOrderHistory(orderId: string, view?: OrderView): Promise<OrderHistoryItem[]> {
+  const res = await fetchWithAuth(`/api/orders/${orderId}/history${viewQuery(view)}`, { headers: authHeaders() })
   if (!res.ok) throw new Error('이력을 불러오지 못했습니다.')
   return res.json()
 }
@@ -506,8 +529,8 @@ async function adjustmentRequest<T>(path: string, method: 'GET' | 'POST', body: 
   return res.json()
 }
 
-export function fetchPriceAdjustments(orderId: string): Promise<PriceAdjustment[]> {
-  return adjustmentRequest(`${orderId}/price-adjustments`, 'GET', undefined, '금액 수정 내역을 불러오지 못했습니다.')
+export function fetchPriceAdjustments(orderId: string, view?: OrderView): Promise<PriceAdjustment[]> {
+  return adjustmentRequest(`${orderId}/price-adjustments${viewQuery(view)}`, 'GET', undefined, '금액 수정 내역을 불러오지 못했습니다.')
 }
 
 export async function requestPriceAdjustment(orderId: string, newTotalAmount: number, reason: string): Promise<PriceAdjustment> {

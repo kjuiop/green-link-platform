@@ -64,7 +64,7 @@ export function OrderActionButtons({ d }: { d: D }) {
 
   return (
     <>
-      <PrintButton orderId={order.id} />
+      <PrintButton orderId={order.id} view={d.view} />
       {order.status === '배송완료' && order.photoToken && (
         <Button variant="outline" className="gap-1.5" onClick={copyShareLink}>
           {copied ? '복사됨!' : '사진 링크 복사'}
@@ -130,17 +130,6 @@ export function SaveErrorBanner({ d }: { d: D }) {
 
 const signedWon = (n: number) => `${n > 0 ? '+' : n < 0 ? '-' : ''}${Math.abs(n).toLocaleString()}원`
 
-function amountBreakdown(order: D['order']): string {
-  const total = orderTotalOf(order)
-  const extra = order.extraCost ?? 0
-  const adjust = order.adjustAmount ?? 0
-  if (!extra && !adjust) return `${total.toLocaleString()}원`
-  const parts = [`기본 ${order.amount.toLocaleString()}`]
-  if (extra) parts.push(`추가 ${extra.toLocaleString()}`)
-  if (adjust) parts.push(`조정 ${signedWon(adjust)}`)
-  return `${total.toLocaleString()}원 (${parts.join(' · ')})`
-}
-
 export function AdjustmentInfoBanner({ d }: { d: D }) {
   const p = d.order.pendingAdjustment
   if (!p || d.order.status !== '배송완료') return null
@@ -189,20 +178,39 @@ export function BasicInfoCard({ d, className }: SectionProps) {
                     vendorId: v.vendorId,
                     vendorName: v.companyName,
                     productName: product.name,
-                    amount: product.price * (prev.quantity || 1),
                   } : prev)
                   d.setSelectedProductId(product.id)
+                  d.requestPreview({
+                    vendorId: v.vendorId,
+                    productId: product.id,
+                    quantity: draft.quantity,
+                    extraCost: draft.extraCost,
+                  })
                   setVendorModalOpen(false)
                 }}
                 onClose={() => setVendorModalOpen(false)}
               />
             </Field>
             <Field label="수량">
-              <Input type="number" value={draft.quantity} onChange={(e) => set('quantity', Number(e.target.value))} />
+              <Input
+                type="number"
+                value={draft.quantity}
+                onChange={(e) => {
+                  const quantity = Number(e.target.value)
+                  set('quantity', quantity)
+                  d.requestPreview({
+                    vendorId: draft.vendorId,
+                    productId: d.selectedProductId,
+                    quantity,
+                    extraCost: draft.extraCost,
+                  })
+                }}
+              />
             </Field>
             <Field label="상품금액">
               <Input type="text" readOnly tabIndex={-1} value={draft.amount.toLocaleString()} className="bg-gray-50" />
-              <p className="mt-1 text-xs text-gray-400">상품·수량을 바꾸면 저장 시 수수료를 포함해 다시 계산됩니다.</p>
+              {d.previewing && <p className="mt-1 text-xs text-gray-400">계산 중…</p>}
+              {d.previewFailed && <p className="mt-1 text-xs text-amber-600">금액은 저장 시 계산됩니다.</p>}
               {order.status === '배송완료' && (
                 <p className="mt-1 text-xs text-amber-600">배송완료 후 금액 변경은 &apos;금액 수정 요청&apos;으로만 가능합니다.</p>
               )}
@@ -213,30 +221,28 @@ export function BasicInfoCard({ d, className }: SectionProps) {
                 value={draft.extraCost ?? ''}
                 onChange={(e) => set('extraCost', e.target.value ? Number(e.target.value) : undefined)}
               />
-              {draft.extraCost ? (
-                <p className="mt-1 text-xs text-gray-500">
-                  최종: {orderTotalOf(draft).toLocaleString()}원
-                </p>
-              ) : null}
             </Field>
-            {d.isSuperAdmin && (
-              <Field label="정산금액">
-                <Input
-                  type="number" placeholder="0"
-                  value={draft.vendorAmount ?? ''}
-                  onChange={(e) => set('vendorAmount', e.target.value ? Number(e.target.value) : undefined)}
-                />
+            {!!draft.adjustAmount && (
+              <Field label="조정금액">
+                <Input type="text" readOnly tabIndex={-1} value={signedWon(draft.adjustAmount)} className="bg-gray-50" />
               </Field>
             )}
+            <Field label="주문금액">
+              <Input
+                type="text" readOnly tabIndex={-1}
+                value={`${orderTotalOf(draft).toLocaleString()}원`}
+                className="bg-gray-50 font-semibold"
+              />
+            </Field>
           </>
         ) : (
           <>
             <Row label="상품명" value={highlightGrade(order.productName)} />
             <Row label="수량" value={`${order.quantity}개`} />
-            <Row label="발주금액" value={amountBreakdown(order)} />
-            {order.vendorAmount != null && (
-              <Row label="정산금액" value={`${order.vendorAmount.toLocaleString()}원`} />
-            )}
+            <Row label="상품금액" value={`${order.amount.toLocaleString()}원`} />
+            <Row label="추가비용" value={`${(order.extraCost ?? 0).toLocaleString()}원`} />
+            {!!order.adjustAmount && <Row label="조정금액" value={signedWon(order.adjustAmount)} />}
+            <Row label="주문금액" value={<strong>{orderTotalOf(order).toLocaleString()}원</strong>} />
             <Row label="수주업체" value={order.vendorName} />
             <Row label="발주일시" value={order.orderedAt} />
           </>
@@ -952,8 +958,8 @@ export function AdjustmentDialog({ d, overlayClassName }: { d: D; overlayClassNa
   const mode = d.adjustDialog
   if (!mode) return null
   const { order } = d
-  const isVendorView = typeof window !== 'undefined' && isVendorSideOf(order)
-  const amountLabel = isVendorView ? '수주금액(수수료 제외)' : '발주금액'
+  const isVendorView = (typeof window !== 'undefined' && isVendorSideOf(order)) || d.view === 'VENDOR'
+  const amountLabel = '주문금액'
   const pending = order.pendingAdjustment
 
   const currentTotal = orderTotalOf(order)
@@ -974,9 +980,9 @@ export function AdjustmentDialog({ d, overlayClassName }: { d: D; overlayClassNa
         <div className="space-y-3 p-5 text-sm">
           {mode === 'request' && (
             <>
-              <p className="text-gray-700">배송완료된 주문의 발주금액 조정을 요청합니다. 수주사가 승인하면 금액이 변경되고 포인트가 차감/환급됩니다.</p>
-              <Row label="현재 발주금액" value={`${currentTotal.toLocaleString()}원`} />
-              <Field label="조정 후 발주금액 (0원 이상)">
+              <p className="text-gray-700">배송완료된 주문의 주문금액 조정을 요청합니다. 수주사가 승인하면 금액이 변경되고 포인트가 차감/환급됩니다.</p>
+              <Row label="현재 주문금액" value={`${currentTotal.toLocaleString()}원`} />
+              <Field label="조정 후 주문금액 (0원 이상)">
                 <Input type="number" min={0} value={d.adjustNewTotal} onChange={(e) => d.setAdjustNewTotal(e.target.value)} />
                 {diff !== null && diff !== 0 && (
                   <p className={cn('mt-1 text-xs font-medium', diff > 0 ? 'text-red-600' : 'text-blue-600')}>
@@ -987,9 +993,6 @@ export function AdjustmentDialog({ d, overlayClassName }: { d: D; overlayClassNa
               <Field label="조정 사유 (필수)">
                 <Textarea value={d.adjustReason} onChange={(e) => d.setAdjustReason(e.target.value)} maxLength={500} rows={3} placeholder="금액을 조정하는 사유를 입력해 주세요" />
               </Field>
-              {order.vendorAmount != null && (
-                <p className="rounded bg-gray-50 px-3 py-2 text-xs text-gray-600">정산금액이 별도 지정된 주문입니다. 조정금액은 지정된 정산금액에 반영되지 않습니다.</p>
-              )}
             </>
           )}
           {mode !== 'request' && pending && (
@@ -1008,9 +1011,6 @@ export function AdjustmentDialog({ d, overlayClassName }: { d: D; overlayClassNa
                 <Row label="요청자" value={`${pending.requesterName ?? '-'}${pending.requestedByProxy ? ' (관리자 대행)' : ''}`} />
                 <Row label="사유" value={<span className="whitespace-pre-wrap">{pending.reason}</span>} />
               </div>
-              {order.vendorAmount != null && (
-                <p className="rounded bg-gray-50 px-3 py-2 text-xs text-gray-600">정산금액이 별도 지정된 주문입니다. 조정금액은 지정된 정산금액에 반영되지 않습니다.</p>
-              )}
             </>
           )}
           {mode === 'confirmAccept' && (

@@ -44,7 +44,7 @@ public class SettlementExcelService implements ExportSettlementExcelUseCase {
                 row.createCell(7).setCellValue(o.extraCost() != null ? o.extraCost() : 0L);
                 row.createCell(8).setCellValue(o.adjustAmount());
                 row.createCell(9).setCellValue(o.totalAmount());
-                row.createCell(10).setCellValue(o.vendorAmount() != null ? o.vendorAmount() : 0L);
+                row.createCell(10).setCellValue(o.settlementAmount());
             }
 
             for (int i = 0; i < HEADERS.length; i++) {

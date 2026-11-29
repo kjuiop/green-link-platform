@@ -12,7 +12,6 @@ public record SettlementOrderResult(
         String ordererName,
         String deliveredAt,
         long orderAmount,
-        Long vendorAmount,
         Long extraCost,
         String orderingFeeDiscountType,
         long orderingDiscountAmount,
@@ -24,12 +23,17 @@ public record SettlementOrderResult(
         return orderAmount + (extraCost != null ? extraCost : 0L) + adjustAmount;
     }
 
+    /** 수주사 행은 총액 − 수수료, 발주사 행(vendorFee 숨김)은 할인 반영된 정산액. */
+    public long settlementAmount() {
+        return vendorFee != null ? totalAmount() - vendorFee : orderingSettlementAmount;
+    }
+
     public static SettlementOrderResult forVendor(SettlementQueryPort.OrderSettlementRaw r, String counterpartName) {
         long total = r.orderAmount() + (r.extraCost() != null ? r.extraCost() : 0L) + r.adjustAmount();
         return new SettlementOrderResult(
                 r.orderId(), r.orderNumber(), counterpartName,
                 r.productName(), r.placeName(), r.ordererName(), r.completedAt(),
-                r.orderAmount(), r.vendorAmount(), r.extraCost(),
+                r.orderAmount(), r.extraCost(),
                 "NONE", 0L, total, r.vendorFee(), r.adjustAmount());
     }
 
@@ -40,7 +44,7 @@ public record SettlementOrderResult(
         return new SettlementOrderResult(
                 r.orderId(), r.orderNumber(), counterpartName,
                 r.productName(), r.placeName(), r.ordererName(), r.completedAt(),
-                r.orderAmount(), null, r.extraCost(),
+                r.orderAmount(), r.extraCost(),
                 orderingCompany.getOrderingFeeDiscountType().name(), discount, total - discount, null, r.adjustAmount());
     }
 }
