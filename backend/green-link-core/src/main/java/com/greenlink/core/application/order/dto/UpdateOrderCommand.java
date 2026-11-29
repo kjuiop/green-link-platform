@@ -9,7 +9,6 @@ public record UpdateOrderCommand(
         int quantity,
         long amount,
         List<OrderItemCommand> items,
-        Long vendorAmount,
         Long extraCost,
         String deliveryDate,
         String deliveryTimeType,
@@ -37,40 +36,4 @@ public record UpdateOrderCommand(
         String adminMemo,
         String vendorMemo
 ) {
-    public UpdateOrderCommand withVendorAmount(Long newVendorAmount) {
-        return new UpdateOrderCommand(
-                vendorId,
-                productId,
-                productName,
-                quantity,
-                amount,
-                items,
-                newVendorAmount,
-                extraCost,
-                deliveryDate,
-                deliveryTimeType,
-                deliveryTimeHour,
-                deliveryTimeMinute,
-                deliveryTimeCustom,
-                address,
-                addressDetail,
-                eventType,
-                placeName,
-                roomName,
-                eventInfo,
-                ribbonLeft,
-                ribbonRight,
-                ribbonExtras,
-                ordererName,
-                ordererPhone,
-                recipientName,
-                recipientPhone,
-                sendPhotoToOrderer,
-                sendPhotoToRecipient,
-                messageSchedule,
-                scheduledMessageHour,
-                scheduledMessageMinute,
-                adminMemo,
-                vendorMemo);
-    }
 }

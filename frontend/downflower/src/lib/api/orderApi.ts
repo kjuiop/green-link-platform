@@ -25,7 +25,6 @@ type BackendOrder = {
   productName: string
   quantity: number
   amount: number
-  vendorAmount: number | null
   extraCost: number | null
   adjustAmount: number | null
   pendingAdjustment: PendingAdjustment | null
@@ -74,7 +73,6 @@ export type CreateOrderPayload = {
   productName: string
   quantity: number
   amount: number
-  vendorAmount?: number
   extraCost?: number
   deliveryDate: string
   deliveryTimeType: string
@@ -121,7 +119,6 @@ function toFrontend(o: BackendOrder): Order {
     productName: o.productName,
     quantity: o.quantity,
     amount: o.amount,
-    vendorAmount: o.vendorAmount ?? undefined,
     extraCost: o.extraCost ?? undefined,
     adjustAmount: o.adjustAmount ?? 0,
     pendingAdjustment: o.pendingAdjustment ?? undefined,

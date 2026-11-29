@@ -17,7 +17,7 @@ class OrderTest {
 
     private Order orderWith(List<OrderItem> items, Long extraCost) {
         return Order.create(
-                1L, null, null, "DF-20261022-0001", items, null, extraCost,
+                1L, null, null, "DF-20261022-0001", items, extraCost,
                 "2026-10-23", "FIXED", "14", "00", null,
                 "서울시 강남구", "101호", "생일", "그랜드볼룸", "A홀", null,
                 "축하합니다", "홍길동", null, "홍길동", "010-1234-5678",
@@ -156,7 +156,7 @@ class OrderTest {
     void updateInfo_fromAccepted_succeeds() {
         Order order = acceptedOrder();
         order.updateInfo(
-                1L, null, List.of(item("수정된상품", 30000L, 2)), null, 5000L,
+                1L, null, List.of(item("수정된상품", 30000L, 2)), 5000L,
                 "2026-10-24", "FIXED", "15", "00", null,
                 "서울시", "102호", "기념일", null, null, null,
                 null, null, null, "홍길동", "010-1234-5678", "김영희",

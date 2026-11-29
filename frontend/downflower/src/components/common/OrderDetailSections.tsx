@@ -234,15 +234,6 @@ export function BasicInfoCard({ d, className }: SectionProps) {
                 className="bg-gray-50 font-semibold"
               />
             </Field>
-            {d.isSuperAdmin && (
-              <Field label="정산금액">
-                <Input
-                  type="number" placeholder="0"
-                  value={draft.vendorAmount ?? ''}
-                  onChange={(e) => set('vendorAmount', e.target.value ? Number(e.target.value) : undefined)}
-                />
-              </Field>
-            )}
           </>
         ) : (
           <>
@@ -252,9 +243,6 @@ export function BasicInfoCard({ d, className }: SectionProps) {
             <Row label="추가비용" value={`${(order.extraCost ?? 0).toLocaleString()}원`} />
             {!!order.adjustAmount && <Row label="조정금액" value={signedWon(order.adjustAmount)} />}
             <Row label="주문금액" value={<strong>{orderTotalOf(order).toLocaleString()}원</strong>} />
-            {order.vendorAmount != null && (
-              <Row label="정산금액" value={`${order.vendorAmount.toLocaleString()}원`} />
-            )}
             <Row label="수주업체" value={order.vendorName} />
             <Row label="발주일시" value={order.orderedAt} />
           </>
@@ -1005,9 +993,6 @@ export function AdjustmentDialog({ d, overlayClassName }: { d: D; overlayClassNa
               <Field label="조정 사유 (필수)">
                 <Textarea value={d.adjustReason} onChange={(e) => d.setAdjustReason(e.target.value)} maxLength={500} rows={3} placeholder="금액을 조정하는 사유를 입력해 주세요" />
               </Field>
-              {order.vendorAmount != null && (
-                <p className="rounded bg-gray-50 px-3 py-2 text-xs text-gray-600">정산금액이 별도 지정된 주문입니다. 조정금액은 지정된 정산금액에 반영되지 않습니다.</p>
-              )}
             </>
           )}
           {mode !== 'request' && pending && (
@@ -1026,9 +1011,6 @@ export function AdjustmentDialog({ d, overlayClassName }: { d: D; overlayClassNa
                 <Row label="요청자" value={`${pending.requesterName ?? '-'}${pending.requestedByProxy ? ' (관리자 대행)' : ''}`} />
                 <Row label="사유" value={<span className="whitespace-pre-wrap">{pending.reason}</span>} />
               </div>
-              {order.vendorAmount != null && (
-                <p className="rounded bg-gray-50 px-3 py-2 text-xs text-gray-600">정산금액이 별도 지정된 주문입니다. 조정금액은 지정된 정산금액에 반영되지 않습니다.</p>
-              )}
             </>
           )}
           {mode === 'confirmAccept' && (

@@ -170,7 +170,6 @@ export function useOrderDetail(orderId: string, { onUpdated, onClose, view }: Op
         productName: draft.productName,
         quantity: draft.quantity,
         amount: draft.amount,
-        ...(isSuperAdmin ? { vendorAmount: draft.vendorAmount } : {}),
         extraCost: draft.extraCost,
         deliveryDate: draft.deliveryAt.slice(0, 10),
         deliveryTimeType: draft.deliveryTimeType ?? '',

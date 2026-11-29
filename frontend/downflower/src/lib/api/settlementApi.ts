@@ -30,7 +30,6 @@ export interface SettlementOrder {
   orderAmount: number
   extraCost: number | null
   adjustAmount: number | null
-  vendorAmount: number | null
   vendorFee: number | null
   orderingFeeDiscountType: 'NONE' | 'PERCENT' | 'FIXED' | null
   orderingDiscountAmount: number | null

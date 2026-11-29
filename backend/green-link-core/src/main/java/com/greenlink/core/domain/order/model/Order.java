@@ -17,7 +17,6 @@ public class Order {
     private String productName;
     private int quantity;
     private long amount;
-    private Long vendorAmount;
     private Long extraCost;
     private long totalAmount;
     private Long vendorFee;
@@ -63,7 +62,6 @@ public class Order {
             Long orderingCompanyId,
             String orderNumber,
             List<OrderItem> items,
-            Long vendorAmount,
             Long extraCost,
             String deliveryDate,
             String deliveryTimeType,
@@ -100,7 +98,6 @@ public class Order {
         o.updatedByAdminId = createdByAdminId;
         o.orderNumber = orderNumber;
         o.status = OrderStatus.PENDING;
-        o.vendorAmount = vendorAmount;
         o.applyItems(items, extraCost);
         o.deliveryDate = deliveryDate;
         o.deliveryTimeType = deliveryTimeType;
@@ -141,7 +138,6 @@ public class Order {
             String productName,
             int quantity,
             long amount,
-            Long vendorAmount,
             Long extraCost,
             Long totalAmount,
             String deliveryDate,
@@ -190,7 +186,6 @@ public class Order {
         o.productName = productName;
         o.quantity = quantity;
         o.amount = amount;
-        o.vendorAmount = vendorAmount;
         o.extraCost = extraCost;
         o.totalAmount = totalAmount != null ? totalAmount : amount + (extraCost != null ? extraCost : 0L);
         o.deliveryDate = deliveryDate;
@@ -295,7 +290,6 @@ public class Order {
             Long vendorId,
             Long vendorCompanyId,
             List<OrderItem> items,
-            Long vendorAmount,
             Long extraCost,
             String deliveryDate,
             String deliveryTimeType,
@@ -327,7 +321,6 @@ public class Order {
         this.vendorId = vendorId;
         this.vendorCompanyId = vendorCompanyId;
         this.updatedByAdminId = updatedByAdminId;
-        this.vendorAmount = vendorAmount;
         applyItems(items, extraCost);
         this.deliveryDate = deliveryDate;
         this.deliveryTimeType = deliveryTimeType;
@@ -392,7 +385,6 @@ public class Order {
     }
 
     public Long getVendorFee() { return vendorFee; }
-    public Long getVendorAmount() { return vendorAmount; }
     public Long getExtraCost() { return extraCost; }
     public long getTotalAmount() { return totalAmount; }
     public String getDeliveryDate() { return deliveryDate; }
