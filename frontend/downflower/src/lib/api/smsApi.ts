@@ -52,3 +52,21 @@ export async function resendMms(orderId: number): Promise<void> {
     throw new Error(data.message ?? '재발송에 실패했습니다.')
   }
 }
+
+export async function resendMessage(messageId: number): Promise<void> {
+  const res = await fetchWithAuth(`/api/messages/${messageId}/resend`, {
+    method: 'POST',
+    headers: authHeaders(),
+  })
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}))
+    throw new Error(data.message ?? '재발송에 실패했습니다.')
+  }
+}
+
+export function isResendable(sms: SmsMessage): boolean {
+  return sms.status === 'FAIL'
+    && sms.orderId != null
+    && sms.channel === 'SMS'
+    && (sms.type ?? 'DELIVERY') === 'DELIVERY'
+}

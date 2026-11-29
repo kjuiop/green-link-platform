@@ -26,6 +26,7 @@ import com.greenlink.core.domain.smssettings.model.SmsSettings;
 import com.greenlink.core.domain.smssettings.port.SmsSettingsRepository;
 import com.greenlink.core.global.exception.BusinessException;
 import com.greenlink.core.global.exception.order.OrderErrorCode;
+import com.greenlink.core.global.exception.sms.SmsErrorCode;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -140,25 +141,64 @@ public class SmsService implements SendDeliveryMmsUseCase, ResendMmsUseCase, Get
     @Override
     @Transactional
     public void resend(Long orderId) {
-        List<SmsMessage> failed = smsMessageRepository.findAllByOrderId(orderId).stream()
-                .filter(m -> m.getStatus() == SmsStatus.FAIL)
-                .toList();
-        if (failed.isEmpty()) return;
+        List<SmsMessage> all = smsMessageRepository.findAllByOrderId(orderId);
+        java.util.Set<String> delivered = all.stream()
+                .filter(m -> m.getType() == SmsMessageType.DELIVERY && m.getChannel() == MessageChannel.SMS
+                        && m.getStatus() == SmsStatus.SUCCESS)
+                .map(SmsService::resendKey)
+                .collect(java.util.stream.Collectors.toSet());
+        java.util.Map<String, SmsMessage> targets = new java.util.LinkedHashMap<>();
+        for (SmsMessage m : all) {
+            if (!m.isResendable()) continue;
+            String key = resendKey(m);
+            if (delivered.contains(key)) continue;
+            targets.putIfAbsent(key, m);
+        }
+        if (targets.isEmpty()) return;
 
+        Order order = loadResendableOrder(orderId);
+        SmsSettings settings = smsSettingsRepository.get();
+        String msg = buildMessage(order, settings);
+        String now = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+        SmsAccount companyConfig = resolveCompanyConfig(order.getOrderingCompanyId(), settings);
+
+        for (SmsMessage m : targets.values()) {
+            m.prepareResend(msg, order.getOrderingCompanyId());
+            deliver(m, orderId, companyConfig, now, null, null);
+            smsMessageRepository.save(m);
+        }
+    }
+
+    @Override
+    @Transactional
+    public void resendMessage(Long messageId) {
+        SmsMessage message = smsMessageRepository.findById(messageId)
+                .orElseThrow(() -> new BusinessException(SmsErrorCode.MESSAGE_NOT_FOUND));
+        if (!message.isResendable() || message.getOrderId() == null) {
+            throw new BusinessException(SmsErrorCode.MESSAGE_NOT_RESENDABLE);
+        }
+
+        Order order = loadResendableOrder(message.getOrderId());
+        SmsSettings settings = smsSettingsRepository.get();
+        String now = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+        SmsAccount companyConfig = resolveCompanyConfig(order.getOrderingCompanyId(), settings);
+
+        message.prepareResend(buildMessage(order, settings), order.getOrderingCompanyId());
+        deliver(message, message.getOrderId(), companyConfig, now, null, null);
+        smsMessageRepository.save(message);
+    }
+
+    private Order loadResendableOrder(Long orderId) {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new BusinessException(OrderErrorCode.ORDER_NOT_FOUND));
         if (order.isDeleted()) {
             throw new BusinessException(OrderErrorCode.ORDER_NOT_FOUND);
         }
-        SmsSettings settings = smsSettingsRepository.get();
-        String msg = buildMessage(order, settings);
-        String now = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+        return order;
+    }
 
-        SmsAccount companyConfig = resolveCompanyConfig(order.getOrderingCompanyId(), settings);
-
-        for (SmsMessage m : failed) {
-            sendAndRecord(orderId, m.getReceiver(), msg, m.getImageUrl(), companyConfig, now, null, null, order.getOrderingCompanyId());
-        }
+    private static String resendKey(SmsMessage m) {
+        return m.getReceiver() + "|" + (m.getImageUrl() == null ? "" : m.getImageUrl());
     }
 
     @Override
@@ -284,9 +324,18 @@ public class SmsService implements SendDeliveryMmsUseCase, ResendMmsUseCase, Get
     private void sendAndRecord(Long orderId, String receiver, String msg, String imageUrl,
                                SmsAccount companyConfig, String sentAt, String rdate, String rtime,
                                Long companyId) {
-        SmsClient client = smsClientFactory.getByProvider(companyConfig.provider());
         SmsMessage smsMessage = SmsMessage.create(orderId, receiver, msg, imageUrl);
         smsMessage.setCompanyId(companyId);
+        deliver(smsMessage, orderId, companyConfig, sentAt, rdate, rtime);
+        smsMessageRepository.save(smsMessage);
+    }
+
+    private void deliver(SmsMessage smsMessage, Long orderId, SmsAccount companyConfig,
+                         String sentAt, String rdate, String rtime) {
+        String receiver = smsMessage.getReceiver();
+        String msg = smsMessage.getMessage();
+        String imageUrl = smsMessage.getImageUrl();
+        SmsClient client = smsClientFactory.getByProvider(companyConfig.provider());
         try {
             SmsResult result = dispatchSend(client, companyConfig, receiver, msg, imageUrl, rdate, rtime, null);
             String fallbackReason = null;
@@ -309,7 +358,6 @@ public class SmsService implements SendDeliveryMmsUseCase, ResendMmsUseCase, Get
             smsMessage.markFail(SmsResult.reasonOf(e), sentAt);
             LOG.warn("[문자 발송 실패] orderId={} provider={} reason={}", orderId, companyConfig.provider(), smsMessage.getFailReason(), e);
         }
-        smsMessageRepository.save(smsMessage);
     }
 
     private String buildNotificationMessage(Order order, String vendorName, String orderingCompanyName) {
