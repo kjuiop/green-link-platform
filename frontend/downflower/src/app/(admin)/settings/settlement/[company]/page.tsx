@@ -15,11 +15,14 @@ import {
   totalAmountOf,
 } from '@/lib/api/settlementApi'
 import { formatKRW } from '../page'
+import { OrderDetailPopup } from '@/components/common/OrderDetailPopup'
+import { useOrderPopupStack } from '@/components/common/useOrderPopupStack'
 
 export default function SettlementDetailPage() {
   const params = useParams()
   const searchParams = useSearchParams()
   const router = useRouter()
+  const orderPopups = useOrderPopupStack()
 
   const companyId = Number(params.company)
   const from = searchParams.get('from') ?? ''
@@ -156,7 +159,15 @@ export default function SettlementDetailPage() {
             ) : (
               orders.map((o) => (
                 <TableRow key={o.orderId}>
-                  <TableCell className="font-mono text-xs text-blue-600">{o.orderNumber}</TableCell>
+                  <TableCell className="font-mono text-xs">
+                    <button
+                      type="button"
+                      className="text-blue-600 hover:underline"
+                      onClick={() => orderPopups.open(String(o.orderId), isVendor ? 'VENDOR' : undefined)}
+                    >
+                      {o.orderNumber}
+                    </button>
+                  </TableCell>
                   <TableCell className="text-sm">{o.deliveredAt?.slice(0, 10)}</TableCell>
                   <TableCell className="text-sm">{o.counterpartCompanyName}</TableCell>
                   <TableCell className="text-sm">{o.productName}</TableCell>
@@ -189,6 +200,19 @@ export default function SettlementDetailPage() {
           </div>
         )}
       </div>
+
+      {orderPopups.popups.map((popup, idx) => (
+        <OrderDetailPopup
+          key={popup.id}
+          orderId={popup.id}
+          zIndex={popup.zIndex}
+          initialOffset={idx}
+          view={popup.view}
+          readOnly
+          onClose={() => orderPopups.close(popup.id)}
+          onFocus={() => orderPopups.focus(popup.id)}
+        />
+      ))}
     </div>
   )
 }

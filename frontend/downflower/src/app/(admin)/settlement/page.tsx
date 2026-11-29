@@ -15,6 +15,10 @@ import {
 import { fetchCompanies, type CompanyInfo, type CompanyType } from '@/lib/api/companyApi'
 import { AccountInfoBanner } from '@/components/settlement/AccountInfoBanner'
 import { isSuperAdmin as sessionIsSuperAdmin } from '@/lib/session'
+import { OrderDetailPopup } from '@/components/common/OrderDetailPopup'
+import { useOrderPopupStack } from '@/components/common/useOrderPopupStack'
+
+const ORDER_LINK = 'font-medium text-blue-600 hover:underline'
 
 function formatKRW(n: number) {
   return n.toLocaleString('ko-KR') + '원'
@@ -135,9 +139,11 @@ function BothSummaryCards({
 function OrderingTable({
   orders,
   showPayBadge = false,
+  onOpenOrder,
 }: {
   orders: SettlementOrder[]
   showPayBadge?: boolean
+  onOpenOrder: (orderId: number) => void
 }) {
   const hasDiscount = orders.some((o) => o.orderingFeeDiscountType && o.orderingFeeDiscountType !== 'NONE')
   const grossTotal = orders.reduce((s, o) => s + totalAmountOf(o), 0)
@@ -200,7 +206,9 @@ function OrderingTable({
             ) : orders.map((o) => (
               <TableRow key={o.orderId}>
                 <TableCell className="text-sm">{formatDateTime(o.deliveredAt)}</TableCell>
-                <TableCell className="text-sm font-medium">{o.orderNumber}</TableCell>
+                <TableCell className="text-sm">
+                  <button type="button" className={ORDER_LINK} onClick={() => onOpenOrder(o.orderId)}>{o.orderNumber}</button>
+                </TableCell>
                 <TableCell className="text-sm">{o.counterpartCompanyName || '-'}</TableCell>
                 <TableCell className="max-w-[200px] whitespace-normal break-words text-sm">{o.productName}</TableCell>
                 <TableCell className="max-w-[200px] whitespace-normal break-words text-sm">{o.placeName}</TableCell>
@@ -220,9 +228,11 @@ function OrderingTable({
 function VendorTable({
   orders,
   showReceiveBadge = false,
+  onOpenOrder,
 }: {
   orders: SettlementOrder[]
   showReceiveBadge?: boolean
+  onOpenOrder: (orderId: number) => void
 }) {
   const feeTotal = orders.reduce((s, o) => s + (o.vendorFee ?? 0), 0)
   const total = calcVendorSettlementTotal(orders)
@@ -281,7 +291,9 @@ function VendorTable({
               return (
                 <TableRow key={o.orderId}>
                   <TableCell className="text-sm">{formatDateTime(o.deliveredAt)}</TableCell>
-                  <TableCell className="text-sm font-medium">{o.orderNumber}</TableCell>
+                  <TableCell className="text-sm">
+                    <button type="button" className={ORDER_LINK} onClick={() => onOpenOrder(o.orderId)}>{o.orderNumber}</button>
+                  </TableCell>
                   <TableCell className="text-sm">{o.counterpartCompanyName || '-'}</TableCell>
                   <TableCell className="max-w-[200px] whitespace-normal break-words text-sm">{o.productName}</TableCell>
                   <TableCell className="max-w-[200px] whitespace-normal break-words text-sm">{o.placeName}</TableCell>
@@ -300,6 +312,7 @@ function VendorTable({
 }
 
 export default function SettlementPage() {
+  const orderPopups = useOrderPopupStack()
   const [from, setFrom] = useState(firstDayOfMonth())
   const [to, setTo] = useState(today())
 
@@ -459,7 +472,11 @@ export default function SettlementPage() {
                   </a>
                 )}
               </div>
-              <VendorTable orders={vendorOrders} showReceiveBadge={isVendorOnly} />
+              <VendorTable
+                orders={vendorOrders}
+                showReceiveBadge={isVendorOnly}
+                onOpenOrder={(id) => orderPopups.open(String(id), isSuperAdmin ? 'VENDOR' : undefined)}
+              />
             </div>
           )}
 
@@ -473,7 +490,11 @@ export default function SettlementPage() {
                   </a>
                 )}
               </div>
-              <OrderingTable orders={orderingOrders} showPayBadge={isOrderingOnly} />
+              <OrderingTable
+                orders={orderingOrders}
+                showPayBadge={isOrderingOnly}
+                onOpenOrder={(id) => orderPopups.open(String(id))}
+              />
             </div>
           )}
         </div>
@@ -482,6 +503,19 @@ export default function SettlementPage() {
       ) : (
         <p className="py-8 text-center text-sm text-gray-400">회사를 선택해주세요.</p>
       )}
+
+      {orderPopups.popups.map((popup, idx) => (
+        <OrderDetailPopup
+          key={popup.id}
+          orderId={popup.id}
+          zIndex={popup.zIndex}
+          initialOffset={idx}
+          view={popup.view}
+          readOnly
+          onClose={() => orderPopups.close(popup.id)}
+          onFocus={() => orderPopups.focus(popup.id)}
+        />
+      ))}
     </div>
   )
 }
