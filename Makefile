@@ -84,7 +84,7 @@ sync-nginx:
 # ── EC2 인증서 확장 (webroot, nginx 무중단). 먼저 `make expand-cert CERT_ARGS=--dry-run`으로 검증 ──
 CERT_DOMAINS := -d api.onurim.com -d dev-api.onurim.com -d shop-api.onurim.com -d dev-shop-api.onurim.com
 expand-cert:
-	ssh -i $(SERVER_KEY) $(SERVER_USER)@$(SERVER_HOST) "sudo certbot certonly --non-interactive --webroot -w /etc/letsencrypt/webroot --cert-name api.onurim.com --expand $(CERT_DOMAINS) $(CERT_ARGS)"
+	ssh -i $(SERVER_KEY) $(SERVER_USER)@$(SERVER_HOST) "sudo certbot certonly --non-interactive --webroot -w /etc/letsencrypt/webroot --cert-name api.onurim.com --expand $(CERT_DOMAINS) --deploy-hook 'docker exec green-link-nginx nginx -s reload' $(CERT_ARGS)"
 
 # ── EC2 배포 (운영) ──────────────────────────────────────────────────────────
 deploy-prod:
