@@ -20,7 +20,18 @@ export function emptyEvent(source: EventSource): EventInfo {
     targetName: '',
     hostName: '',
     missingFields: source === 'REGION' ? [] : ALL_MISSING,
+    evidence: {},
+    scheduleCandidates: [],
   }
+}
+
+export function computeMissing(event: EventInfo): MissingField[] {
+  const missing: MissingField[] = []
+  if (!event.venueName.trim()) missing.push('venueName')
+  if (!event.address.trim()) missing.push('address')
+  if (!event.scheduledAt) missing.push('scheduledAt')
+  if (!event.targetName.trim()) missing.push('targetName')
+  return missing
 }
 
 export function eventKindLabel(kind: EventKind): string {

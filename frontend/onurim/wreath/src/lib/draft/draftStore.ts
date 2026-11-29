@@ -11,7 +11,7 @@ export interface Draft {
 const EMPTY_DRAFT: Draft = { event: null, vendor: null, product: null }
 const EMPTY_ORDERS: Order[] = []
 
-export const draftStore = createSessionStore<Draft>('wreath.draft.v1', EMPTY_DRAFT)
+export const draftStore = createSessionStore<Draft>('wreath.draft.v2', EMPTY_DRAFT)
 export const orderStore = createSessionStore<Order[]>('wreath.orders.v1', EMPTY_ORDERS)
 
 export function useDraft(): Draft {
