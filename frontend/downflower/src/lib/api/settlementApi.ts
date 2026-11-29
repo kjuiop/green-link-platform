@@ -34,6 +34,7 @@ export interface SettlementOrder {
   orderingFeeDiscountType: 'NONE' | 'PERCENT' | 'FIXED' | null
   orderingDiscountAmount: number | null
   orderingSettlementAmount: number | null
+  settlementAmount: number
 }
 
 /** 발주금액 = 주문금액 + 추가비용 + 조정금액 */

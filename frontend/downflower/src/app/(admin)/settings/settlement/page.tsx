@@ -73,8 +73,8 @@ export default function AdminSettlementPage() {
   const totalCount = summaries.reduce((s, v) => s + v.count, 0)
   const totalOrderAmount = summaries.reduce((s, v) => s + v.orderAmountTotal, 0)
   const totalOrderingAmount = summaries.filter((v) => v.companyType === 'ORDERING').reduce((s, v) => s + v.orderAmountTotal, 0)
-  const totalVendorOnlyAmount = summaries.filter((v) => v.companyType === 'VENDOR').reduce((s, v) => s + v.orderAmountTotal, 0)
-  const totalBothVendorAmount = summaries.reduce((s, v) => s + v.vendorAmountTotal, 0)
+  const totalVendorAmount = summaries.reduce((s, v) => s + v.vendorAmountTotal, 0)
+  const totalVendorOnlyAmount = summaries.filter((v) => v.companyType === 'VENDOR').reduce((s, v) => s + v.vendorAmountTotal, 0)
   const settledCount = summaries.filter((v) => v.completed).length
 
   function goToDetail(s: SettlementSummary, typeOverride?: SettlementType) {
@@ -155,15 +155,15 @@ export default function AdminSettlementPage() {
               <CardContent className="pb-3"><p className="text-xl font-bold text-gray-800">{formatKRW(totalOrderingAmount)}</p></CardContent>
             </Card>
             <Card>
-              <CardHeader className="pb-1 pt-3"><CardTitle className="text-xs font-medium text-blue-600">수주금액 합계</CardTitle></CardHeader>
+              <CardHeader className="pb-1 pt-3"><CardTitle className="text-xs font-medium text-blue-600">정산금액 합계</CardTitle></CardHeader>
               <CardContent className="pb-3"><p className="text-xl font-bold text-blue-700">{formatKRW(totalVendorOnlyAmount)}</p></CardContent>
             </Card>
           </>
         )}
         {isVendorTab && (
           <Card>
-            <CardHeader className="pb-1 pt-3"><CardTitle className="text-xs font-medium text-blue-600">수주금액 합계</CardTitle></CardHeader>
-            <CardContent className="pb-3"><p className="text-xl font-bold text-blue-700">{formatKRW(totalOrderAmount)}</p></CardContent>
+            <CardHeader className="pb-1 pt-3"><CardTitle className="text-xs font-medium text-blue-600">정산금액 합계</CardTitle></CardHeader>
+            <CardContent className="pb-3"><p className="text-xl font-bold text-blue-700">{formatKRW(totalVendorAmount)}</p></CardContent>
           </Card>
         )}
         {isOrderingTab && (
@@ -175,8 +175,8 @@ export default function AdminSettlementPage() {
         {isBothTab && (
           <>
             <Card>
-              <CardHeader className="pb-1 pt-3"><CardTitle className="text-xs font-medium text-blue-600">수주금액 합계</CardTitle></CardHeader>
-              <CardContent className="pb-3"><p className="text-xl font-bold text-blue-700">{formatKRW(totalBothVendorAmount)}</p></CardContent>
+              <CardHeader className="pb-1 pt-3"><CardTitle className="text-xs font-medium text-blue-600">정산금액 합계</CardTitle></CardHeader>
+              <CardContent className="pb-3"><p className="text-xl font-bold text-blue-700">{formatKRW(totalVendorAmount)}</p></CardContent>
             </Card>
             <Card>
               <CardHeader className="pb-1 pt-3"><CardTitle className="text-xs font-medium text-gray-500">발주금액 합계</CardTitle></CardHeader>
@@ -204,9 +204,9 @@ export default function AdminSettlementPage() {
             {isBothTab ? (
               <TableRow>
                 <TableHead>업체명</TableHead>
-                <TableHead className="text-right">수주금액</TableHead>
+                <TableHead className="text-right">정산금액</TableHead>
                 <TableHead className="text-right">발주금액</TableHead>
-                <TableHead className="text-right">차액 (수주−발주)</TableHead>
+                <TableHead className="text-right">차액 (정산−발주)</TableHead>
               </TableRow>
             ) : isAllTab ? (
               <TableRow>
@@ -219,7 +219,7 @@ export default function AdminSettlementPage() {
               <TableRow>
                 <TableHead>업체명</TableHead>
                 <TableHead className="text-right">배송완료</TableHead>
-                <TableHead className="text-right">{isVendorTab ? '수주금액' : '발주금액'}</TableHead>
+                <TableHead className="text-right">{isVendorTab ? '정산금액' : '발주금액'}</TableHead>
                 <TableHead className="text-center">상태</TableHead>
                 <TableHead className="text-center">처리</TableHead>
               </TableRow>
@@ -272,7 +272,7 @@ export default function AdminSettlementPage() {
                   </TableCell>
                   <TableCell className="text-sm text-gray-500">{companyTypeLabel(v.companyType)}</TableCell>
                   <TableCell className="text-right text-sm">{v.count}건</TableCell>
-                  <TableCell className="text-right text-sm font-medium">{formatKRW(v.orderAmountTotal)}</TableCell>
+                  <TableCell className="text-right text-sm font-medium">{formatKRW(v.companyType === 'ORDERING' ? v.orderAmountTotal : v.vendorAmountTotal)}</TableCell>
                 </TableRow>
               ))
             ) : (
@@ -289,7 +289,7 @@ export default function AdminSettlementPage() {
                   </TableCell>
                   <TableCell className="text-right text-sm">{v.count}건</TableCell>
                   <TableCell className={`text-right text-sm font-medium ${isVendorTab ? 'text-blue-700' : 'text-gray-800'}`}>
-                    {formatKRW(v.orderAmountTotal)}
+                    {formatKRW(isVendorTab ? v.vendorAmountTotal : v.orderAmountTotal)}
                   </TableCell>
                   <TableCell className="text-center">
                     <Badge
