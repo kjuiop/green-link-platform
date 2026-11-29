@@ -38,7 +38,7 @@ function calcVendorSettlementTotal(orders: SettlementOrder[]): number {
   return orders.reduce((s, o) => {
     const gross = totalAmountOf(o)
     const fee = o.vendorFee ?? 0
-    return s + (o.vendorAmount ?? (gross - fee))
+    return s + (gross - fee)
   }, 0)
 }
 
@@ -277,7 +277,7 @@ function VendorTable({
             ) : orders.map((o) => {
               const gross = totalAmountOf(o)
               const fee = o.vendorFee ?? 0
-              const settlement = o.vendorAmount ?? (gross - fee)
+              const settlement = gross - fee
               return (
                 <TableRow key={o.orderId}>
                   <TableCell className="text-sm">{formatDateTime(o.deliveredAt)}</TableCell>

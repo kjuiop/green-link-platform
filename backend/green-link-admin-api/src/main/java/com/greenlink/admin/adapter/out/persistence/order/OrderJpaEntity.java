@@ -49,9 +49,6 @@ public class OrderJpaEntity extends BaseJpaEntity {
     private long amount;
 
     @Column
-    private Long vendorAmount;
-
-    @Column
     private Long extraCost;
 
     @Column(name = "total_amount")
@@ -166,7 +163,6 @@ public class OrderJpaEntity extends BaseJpaEntity {
         e.productName = order.getProductName();
         e.quantity = order.getQuantity();
         e.amount = order.getAmount();
-        e.vendorAmount = order.getVendorAmount();
         e.extraCost = order.getExtraCost();
         e.totalAmount = order.getTotalAmount();
         e.vendorFee = order.getVendorFee();
@@ -215,7 +211,6 @@ public class OrderJpaEntity extends BaseJpaEntity {
                 productName,
                 quantity,
                 amount,
-                vendorAmount,
                 extraCost,
                 totalAmount,
                 deliveryDate,

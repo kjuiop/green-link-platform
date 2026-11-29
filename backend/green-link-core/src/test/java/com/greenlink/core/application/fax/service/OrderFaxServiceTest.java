@@ -72,7 +72,7 @@ class OrderFaxServiceTest {
     private Order order(OrderStatus status, String address) {
         return Order.of(
                 10L, "DF-20261120-0001", 1L, 100L, 200L, status,
-                null, "장미", 1, 50000L, null, null, 50000L,
+                null, "장미", 1, 50000L, null, 50000L,
                 "2026-11-21", "FIXED", "14", "00", null,
                 address, "101호", "생일", "그랜드볼룸", "A홀", null,
                 "축하합니다", "홍길동", null, "홍길동", "010-1234-5678",

@@ -63,7 +63,7 @@ class OrderPriceAdjustmentServiceTest {
     private Order order(OrderStatus status, Long orderingCompanyId) {
         return Order.of(
                 ORDER_ID, "DF-20261022-0001", 1L, VENDOR_CO, orderingCompanyId, status,
-                null, "장미꽃다발", 1, 50_000L, null, null, 50_000L,
+                null, "장미꽃다발", 1, 50_000L, null, 50_000L,
                 "2026-10-23", "FIXED", "14", "00", null,
                 "서울시 강남구", "101호", "생일", "그랜드볼룸", "A홀", null,
                 "축하합니다", "홍길동", null, "홍길동", "010-1234-5678",

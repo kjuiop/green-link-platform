@@ -155,9 +155,6 @@ public class OrderController {
         if (isVendor) {
             List<OrderResult> masked = result.content().stream().map(OrderController::maskPhones).toList();
             result = new PageResult<>(masked, result.page(), result.size(), result.totalElements(), result.totalPages(), result.totalAmount());
-        } else if (isOrdering) {
-            List<OrderResult> hidden = result.content().stream().map(OrderResult::toOrderingView).toList();
-            result = new PageResult<>(hidden, result.page(), result.size(), result.totalElements(), result.totalPages(), result.totalAmount());
         }
         return ResponseEntity.ok(result);
     }
@@ -169,7 +166,7 @@ public class OrderController {
         OrderResult result = getOrderUseCase.getOrder(id, hasRole(auth, "ROLE_SUPER_ADMIN"));
         if (isVendorFor(auth, result)) return ResponseEntity.ok(maskPhones(result).toVendorView());
         if (isSuperVendorView(auth, view)) return ResponseEntity.ok(result.toVendorView());
-        return ResponseEntity.ok(forOrderingCaller(auth, result));
+        return ResponseEntity.ok(result);
     }
 
     @PostMapping
@@ -182,9 +179,7 @@ public class OrderController {
             orderingCompanyId = cid;
         }
         CreateOrderCommand cmd = req.toCommand(orderingCompanyId);
-        if (hasRole(auth, "ROLE_ORDERING")) cmd = cmd.withVendorAmount(null);
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(forOrderingCaller(auth, createOrderUseCase.createOrder(cmd)));
+        return ResponseEntity.status(HttpStatus.CREATED).body(createOrderUseCase.createOrder(cmd));
     }
 
     @PostMapping("/amount-preview")
@@ -220,10 +215,9 @@ public class OrderController {
                 if (callerCompanyId == null || !callerCompanyId.equals(existing.orderingCompanyId())) {
                     return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
                 }
-                cmd = cmd.withVendorAmount(existing.vendorAmount());
             }
         }
-        return ResponseEntity.ok(forOrderingCaller(auth, updateOrderUseCase.updateOrder(id, cmd)));
+        return ResponseEntity.ok(updateOrderUseCase.updateOrder(id, cmd));
     }
 
     @PutMapping("/{id}/status")
@@ -245,7 +239,7 @@ public class OrderController {
                 log.warn("[배송완료 알림톡 발송 중 오류] orderId={} reason={}", id, SmsResult.reasonOf(e), e);
             }
         }
-        return ResponseEntity.ok(isVendorFor(auth, result) ? result.toVendorView() : forOrderingCaller(auth, result));
+        return ResponseEntity.ok(isVendorFor(auth, result) ? result.toVendorView() : result);
     }
 
     @GetMapping("/{id}/history")
@@ -333,10 +327,6 @@ public class OrderController {
         return false;
     }
 
-    private static OrderResult forOrderingCaller(Authentication auth, OrderResult result) {
-        return hasRole(auth, "ROLE_ORDERING") ? result.toOrderingView() : result;
-    }
-
     private PriceAdjustmentResult forViewer(Authentication auth, Long orderId, PriceAdjustmentResult result) {
         if (!hasRole(auth, "ROLE_VENDOR")) return result;
         OrderResult order = getOrderUseCase.getOrder(orderId);
@@ -386,7 +376,7 @@ public class OrderController {
                 r.id(), r.orderNumber(), r.vendorId(), r.vendorCompanyId(), r.vendorName(), r.vendorPhone(),
                 r.orderingCompanyId(), r.orderingCompanyName(), r.orderingCompanyPhone(),
                 r.status(), r.productId(), r.productName(), r.quantity(), r.amount(),
-                r.vendorAmount(), r.extraCost(), r.totalAmount(), r.vendorFee(), r.items(), r.deliveryDate(), r.deliveryTimeType(), r.deliveryTimeHour(),
+                r.extraCost(), r.totalAmount(), r.vendorFee(), r.items(), r.deliveryDate(), r.deliveryTimeType(), r.deliveryTimeHour(),
                 r.deliveryTimeMinute(), r.deliveryTimeCustom(), r.address(), r.addressDetail(),
                 r.eventType(), r.placeName(), r.roomName(), r.eventInfo(),
                 r.ribbonLeft(), r.ribbonRight(), r.ribbonExtras(),

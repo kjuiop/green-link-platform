@@ -183,7 +183,6 @@ class OrderControllerRoleTest {
 
         mvc.perform(get("/api/orders/5").principal(partner(CompanyType.BOTH)))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.vendorAmount").value(5000))
             .andExpect(jsonPath("$.amount").value(7000))
             .andExpect(jsonPath("$.vendorFee").doesNotExist());
     }
@@ -194,7 +193,6 @@ class OrderControllerRoleTest {
 
         mvc.perform(get("/api/orders/5").principal(partner(CompanyType.BOTH)))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.vendorAmount").doesNotExist())
             .andExpect(jsonPath("$.amount").value(10000));
     }
 
@@ -348,7 +346,7 @@ class OrderControllerRoleTest {
             5L, "ORD-5", vendorId, null, "수주사", null,
             orderingCompanyId, "발주사", null,
             "수주완료", null, "상품", 1, 10000L,
-            5000L, null, 10000L, 3000L, null,
+            null, 10000L, 3000L, null,
             "2026-12-01", "ANY", null, null, null, null, null,
             null, null, null, null, null, null, null,
             "홍길동", "010-1111-2222", null, null,
