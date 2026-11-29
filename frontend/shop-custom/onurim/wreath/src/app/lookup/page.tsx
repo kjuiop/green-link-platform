@@ -9,7 +9,12 @@ import { lookupOrder } from '@/lib/api/wreathApi'
 import { formatPhoneInput, isValidPhone } from '@/lib/format'
 import type { Order } from '@/types/wreath'
 
-type Result = { status: 'idle' } | { status: 'loading' } | { status: 'notFound' } | { status: 'found'; order: Order }
+type Result =
+  | { status: 'idle' }
+  | { status: 'loading' }
+  | { status: 'error' }
+  | { status: 'notFound' }
+  | { status: 'found'; order: Order }
 
 export default function LookupPage() {
   const [orderNo, setOrderNo] = useState('')
@@ -21,8 +26,12 @@ export default function LookupPage() {
   async function submit() {
     if (!canSubmit) return
     setResult({ status: 'loading' })
-    const order = await lookupOrder(orderNo, phone)
-    setResult(order ? { status: 'found', order } : { status: 'notFound' })
+    try {
+      const order = await lookupOrder(orderNo, phone)
+      setResult(order ? { status: 'found', order } : { status: 'notFound' })
+    } catch {
+      setResult({ status: 'error' })
+    }
   }
 
   return (
@@ -58,6 +67,11 @@ export default function LookupPage() {
           조회하기
         </button>
 
+        {result.status === 'error' && (
+          <p role="alert" className="py-4 text-center text-sm text-red-600">
+            조회하지 못했어요. 잠시 후 다시 시도해 주세요.
+          </p>
+        )}
         {result.status === 'notFound' && (
           <div role="alert" className="flex flex-col items-center gap-2 py-6 text-center text-gray-500">
             <SearchX className="size-8" aria-hidden />
