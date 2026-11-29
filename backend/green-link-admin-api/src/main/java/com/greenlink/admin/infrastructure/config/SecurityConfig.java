@@ -64,6 +64,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/products/vendors").hasAnyRole("SUPER_ADMIN", "ORDERING")
                 .requestMatchers(HttpMethod.GET, "/api/products/all").authenticated()
                 .requestMatchers("/api/products", "/api/products/**").hasRole("SUPER_ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/messages/*/resend").hasAnyRole("SUPER_ADMIN", "ORDERING")
                 .requestMatchers("/api/orders", "/api/orders/**").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/posts", "/api/posts/**").authenticated()
                 .requestMatchers(HttpMethod.PATCH, "/api/posts/*/notice").hasRole("SUPER_ADMIN")
