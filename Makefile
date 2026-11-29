@@ -7,7 +7,7 @@ SERVER_KEY   := ~/.ssh/green-link-key
 SERVER_DIR   := /home/ubuntu/green-link
 
 .PHONY: back front dev start stop db db-stop db-reset logs-back logs-front \
-        deploy-prod deploy-dev deploy-nginx stop-prod stop-dev stop-nginx sync-env
+        deploy-prod deploy-dev deploy-nginx stop-prod stop-dev stop-nginx sync-env sync-nginx expand-cert
 
 # MySQL 도커 실행 + healthy 대기
 db:
@@ -64,10 +64,27 @@ logs-front:
 
 # ── EC2 환경변수 동기화 ──────────────────────────────────────────────────────
 sync-env:
-	ssh -i $(SERVER_KEY) $(SERVER_USER)@$(SERVER_HOST) "mkdir -p $(SERVER_DIR)/logs/dev $(SERVER_DIR)/logs/prod"
+	ssh -i $(SERVER_KEY) $(SERVER_USER)@$(SERVER_HOST) "mkdir -p $(SERVER_DIR)/logs/dev $(SERVER_DIR)/logs/prod $(SERVER_DIR)/logs/shop-dev $(SERVER_DIR)/logs/shop-prod"
 	scp -i $(SERVER_KEY) .env.dev  $(SERVER_USER)@$(SERVER_HOST):$(SERVER_DIR)/.env.dev
 	scp -i $(SERVER_KEY) .env.prod $(SERVER_USER)@$(SERVER_HOST):$(SERVER_DIR)/.env.prod
+	scp -i $(SERVER_KEY) .env.shop.dev  $(SERVER_USER)@$(SERVER_HOST):$(SERVER_DIR)/.env.shop.dev
+	scp -i $(SERVER_KEY) .env.shop.prod $(SERVER_USER)@$(SERVER_HOST):$(SERVER_DIR)/.env.shop.prod
 	@echo "env files synced to $(SERVER_HOST):$(SERVER_DIR)"
+
+# ── EC2 nginx 설정 반영 (다운타임 없음: 백업 → 업로드 → 컨테이너 반영 확인 → 문법검사 → reload) ──
+sync-nginx:
+	ssh -i $(SERVER_KEY) $(SERVER_USER)@$(SERVER_HOST) "cp -f $(SERVER_DIR)/nginx.conf $(SERVER_DIR)/nginx.conf.bak"
+	scp -i $(SERVER_KEY) scripts/nginx.conf $(SERVER_USER)@$(SERVER_HOST):$(SERVER_DIR)/nginx.conf
+	@LOCAL=$$(shasum scripts/nginx.conf | cut -d' ' -f1); \
+	REMOTE=$$(ssh -i $(SERVER_KEY) $(SERVER_USER)@$(SERVER_HOST) "docker exec green-link-nginx sha1sum /etc/nginx/conf.d/default.conf" | cut -d' ' -f1); \
+	[ "$$LOCAL" = "$$REMOTE" ] || { echo "컨테이너가 새 nginx.conf를 보고 있지 않습니다 (파일 inode 교체). docker restart green-link-nginx 필요"; exit 1; }
+	ssh -i $(SERVER_KEY) $(SERVER_USER)@$(SERVER_HOST) "docker exec green-link-nginx nginx -t && docker exec green-link-nginx nginx -s reload"
+	@echo "nginx.conf synced and reloaded on $(SERVER_HOST)"
+
+# ── EC2 인증서 확장 (webroot, nginx 무중단). 먼저 `make expand-cert CERT_ARGS=--dry-run`으로 검증 ──
+CERT_DOMAINS := -d api.onurim.com -d dev-api.onurim.com -d shop-api.onurim.com -d dev-shop-api.onurim.com
+expand-cert:
+	ssh -i $(SERVER_KEY) $(SERVER_USER)@$(SERVER_HOST) "sudo certbot certonly --non-interactive --webroot -w /etc/letsencrypt/webroot --cert-name api.onurim.com --expand $(CERT_DOMAINS) --deploy-hook 'docker exec green-link-nginx nginx -s reload' $(CERT_ARGS)"
 
 # ── EC2 배포 (운영) ──────────────────────────────────────────────────────────
 deploy-prod:
