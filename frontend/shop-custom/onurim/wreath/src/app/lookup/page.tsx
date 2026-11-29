@@ -1,0 +1,71 @@
+'use client'
+
+import { useState } from 'react'
+import { Loader2, SearchX } from 'lucide-react'
+import { StepHeader } from '@/components/Header'
+import { Field, inputClass } from '@/components/Field'
+import { OrderSummary } from '@/components/OrderSummary'
+import { lookupOrder } from '@/lib/api/wreathApi'
+import { formatPhoneInput, isValidPhone } from '@/lib/format'
+import type { Order } from '@/types/wreath'
+
+type Result = { status: 'idle' } | { status: 'loading' } | { status: 'notFound' } | { status: 'found'; order: Order }
+
+export default function LookupPage() {
+  const [orderNo, setOrderNo] = useState('')
+  const [phone, setPhone] = useState('')
+  const [result, setResult] = useState<Result>({ status: 'idle' })
+
+  const canSubmit = orderNo.trim().length > 0 && isValidPhone(phone) && result.status !== 'loading'
+
+  async function submit() {
+    if (!canSubmit) return
+    setResult({ status: 'loading' })
+    const order = await lookupOrder(orderNo, phone)
+    setResult(order ? { status: 'found', order } : { status: 'notFound' })
+  }
+
+  return (
+    <>
+      <StepHeader title="주문 조회" backHref="/" />
+      <main className="flex-1 space-y-5 px-5 py-6">
+        <p className="text-sm text-gray-500">주문할 때 입력한 휴대폰 번호와 주문번호로 확인할 수 있어요.</p>
+        <Field label="주문번호">
+          <input
+            value={orderNo}
+            onChange={(e) => setOrderNo(e.target.value)}
+            placeholder="예) W2611290001"
+            autoCapitalize="characters"
+            className={inputClass}
+          />
+        </Field>
+        <Field label="주문자 휴대폰">
+          <input
+            value={phone}
+            onChange={(e) => setPhone(formatPhoneInput(e.target.value))}
+            inputMode="numeric"
+            placeholder="010-0000-0000"
+            className={inputClass}
+          />
+        </Field>
+        <button
+          type="button"
+          onClick={submit}
+          disabled={!canSubmit}
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 py-3.5 text-base font-semibold text-white disabled:bg-gray-300"
+        >
+          {result.status === 'loading' && <Loader2 className="size-5 animate-spin" aria-hidden />}
+          조회하기
+        </button>
+
+        {result.status === 'notFound' && (
+          <div role="alert" className="flex flex-col items-center gap-2 py-6 text-center text-gray-500">
+            <SearchX className="size-8" aria-hidden />
+            <p className="text-sm">일치하는 주문이 없어요. 주문번호와 휴대폰 번호를 다시 확인해 주세요.</p>
+          </div>
+        )}
+        {result.status === 'found' && <OrderSummary order={result.order} />}
+      </main>
+    </>
+  )
+}
