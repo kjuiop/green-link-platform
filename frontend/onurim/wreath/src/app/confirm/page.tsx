@@ -32,7 +32,7 @@ function ConfirmForm({ initial }: { initial: EventInfo }) {
   function submit() {
     setSubmitted(true)
     if (hasError) return
-    patchDraft({ event: { ...form, missingFields: computeMissing(form) }, vendor: null, product: null })
+    patchDraft({ event: { ...form, missingFields: computeMissing(form) }, vendor: null, product: null, vendorChat: null })
     router.push('/vendors')
   }
 

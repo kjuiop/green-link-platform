@@ -3,6 +3,7 @@ import { MOCK_REGIONS } from '@/mocks/regions'
 import { MOCK_VENDORS } from '@/mocks/vendors'
 import { DEMO_SAMPLES, readMock } from '@/mocks/parse'
 import { parseNaturalDate } from '@/lib/naturalDate'
+import { parsePreference, type PreferenceIntent } from '@/lib/preferenceParser'
 import { orderStore } from '@/lib/draft/draftStore'
 import { samePhone } from '@/lib/format'
 import type { CreateOrderInput, Order, ReadInput, ReadResult, RegionOption, Vendor } from '@/types/wreath'
@@ -25,11 +26,16 @@ export async function interpretAnswer(slot: 'scheduledAt', text: string): Promis
   return slot === 'scheduledAt' ? parseNaturalDate(text) : null
 }
 
+export async function interpretPreference(text: string): Promise<PreferenceIntent> {
+  await delay(600)
+  return parsePreference(text, MOCK_REGIONS)
+}
+
 export async function listVendors(sido: string, sigungu: string): Promise<Vendor[]> {
   await delay(700)
   return MOCK_VENDORS.filter((v) =>
     v.regions.some((r) => r.sido === sido && (r.sigungu === '전체' || r.sigungu === sigungu)),
-  ).sort((a, b) => a.minPrice - b.minPrice)
+  )
 }
 
 function newOrderNo(): string {
