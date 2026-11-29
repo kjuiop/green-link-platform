@@ -21,11 +21,12 @@ interface Props {
   onFocus: () => void
   onUpdated?: () => void
   view?: OrderView
+  readOnly?: boolean
 }
 
 const POPUP_OVERLAY = 'absolute inset-0 z-10 flex items-center justify-center rounded-lg bg-black/50'
 
-export function OrderDetailPopup({ orderId, zIndex, initialOffset = 0, onClose, onFocus, onUpdated, view }: Props) {
+export function OrderDetailPopup({ orderId, zIndex, initialOffset = 0, onClose, onFocus, onUpdated, view, readOnly = false }: Props) {
   const [pos, setPos] = useState(() => {
     if (typeof window === 'undefined') return { x: 60 + initialOffset * 32, y: 40 + initialOffset * 32 }
     return {
@@ -116,9 +117,11 @@ export function OrderDetailPopup({ orderId, zIndex, initialOffset = 0, onClose, 
           <div className="flex h-40 items-center justify-center text-sm text-gray-400">주문을 찾을 수 없습니다.</div>
         ) : (
           <div className="space-y-3 p-4">
-            <div className="flex flex-wrap items-center gap-2 empty:hidden">
-              <OrderActionButtons d={loaded} />
-            </div>
+            {!readOnly && (
+              <div className="flex flex-wrap items-center gap-2 empty:hidden">
+                <OrderActionButtons d={loaded} />
+              </div>
+            )}
 
             <SaveErrorBanner d={loaded} />
             <AdjustmentInfoBanner d={loaded} />
@@ -132,7 +135,7 @@ export function OrderDetailPopup({ orderId, zIndex, initialOffset = 0, onClose, 
               <ReferenceImageCard d={loaded} />
               <DeliveryPhotosCard d={loaded} />
               <ReceiptConfirmationCard d={loaded} className="sm:col-span-2" />
-              <SmsHistoryCard d={loaded} className="sm:col-span-2" />
+              <SmsHistoryCard d={loaded} className="sm:col-span-2" readOnly={readOnly} />
               <AlimtalkHistoryCard d={loaded} className="sm:col-span-2" />
               <AdjustmentHistoryCard d={loaded} className="sm:col-span-2" />
               <HistoryCard d={loaded} className="sm:col-span-2" />
@@ -141,7 +144,7 @@ export function OrderDetailPopup({ orderId, zIndex, initialOffset = 0, onClose, 
         )}
       </div>
 
-      {loaded && (
+      {loaded && !readOnly && (
         <>
           <CompleteDialog d={loaded} overlayClassName={POPUP_OVERLAY} />
           <AdjustmentDialog d={loaded} overlayClassName={POPUP_OVERLAY} />

@@ -740,14 +740,14 @@ export function ReceiptConfirmationCard({ d, className }: SectionProps) {
   )
 }
 
-export function SmsHistoryCard({ d, className }: SectionProps) {
+export function SmsHistoryCard({ d, className, readOnly = false }: SectionProps & { readOnly?: boolean }) {
   const { smsMessages, hasSmsFailure, resending } = d
   return (
     <Card className={className}>
       <CardHeader>
         <div className="flex items-center justify-between">
           <CardTitle className="text-sm">문자 발송 내역</CardTitle>
-          {hasSmsFailure && !d.order.isDeleted && (
+          {hasSmsFailure && !d.order.isDeleted && !readOnly && (
             <button
               onClick={d.handleResend}
               disabled={resending}
