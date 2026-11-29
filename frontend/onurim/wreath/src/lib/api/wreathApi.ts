@@ -29,7 +29,7 @@ export async function listVendors(sido: string, sigungu: string): Promise<Vendor
   await delay(700)
   return MOCK_VENDORS.filter((v) =>
     v.regions.some((r) => r.sido === sido && (r.sigungu === '전체' || r.sigungu === sigungu)),
-  ).sort((a, b) => a.minPrice - b.minPrice)
+  )
 }
 
 function newOrderNo(): string {

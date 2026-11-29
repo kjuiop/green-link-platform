@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Loader2, MapPin, SearchX } from 'lucide-react'
 import { StepHeader } from '@/components/Header'
@@ -11,9 +11,15 @@ import { PRODUCT_CATEGORIES, defaultCategory } from '@/lib/categories'
 import { eventKindLabel } from '@/lib/event'
 import { formatPrice, formatScheduledAt } from '@/lib/format'
 import { patchDraft } from '@/lib/draft/draftStore'
-import type { Product, ProductCategory, Vendor } from '@/types/wreath'
-
-type CategoryFilter = ProductCategory | 'ALL'
+import {
+  VENDOR_SORTS,
+  isTightSchedule,
+  sortVendors,
+  topPick,
+  type CategoryFilter,
+  type VendorSortKey,
+} from '@/lib/vendorSort'
+import type { Product, Vendor } from '@/types/wreath'
 
 interface Loaded {
   key: string
@@ -26,6 +32,8 @@ function VendorList({ draft }: { draft: ReadyDraft }) {
   const key = `${event.sido}/${event.sigungu}`
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [category, setCategory] = useState<CategoryFilter>(defaultCategory(event.kind))
+  const [sort, setSort] = useState<VendorSortKey>('RECOMMENDED')
+  const [now] = useState(() => Date.now())
 
   useEffect(() => {
     let cancelled = false
@@ -43,6 +51,7 @@ function VendorList({ draft }: { draft: ReadyDraft }) {
 
   const loading = loaded?.key !== key
   const vendors = loading ? null : loaded.vendors
+  const sorted = useMemo(() => (vendors ? sortVendors(vendors, sort, category) : null), [vendors, sort, category])
 
   function select(vendor: Vendor, product: Product) {
     patchDraft({ vendor: { id: vendor.id, name: vendor.name, phone: vendor.phone }, product })
@@ -84,6 +93,23 @@ function VendorList({ draft }: { draft: ReadyDraft }) {
           ))}
         </div>
 
+        <div role="radiogroup" aria-label="정렬" className="-mx-5 mb-4 flex gap-2 overflow-x-auto px-5">
+          {VENDOR_SORTS.map((s) => (
+            <button
+              key={s.value}
+              type="button"
+              role="radio"
+              aria-checked={sort === s.value}
+              onClick={() => setSort(s.value)}
+              className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium ${
+                sort === s.value ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-700'
+              }`}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+
         {loading && (
           <div className="flex items-center justify-center py-16 text-gray-400">
             <Loader2 className="size-6 animate-spin" aria-label="꽃집을 찾는 중" />
@@ -106,15 +132,17 @@ function VendorList({ draft }: { draft: ReadyDraft }) {
           </div>
         )}
 
-        {vendors && vendors.length > 0 && (
+        {sorted && sorted.length > 0 && (
           <div className="space-y-3">
-            {vendors.map((vendor) => (
+            {sorted.map((vendor) => (
               <VendorCard
                 key={vendor.id}
                 vendor={vendor}
                 products={vendor.products.filter((p) => category === 'ALL' || p.category === category)}
                 selectedProductId={selectedVendor?.id === vendor.id ? (selectedProduct?.id ?? null) : null}
                 onSelect={select}
+                pick={topPick(vendor, sort, sorted, category)}
+                tight={isTightSchedule(event.scheduledAt, vendor.stats.minLeadHours, now)}
               />
             ))}
           </div>

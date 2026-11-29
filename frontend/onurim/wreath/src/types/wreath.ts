@@ -61,10 +61,28 @@ export interface VendorSummary {
   phone: string
 }
 
+export interface VendorStats {
+  totalDeliveries: number
+  onTimeRate: number | null
+  avgAcceptMinutes: number | null
+  accuracyRate: number | null
+  minLeadHours: number
+}
+
+export interface VendorPhoto {
+  id: string
+  productName: string
+  category: ProductCategory
+  deliveredAt: string
+  imageUrl: string | null
+}
+
 export interface Vendor extends VendorSummary {
   regions: Region[]
   minPrice: number
   products: Product[]
+  stats: VendorStats
+  recentPhotos: VendorPhoto[]
 }
 
 export interface OrderForm {
