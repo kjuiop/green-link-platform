@@ -354,11 +354,11 @@ export default function NewOrderPage() {
               </div>
               {extraCost && amount ? (
                 <p className="text-xs text-gray-500">
-                  최종 발주금액: {(Number(amount) + Number(extraCost)).toLocaleString()}원
+                  최종 주문금액: {(Number(amount) + Number(extraCost)).toLocaleString()}원
                   <span className="ml-1 text-gray-400">({Number(amount).toLocaleString()} + {Number(extraCost).toLocaleString()})</span>
                 </p>
               ) : (
-                <p className="text-xs text-gray-400">기본 발주금액 외 추가로 발생한 비용</p>
+                <p className="text-xs text-gray-400">기본 상품금액 외 추가로 발생한 비용</p>
               )}
             </div>
             {isSuperAdmin && (
@@ -370,7 +370,7 @@ export default function NewOrderPage() {
                   value={vendorAmount}
                   onChange={(e) => setVendorAmount(e.target.value)}
                 />
-                <p className="text-xs text-gray-400">수주업체에 지급할 금액 (미입력 시 발주금액 기준)</p>
+                <p className="text-xs text-gray-400">수주업체에 지급할 금액 (미입력 시 주문금액 기준)</p>
               </div>
             )}
           </CardContent>

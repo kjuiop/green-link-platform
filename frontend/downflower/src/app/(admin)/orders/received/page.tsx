@@ -585,7 +585,7 @@ export default function ReceivedOrdersPage() {
                   <TableCell>
                     <a
                       href={`/orders/${order.id}/popup`}
-                      onClick={(e) => { e.preventDefault(); openOrderWindow(order.id) }}
+                      onClick={(e) => { e.preventDefault(); openOrderWindow(order.id, 'VENDOR') }}
                       className="inline-block text-left font-mono text-xs text-blue-600 hover:underline"
                     >
                       <span className="block">{splitOrderNumber(order.orderNumber)[0]}</span>
@@ -833,6 +833,7 @@ export default function ReceivedOrdersPage() {
           initialOffset={idx}
           onClose={() => closePopup(popup.id)}
           onFocus={() => focusPopup(popup.id)}
+          view="VENDOR"
           onUpdated={() => loadOrders(buildServerParams(), page)}
         />
       ))}

@@ -1,8 +1,10 @@
 package com.greenlink.core.application.order.service;
 
 import com.greenlink.core.application.order.dto.CreateOrderCommand;
+import com.greenlink.core.application.order.dto.OrderAmountPreview;
 import com.greenlink.core.application.order.dto.OrderItemCommand;
 import com.greenlink.core.application.order.dto.OrderResult;
+import com.greenlink.core.application.order.dto.PreviewOrderAmountCommand;
 import com.greenlink.core.application.order.dto.UpdateOrderCommand;
 import com.greenlink.core.application.orderhistory.usecase.RecordOrderHistoryUseCase;
 import com.greenlink.core.application.point.usecase.ApplyOrderPointUseCase;
@@ -103,7 +105,7 @@ class OrderServiceTest {
             long qty = 0;
             for (int i = 0; i < cmds.size(); i++) {
                 OrderItemCommand c = cmds.get(i);
-                items.add(OrderItem.create(c.productId(), c.productName(), unitPrices[i], c.quantity()));
+                items.add(OrderItem.create(c.productId(), c.productName() != null ? c.productName() : "상품", unitPrices[i], c.quantity()));
                 qty += c.quantity();
             }
             return new OrderItemPricer.Priced(items, fee * qty);
@@ -298,6 +300,66 @@ class OrderServiceTest {
 
         assertThat(result.amount()).isEqualTo(106000L);
         assertThat(result.vendorFee()).isEqualTo(6000L);
+    }
+
+    @Test
+    void preview_newOrder_returnsPricedUnitAmountWithExtraCost() {
+        stubPricer(3000L, 53000L);
+
+        OrderAmountPreview preview = service.preview(new PreviewOrderAmountCommand(null, 1L, 10L, 2, 1000L));
+
+        assertThat(preview.unitPrice()).isEqualTo(53000L);
+        assertThat(preview.amount()).isEqualTo(106000L);
+        assertThat(preview.adjustAmount()).isZero();
+        assertThat(preview.totalAmount()).isEqualTo(107000L);
+    }
+
+    @Test
+    void preview_whenQuantityChanged_amountScalesWithQuantity() {
+        stubPricer(3000L, 53000L);
+        Order pending = savedOrder(1L, OrderStatus.PENDING);
+        given(orderRepository.findById(1L)).willReturn(Optional.of(pending));
+
+        OrderAmountPreview preview = service.preview(new PreviewOrderAmountCommand(1L, 1L, null, 3, null));
+
+        assertThat(preview.amount()).isEqualTo(159000L);
+        assertThat(preview.totalAmount()).isEqualTo(159000L);
+    }
+
+    @Test
+    void preview_whenSelectionUnchanged_keepsStoredItemSnapshot() {
+        Order pending = savedOrder(1L, OrderStatus.PENDING);
+        given(orderRepository.findById(1L)).willReturn(Optional.of(pending));
+
+        OrderAmountPreview preview = service.preview(new PreviewOrderAmountCommand(1L, 1L, null, 1, 2000L));
+
+        verify(orderItemPricer, never()).price(any(), any());
+        assertThat(preview.amount()).isEqualTo(50000L);
+        assertThat(preview.totalAmount()).isEqualTo(52000L);
+    }
+
+    @Test
+    void preview_includesExistingAdjustAmountInTotal() {
+        Order delivered = savedOrder(1L, OrderStatus.DELIVERED);
+        delivered.applyAdjustment(10000L);
+        given(orderRepository.findById(1L)).willReturn(Optional.of(delivered));
+
+        OrderAmountPreview preview = service.preview(new PreviewOrderAmountCommand(1L, 1L, null, 1, null));
+
+        assertThat(preview.adjustAmount()).isEqualTo(10000L);
+        assertThat(preview.totalAmount()).isEqualTo(60000L);
+    }
+
+    @Test
+    void preview_onDeletedOrder_isRejectedAsNotFound() {
+        Order deleted = savedOrder(1L, OrderStatus.PENDING);
+        deleted.softDelete();
+        given(orderRepository.findById(1L)).willReturn(Optional.of(deleted));
+
+        assertThatThrownBy(() -> service.preview(new PreviewOrderAmountCommand(1L, 1L, null, 1, null)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(OrderErrorCode.ORDER_NOT_FOUND));
     }
 
     @Test

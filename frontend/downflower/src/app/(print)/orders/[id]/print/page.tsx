@@ -1,8 +1,8 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { useParams } from 'next/navigation'
-import { fetchOrder, updateOrderStatus } from '@/lib/api/orderApi'
+import { useParams, useSearchParams } from 'next/navigation'
+import { fetchOrder, updateOrderStatus, type OrderView } from '@/lib/api/orderApi'
 import { formatPhone } from '@/lib/utils'
 import { Order } from '@/types/order'
 import { orderTotalOf } from '@/lib/utils/orderAmount'
@@ -34,27 +34,28 @@ function buildDeliveryDateTime(order: Order): string {
 
 export default function PrintOrderPage() {
   const { id } = useParams<{ id: string }>()
+  const view: OrderView | undefined = useSearchParams().get('view') === 'VENDOR' ? 'VENDOR' : undefined
   const [order, setOrder] = useState<Order | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [accepting, setAccepting] = useState(false)
   const [acceptError, setAcceptError] = useState<string | null>(null)
 
   useEffect(() => {
-    fetchOrder(id)
+    fetchOrder(id, view)
       .then((o) => {
         setOrder(o)
         const customer = o.recipientName || o.ordererName
         document.title = `${customer}_${o.placeName}_${o.deliveryAt}`
       })
       .catch(() => setError('주문 정보를 불러오지 못했습니다.'))
-  }, [id])
+  }, [id, view])
 
   async function handleAccept() {
     setAccepting(true)
     setAcceptError(null)
     try {
       const updated = await updateOrderStatus(id, 'accept')
-      setOrder(updated)
+      setOrder(view ? await fetchOrder(id, view) : updated)
     } catch {
       setAcceptError('수주 승인에 실패했습니다. 다시 시도해 주세요.')
     } finally {
@@ -153,7 +154,7 @@ export default function PrintOrderPage() {
             <tr>
               <td>상품명</td>
               <td>{order.productName} × {order.quantity}</td>
-              <td>발주금액: {orderTotalOf(order).toLocaleString()}원</td>
+              <td>주문금액: {orderTotalOf(order).toLocaleString()}원</td>
             </tr>
             <tr>
               <td>배달정보</td>

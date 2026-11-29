@@ -1,12 +1,12 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import {
   fetchOrder, updateOrder, updateOrderStatus, deleteOrder,
   fetchOrderHistory, fetchReceiptConfirmation,
   fetchPriceAdjustments, requestPriceAdjustment, acceptPriceAdjustment, rejectPriceAdjustment,
-  fetchSmsMessages, fetchAlimtalkMessages, resendMms,
-  OrderHistoryItem, ReceiptConfirmationResult, SmsMessageResult,
+  fetchSmsMessages, fetchAlimtalkMessages, resendMms, previewOrderAmount,
+  OrderView, OrderHistoryItem, ReceiptConfirmationResult, SmsMessageResult,
 } from '@/lib/api/orderApi'
 import { Order, PriceAdjustment } from '@/types/order'
 import { orderTotalOf } from '@/lib/utils/orderAmount'
@@ -17,9 +17,10 @@ export type AdjustDialogMode = 'request' | 'decide' | 'confirmAccept' | 'reject'
 interface Options {
   onUpdated?: () => void
   onClose: () => void
+  view?: OrderView
 }
 
-export function useOrderDetail(orderId: string, { onUpdated, onClose }: Options) {
+export function useOrderDetail(orderId: string, { onUpdated, onClose, view }: Options) {
   const [order, setOrder] = useState<Order | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -36,7 +37,8 @@ export function useOrderDetail(orderId: string, { onUpdated, onClose }: Options)
   const isSuperAdmin = typeof window !== 'undefined' && sessionIsSuperAdmin()
   const vendorSide = typeof window !== 'undefined' && order !== null && isVendorSideOf(order)
   const canEdit = !vendorSide
-  const canRequestAdjust = isSuperAdmin || (typeof window !== 'undefined' && canOrder() && !vendorSide)
+  const superVendorView = isSuperAdmin && view === 'VENDOR'
+  const canRequestAdjust = (isSuperAdmin && !superVendorView) || (typeof window !== 'undefined' && canOrder() && !vendorSide)
   const canDecideAdjust = isSuperAdmin || vendorSide
   const [saveError, setSaveError] = useState<string | null>(null)
   const [receiptConfirmation, setReceiptConfirmation] = useState<ReceiptConfirmationResult | null>(null)
@@ -47,15 +49,19 @@ export function useOrderDetail(orderId: string, { onUpdated, onClose }: Options)
   const [completeDialogOpen, setCompleteDialogOpen] = useState(false)
   const [selectedPhotoUrls, setSelectedPhotoUrls] = useState<string[]>([])
   const [selectedProductId, setSelectedProductId] = useState('')
+  const [previewing, setPreviewing] = useState(false)
+  const [previewFailed, setPreviewFailed] = useState(false)
+  const previewTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const previewSeq = useRef(0)
 
   useEffect(() => {
     Promise.all([
-      fetchOrder(orderId),
+      fetchOrder(orderId, view),
       fetchReceiptConfirmation(orderId).catch(() => null),
-      fetchOrderHistory(orderId).catch(() => []),
+      fetchOrderHistory(orderId, view).catch(() => []),
       fetchSmsMessages(orderId).catch(() => []),
       fetchAlimtalkMessages(orderId).catch(() => []),
-      fetchPriceAdjustments(orderId).catch(() => []),
+      fetchPriceAdjustments(orderId, view).catch(() => []),
     ]).then(([orderData, receipt, hist, sms, alimtalk, adjs]) => {
       setOrder(orderData)
       setDraft(orderData)
@@ -66,24 +72,83 @@ export function useOrderDetail(orderId: string, { onUpdated, onClose }: Options)
       setAdjustments(adjs)
     }).catch(() => setLoadError('발주 정보를 불러오지 못했습니다.'))
       .finally(() => setLoading(false))
-  }, [orderId])
+  }, [orderId, view])
 
   const hasSitePhotos = (receiptConfirmation?.sitePhotoUrls.length ?? 0) > 0
   const hasPhotos = hasSitePhotos || (receiptConfirmation?.storePhotoUrls.length ?? 0) > 0
   const hasSmsFailure = smsMessages.some((m) => m.status === 'FAIL')
   const hasAlimtalkFailure = alimtalkMessages.some((m) => m.status === 'FAIL')
 
-  function startEdit() {
-    setDraft({ ...order! })
-    const pid = order!.productId
-    setSelectedProductId(pid ? String(pid) : '')
+  async function reloadForView(updated: Order): Promise<Order> {
+    if (!superVendorView) return updated
+    try {
+      return await fetchOrder(orderId, view)
+    } catch {
+      return updated
+    }
+  }
+
+  function resetPreview() {
+    if (previewTimer.current) clearTimeout(previewTimer.current)
+    previewSeq.current += 1
+    setPreviewing(false)
+    setPreviewFailed(false)
+  }
+
+  async function startEdit() {
+    if (!order) return
+    let base = order
+    if (superVendorView) {
+      try {
+        base = await fetchOrder(orderId)
+      } catch {
+        setSaveError('수정할 주문 정보를 불러오지 못했습니다.')
+        return
+      }
+    }
+    resetPreview()
+    setDraft({ ...base })
+    setSelectedProductId(base.productId ? String(base.productId) : '')
     setIsEditing(true)
     setSaveError(null)
   }
 
   function cancelEdit() {
+    resetPreview()
+    setDraft(order)
     setIsEditing(false)
     setSaveError(null)
+  }
+
+  function requestPreview(next: { vendorId?: string; productId: string; quantity: number; extraCost?: number }) {
+    if (previewTimer.current) clearTimeout(previewTimer.current)
+    const seq = ++previewSeq.current
+    if (!next.vendorId || !next.productId || !(next.quantity >= 1)) {
+      setPreviewing(false)
+      setPreviewFailed(false)
+      return
+    }
+    setPreviewing(true)
+    setPreviewFailed(false)
+    previewTimer.current = setTimeout(() => {
+      previewOrderAmount({
+        orderId: Number(orderId),
+        vendorId: Number(next.vendorId),
+        productId: Number(next.productId),
+        quantity: next.quantity,
+        extraCost: next.extraCost,
+      })
+        .then((p) => {
+          if (seq !== previewSeq.current) return
+          setDraft((prev) => prev ? { ...prev, amount: p.amount } : prev)
+          setPreviewing(false)
+        })
+        .catch(() => {
+          if (seq !== previewSeq.current) return
+          setPreviewFailed(true)
+          setPreviewing(false)
+        })
+    }, 300)
   }
 
   async function saveEdit() {
@@ -133,8 +198,10 @@ export function useOrderDetail(orderId: string, { onUpdated, onClose }: Options)
         adminMemo: draft.adminMemo ?? '',
         vendorMemo: draft.vendorMemo ?? '',
       })
-      setOrder(updated)
-      setDraft(updated)
+      resetPreview()
+      const shown = await reloadForView(updated)
+      setOrder(shown)
+      setDraft(shown)
       setIsEditing(false)
       onUpdated?.()
     } catch (e) {
@@ -160,9 +227,9 @@ export function useOrderDetail(orderId: string, { onUpdated, onClose }: Options)
     setSaving(true)
     setSaveError(null)
     try {
-      const updated = await updateOrderStatus(orderId, 'complete', selectedPhotoUrls)
-      setOrder(updated)
-      setDraft(updated)
+      const shown = await reloadForView(await updateOrderStatus(orderId, 'complete', selectedPhotoUrls))
+      setOrder(shown)
+      setDraft(shown)
       const [sms, alimtalk] = await Promise.all([
         fetchSmsMessages(orderId).catch(() => []),
         fetchAlimtalkMessages(orderId).catch(() => []),
@@ -181,9 +248,9 @@ export function useOrderDetail(orderId: string, { onUpdated, onClose }: Options)
     setSaving(true)
     setSaveError(null)
     try {
-      const updated = await updateOrderStatus(orderId, 'accept')
-      setOrder(updated)
-      setDraft(updated)
+      const shown = await reloadForView(await updateOrderStatus(orderId, 'accept'))
+      setOrder(shown)
+      setDraft(shown)
       onUpdated?.()
     } catch (e) {
       setSaveError(e instanceof Error ? e.message : '수주 승인에 실패했습니다.')
@@ -196,9 +263,9 @@ export function useOrderDetail(orderId: string, { onUpdated, onClose }: Options)
     setSaving(true)
     setSaveError(null)
     try {
-      const updated = await updateOrderStatus(orderId, 'reject')
-      setOrder(updated)
-      setDraft(updated)
+      const shown = await reloadForView(await updateOrderStatus(orderId, 'reject'))
+      setOrder(shown)
+      setDraft(shown)
       onUpdated?.()
     } catch (e) {
       setSaveError(e instanceof Error ? e.message : '수주 거절에 실패했습니다.')
@@ -244,11 +311,11 @@ export function useOrderDetail(orderId: string, { onUpdated, onClose }: Options)
     if (adjustDialog === 'request') {
       const next = Number(adjustNewTotal)
       if (adjustNewTotal.trim() === '' || !Number.isFinite(next) || next < 0) {
-        setAdjustError('조정 후 발주금액을 0원 이상으로 입력해 주세요.')
+        setAdjustError('조정 후 주문금액을 0원 이상으로 입력해 주세요.')
         return
       }
       if (next === orderTotalOf(order)) {
-        setAdjustError('현재 발주금액과 같습니다.')
+        setAdjustError('현재 주문금액과 같습니다.')
         return
       }
       if (!reason) {
@@ -269,9 +336,9 @@ export function useOrderDetail(orderId: string, { onUpdated, onClose }: Options)
       else if (adjustDialog === 'reject') await rejectPriceAdjustment(orderId, pendingId!, reason)
       else return
       const [updated, hist, adjs] = await Promise.all([
-        fetchOrder(orderId),
-        fetchOrderHistory(orderId).catch(() => []),
-        fetchPriceAdjustments(orderId).catch(() => []),
+        fetchOrder(orderId, view),
+        fetchOrderHistory(orderId, view).catch(() => []),
+        fetchPriceAdjustments(orderId, view).catch(() => []),
       ])
       setOrder(updated)
       setDraft(updated)
@@ -313,7 +380,7 @@ export function useOrderDetail(orderId: string, { onUpdated, onClose }: Options)
   async function refreshAfterDeliveryComplete() {
     try {
       const [updated, receipt, sms, alimtalk] = await Promise.all([
-        fetchOrder(orderId),
+        fetchOrder(orderId, view),
         fetchReceiptConfirmation(orderId).catch(() => null),
         fetchSmsMessages(orderId).catch(() => []),
         fetchAlimtalkMessages(orderId).catch(() => []),
@@ -332,7 +399,8 @@ export function useOrderDetail(orderId: string, { onUpdated, onClose }: Options)
   }
 
   return {
-    orderId,
+    orderId, view,
+    previewing, previewFailed, requestPreview,
     order, draft, setDraft, loading, loadError,
     isEditing, saving, saveError, isSuperAdmin,
     canEdit,

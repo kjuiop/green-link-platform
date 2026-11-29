@@ -5,11 +5,12 @@ import { Printer } from 'lucide-react'
 
 interface Props {
   orderId: string
+  view?: 'ORDERING' | 'VENDOR'
 }
 
-export function PrintButton({ orderId }: Props) {
+export function PrintButton({ orderId, view }: Props) {
   const handlePrint = () => {
-    const url = `/orders/${orderId}/print`
+    const url = `/orders/${orderId}/print${view ? `?view=${view}` : ''}`
     window.open(url, '_blank', 'width=900,height=1050,resizable=yes,scrollbars=yes')
   }
 
