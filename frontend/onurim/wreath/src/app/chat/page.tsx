@@ -106,12 +106,12 @@ function ChatView({ initial }: { initial: EventInfo }) {
   }, [messages.length])
 
   function goDirectInput() {
-    patchDraft({ event: { ...event, missingFields: computeMissing(event) }, vendor: null, product: null })
+    patchDraft({ event: { ...event, missingFields: computeMissing(event) }, vendor: null, product: null, vendorChat: null })
     router.push('/confirm')
   }
 
   function confirm() {
-    patchDraft({ event: { ...event, missingFields: computeMissing(event) }, vendor: null, product: null })
+    patchDraft({ event: { ...event, missingFields: computeMissing(event) }, vendor: null, product: null, vendorChat: null })
     router.push('/vendors')
   }
 

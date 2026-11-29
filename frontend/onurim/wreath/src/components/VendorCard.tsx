@@ -5,7 +5,7 @@ import { Flower2, Phone, TriangleAlert } from 'lucide-react'
 import { PhotoTile } from '@/components/PhotoTile'
 import { VendorPhotoGallery } from '@/components/VendorPhotoGallery'
 import { formatPrice } from '@/lib/format'
-import { URGENT_LEAD_HOURS, isRated, type TopPick } from '@/lib/vendorSort'
+import { URGENT_LEAD_HOURS, isRated } from '@/lib/vendorRecommend'
 import type { Product, Vendor } from '@/types/wreath'
 
 const THUMB_COUNT = 4
@@ -15,7 +15,7 @@ interface VendorCardProps {
   products: Product[]
   selectedProductId: string | null
   onSelect: (vendor: Vendor, product: Product) => void
-  pick: TopPick | null
+  tag?: string
   tight: boolean
 }
 
@@ -87,13 +87,12 @@ function RecentPhotos({ vendor }: { vendor: Vendor }) {
   )
 }
 
-export function VendorCard({ vendor, products, selectedProductId, onSelect, pick, tight }: VendorCardProps) {
+export function VendorCard({ vendor, products, selectedProductId, onSelect, tag, tight }: VendorCardProps) {
   return (
     <section className="rounded-2xl border border-gray-200 bg-white p-4">
-      {pick && (
-        <p className="mb-2 flex items-center gap-2 text-xs text-brand-700">
-          <span className="shrink-0 rounded-full bg-brand-600 px-2.5 py-1 font-semibold text-white">{pick.label}</span>
-          <span>{pick.reason}</span>
+      {tag && (
+        <p className="mb-2">
+          <span className="inline-block rounded-full bg-brand-600 px-2.5 py-1 text-xs font-semibold text-white">{tag}</span>
         </p>
       )}
 

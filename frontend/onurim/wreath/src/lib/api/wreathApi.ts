@@ -3,6 +3,7 @@ import { MOCK_REGIONS } from '@/mocks/regions'
 import { MOCK_VENDORS } from '@/mocks/vendors'
 import { DEMO_SAMPLES, readMock } from '@/mocks/parse'
 import { parseNaturalDate } from '@/lib/naturalDate'
+import { parsePreference, type PreferenceIntent } from '@/lib/preferenceParser'
 import { orderStore } from '@/lib/draft/draftStore'
 import { samePhone } from '@/lib/format'
 import type { CreateOrderInput, Order, ReadInput, ReadResult, RegionOption, Vendor } from '@/types/wreath'
@@ -23,6 +24,11 @@ export async function readEvent(input: ReadInput): Promise<ReadResult> {
 export async function interpretAnswer(slot: 'scheduledAt', text: string): Promise<string | null> {
   await delay(500)
   return slot === 'scheduledAt' ? parseNaturalDate(text) : null
+}
+
+export async function interpretPreference(text: string): Promise<PreferenceIntent> {
+  await delay(600)
+  return parsePreference(text, MOCK_REGIONS)
 }
 
 export async function listVendors(sido: string, sigungu: string): Promise<Vendor[]> {

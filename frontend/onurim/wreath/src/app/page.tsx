@@ -24,7 +24,7 @@ export default function HomePage() {
     setFailed(false)
     try {
       const { event } = await readEvent({ text: input, imageName })
-      setDraft({ event, vendor: null, product: null })
+      setDraft({ event, vendor: null, product: null, vendorChat: null })
       router.push('/chat')
     } catch {
       setFailed(true)
@@ -33,7 +33,7 @@ export default function HomePage() {
   }
 
   function startManual() {
-    setDraft({ event: emptyEvent('MANUAL'), vendor: null, product: null })
+    setDraft({ event: emptyEvent('MANUAL'), vendor: null, product: null, vendorChat: null })
     router.push('/confirm')
   }
 
