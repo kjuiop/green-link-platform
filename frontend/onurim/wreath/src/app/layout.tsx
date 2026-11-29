@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next'
+import { Sidebar } from '@/components/layout/Sidebar'
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -16,7 +17,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="ko">
       <body className="font-sans antialiased">
-        <div className="mx-auto flex min-h-dvh max-w-md flex-col bg-white shadow-sm">{children}</div>
+        <div className="lg:flex lg:min-h-dvh lg:bg-white">
+          <Sidebar />
+          <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col bg-white shadow-sm lg:max-w-none lg:flex-1 lg:shadow-none">
+            <div className="mx-auto flex w-full flex-1 flex-col lg:max-w-3xl">{children}</div>
+          </div>
+        </div>
       </body>
     </html>
   )

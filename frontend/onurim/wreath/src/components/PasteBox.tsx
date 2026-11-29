@@ -41,7 +41,7 @@ export function PasteBox({ value, onChange, imageName, onImageChange, onSubmit, 
 
   return (
     <div>
-      <div className="rounded-2xl border border-gray-300 bg-white p-3 shadow-sm focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-100">
+      <div className="rounded-2xl border border-gray-300 bg-white p-3 shadow-sm lg:rounded-3xl lg:p-4 lg:shadow-md focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-100">
         <textarea
           value={value}
           onChange={(e) => onChange(e.target.value.slice(0, MAX_LENGTH))}

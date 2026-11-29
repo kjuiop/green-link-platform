@@ -3,7 +3,7 @@ import { ChevronLeft, Flower2 } from 'lucide-react'
 
 export function HomeHeader() {
   return (
-    <header className="flex items-center justify-between px-5 py-4">
+    <header className="flex items-center justify-between px-5 py-4 lg:hidden">
       <Link href="/" className="flex items-center gap-2 text-lg font-bold text-brand-700">
         <Flower2 className="size-6" aria-hidden />
         온우림 화환

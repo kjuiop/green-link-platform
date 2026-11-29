@@ -185,7 +185,7 @@ function ChatView({ initial }: { initial: EventInfo }) {
   return (
     <>
       <StepHeader title="행사 정보 확인" backHref="/" step={1} />
-      <main className="flex-1 space-y-3 px-5 py-5">
+      <main className="flex-1 space-y-3 px-5 py-5 lg:space-y-6 lg:py-8">
         {messages.map((message, index) => (
           <ChatBubble key={index} message={message} />
         ))}
@@ -199,16 +199,18 @@ function ChatView({ initial }: { initial: EventInfo }) {
         )}
         <div ref={bottomRef} />
       </main>
-      <div className="sticky bottom-0 border-t border-gray-100 bg-white p-4">
-        {answer}
-        <button
-          type="button"
-          onClick={goDirectInput}
-          className="mt-3 flex items-center gap-1.5 text-sm font-medium text-gray-500"
-        >
-          <PencilLine className="size-4" aria-hidden />
-          한 번에 직접 입력할래요
-        </button>
+      <div className="sticky bottom-0 border-t border-gray-100 bg-white p-4 lg:border-t-0 lg:px-5 lg:pb-6">
+        <div className="lg:rounded-3xl lg:border lg:border-gray-200 lg:p-4 lg:shadow-md">
+          {answer}
+          <button
+            type="button"
+            onClick={goDirectInput}
+            className="mt-3 flex items-center gap-1.5 text-sm font-medium text-gray-500"
+          >
+            <PencilLine className="size-4" aria-hidden />
+            한 번에 직접 입력할래요
+          </button>
+        </div>
       </div>
     </>
   )
