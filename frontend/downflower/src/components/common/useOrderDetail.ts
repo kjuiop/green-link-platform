@@ -198,6 +198,7 @@ export function useOrderDetail(orderId: string, { onUpdated, onClose, view }: Op
         adminMemo: draft.adminMemo ?? '',
         vendorMemo: draft.vendorMemo ?? '',
       })
+      resetPreview()
       const shown = await reloadForView(updated)
       setOrder(shown)
       setDraft(shown)
