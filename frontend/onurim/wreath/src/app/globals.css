@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand-50: #f1f8f4;
+  --color-brand-100: #dcefe3;
+  --color-brand-200: #b9dfc8;
+  --color-brand-500: #3f8f64;
+  --color-brand-600: #2f7552;
+  --color-brand-700: #265e43;
+  --font-sans: "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", ui-sans-serif, system-ui, sans-serif;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background-color: #f3f4f6;
+  color: #111827;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}

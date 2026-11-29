@@ -26,6 +26,7 @@ import com.greenlink.core.domain.smssettings.model.SmsSettings;
 import com.greenlink.core.domain.smssettings.port.SmsSettingsRepository;
 import com.greenlink.core.global.exception.BusinessException;
 import com.greenlink.core.global.exception.order.OrderErrorCode;
+import com.greenlink.core.global.exception.sms.SmsErrorCode;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +40,8 @@ import java.util.List;
 @Service
 public class SmsService implements SendDeliveryMmsUseCase, ResendMmsUseCase, GetSmsMessagesUseCase, SendOrderNotificationUseCase {
 
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(SmsService.class);
+    private static final String SENDER_NUMBER_MISSING = "발신번호 미설정 (회사 연동 설정 확인)";
     private static final String NOTIFICATION_TITLE = "[온우림] 새 발주가 접수되었습니다.";
 
     private final OrderRepository orderRepository;
@@ -81,20 +84,23 @@ public class SmsService implements SendDeliveryMmsUseCase, ResendMmsUseCase, Get
                 ? photoUrls
                 : Collections.singletonList(null);
 
-        SmsSettings settings = smsSettingsRepository.get();
-        String msg = buildMessage(order, settings);
-        String now = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
-
-        String[] schedule = resolveSchedule(order);
-        String rdate = schedule[0];
-        String rtime = schedule[1];
-
-        SmsAccount companyConfig = resolveCompanyConfig(order.getOrderingCompanyId(), settings);
-
         boolean ordererValid = order.isSendPhotoToOrderer() && isValidPhone(order.getOrdererPhone());
         boolean recipientValid = order.isSendPhotoToRecipient() && isValidPhone(order.getRecipientPhone());
         boolean samePhone = ordererValid && recipientValid
                 && order.getOrdererPhone().equals(order.getRecipientPhone());
+
+        SendContext ctx;
+        try {
+            ctx = prepareContext(order);
+        } catch (Exception e) {
+            recordPreparationFailure(order, ordererValid, recipientValid, samePhone, e);
+            return;
+        }
+        String msg = ctx.msg();
+        String now = ctx.now();
+        String rdate = ctx.rdate();
+        String rtime = ctx.rtime();
+        SmsAccount companyConfig = ctx.companyConfig();
 
         for (String imageUrl : urls) {
             if (ordererValid) {
@@ -106,28 +112,94 @@ public class SmsService implements SendDeliveryMmsUseCase, ResendMmsUseCase, Get
         }
     }
 
+    private record SendContext(String msg, String now, String rdate, String rtime, SmsAccount companyConfig) {}
+
+    private SendContext prepareContext(Order order) {
+        SmsSettings settings = smsSettingsRepository.get();
+        String msg = buildMessage(order, settings);
+        String now = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+        String[] schedule = resolveSchedule(order);
+        SmsAccount companyConfig = resolveCompanyConfig(order.getOrderingCompanyId(), settings);
+        return new SendContext(msg, now, schedule[0], schedule[1], companyConfig);
+    }
+
+    private void recordPreparationFailure(Order order, boolean ordererValid, boolean recipientValid,
+                                          boolean samePhone, Exception e) {
+        String reason = SmsResult.reasonOf(e);
+        String now = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+        LOG.warn("[문자 발송 준비 실패] orderId={} reason={}", order.getId(), reason, e);
+        List<String> receivers = new java.util.ArrayList<>();
+        if (ordererValid) receivers.add(order.getOrdererPhone());
+        if (recipientValid && !samePhone) receivers.add(order.getRecipientPhone());
+        for (String receiver : receivers) {
+            SmsMessage failed = SmsMessage.create(order.getId(), receiver, null, null);
+            failed.setCompanyId(order.getOrderingCompanyId());
+            failed.markFail("발송 준비 실패: " + reason, now);
+            smsMessageRepository.save(failed);
+        }
+    }
+
     @Override
     @Transactional
     public void resend(Long orderId) {
-        List<SmsMessage> failed = smsMessageRepository.findAllByOrderId(orderId).stream()
-                .filter(m -> m.getStatus() == SmsStatus.FAIL)
-                .toList();
-        if (failed.isEmpty()) return;
+        List<SmsMessage> all = smsMessageRepository.findAllByOrderId(orderId);
+        java.util.Set<String> delivered = all.stream()
+                .filter(m -> m.getType() == SmsMessageType.DELIVERY && m.getChannel() == MessageChannel.SMS
+                        && m.getStatus() == SmsStatus.SUCCESS)
+                .map(SmsService::resendKey)
+                .collect(java.util.stream.Collectors.toSet());
+        java.util.Map<String, SmsMessage> targets = new java.util.LinkedHashMap<>();
+        for (SmsMessage m : all) {
+            if (!m.isResendable()) continue;
+            String key = resendKey(m);
+            if (delivered.contains(key)) continue;
+            targets.putIfAbsent(key, m);
+        }
+        if (targets.isEmpty()) return;
 
+        Order order = loadResendableOrder(orderId);
+        SmsSettings settings = smsSettingsRepository.get();
+        String msg = buildMessage(order, settings);
+        String now = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+        SmsAccount companyConfig = resolveCompanyConfig(order.getOrderingCompanyId(), settings);
+
+        for (SmsMessage m : targets.values()) {
+            m.prepareResend(msg, order.getOrderingCompanyId());
+            deliver(m, orderId, companyConfig, now, null, null);
+            smsMessageRepository.save(m);
+        }
+    }
+
+    @Override
+    @Transactional
+    public void resendMessage(Long messageId) {
+        SmsMessage message = smsMessageRepository.findById(messageId)
+                .orElseThrow(() -> new BusinessException(SmsErrorCode.MESSAGE_NOT_FOUND));
+        if (!message.isResendable() || message.getOrderId() == null) {
+            throw new BusinessException(SmsErrorCode.MESSAGE_NOT_RESENDABLE);
+        }
+
+        Order order = loadResendableOrder(message.getOrderId());
+        SmsSettings settings = smsSettingsRepository.get();
+        String now = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+        SmsAccount companyConfig = resolveCompanyConfig(order.getOrderingCompanyId(), settings);
+
+        message.prepareResend(buildMessage(order, settings), order.getOrderingCompanyId());
+        deliver(message, message.getOrderId(), companyConfig, now, null, null);
+        smsMessageRepository.save(message);
+    }
+
+    private Order loadResendableOrder(Long orderId) {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new BusinessException(OrderErrorCode.ORDER_NOT_FOUND));
         if (order.isDeleted()) {
             throw new BusinessException(OrderErrorCode.ORDER_NOT_FOUND);
         }
-        SmsSettings settings = smsSettingsRepository.get();
-        String msg = buildMessage(order, settings);
-        String now = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+        return order;
+    }
 
-        SmsAccount companyConfig = resolveCompanyConfig(order.getOrderingCompanyId(), settings);
-
-        for (SmsMessage m : failed) {
-            sendAndRecord(orderId, m.getReceiver(), msg, m.getImageUrl(), companyConfig, now, null, null, order.getOrderingCompanyId());
-        }
+    private static String resendKey(SmsMessage m) {
+        return m.getReceiver() + "|" + (m.getImageUrl() == null ? "" : m.getImageUrl());
     }
 
     @Override
@@ -191,9 +263,11 @@ public class SmsService implements SendDeliveryMmsUseCase, ResendMmsUseCase, Get
                     smsMessage.markSuccess(result.msgId(), now);
                 } else {
                     smsMessage.markFail(result.failReason(), now);
+                    LOG.warn("[문자 발송 실패] orderId={} provider={} reason={}", orderId, companyConfig.provider(), smsMessage.getFailReason());
                 }
             } catch (Exception e) {
-                smsMessage.markFail(e.getMessage(), now);
+                smsMessage.markFail(SmsResult.reasonOf(e), now);
+                LOG.warn("[문자 발송 실패] orderId={} provider={} reason={}", orderId, companyConfig.provider(), smsMessage.getFailReason(), e);
             }
             smsMessageRepository.save(smsMessage);
         } catch (Exception e) {
@@ -206,11 +280,17 @@ public class SmsService implements SendDeliveryMmsUseCase, ResendMmsUseCase, Get
         if (companyId != null) {
             return companyIntegrationRepository.findByCompanyId(companyId)
                     .map(ci -> new SmsAccount(ci.getProvider(), ci.getApiKey(),
-                            ci.getSenderNumber() != null ? ci.getSenderNumber() : fallback.getSenderNumber(),
+                            resolveSenderNumber(ci.getProvider(), ci.getSenderNumber(), fallback),
                             ci.getUserId(), companyBusinessNo(companyId)))
                     .orElseGet(() -> toAccount(fallback));
         }
         return toAccount(fallback);
+    }
+
+    private static String resolveSenderNumber(String provider, String senderNumber, SmsSettings fallback) {
+        if (senderNumber != null && !senderNumber.isBlank()) return senderNumber.trim();
+        boolean sameProvider = provider != null && provider.equalsIgnoreCase(fallback.getProvider());
+        return sameProvider ? fallback.getSenderNumber() : null;
     }
 
     private String companyBusinessNo(Long companyId) {
@@ -251,9 +331,23 @@ public class SmsService implements SendDeliveryMmsUseCase, ResendMmsUseCase, Get
     private void sendAndRecord(Long orderId, String receiver, String msg, String imageUrl,
                                SmsAccount companyConfig, String sentAt, String rdate, String rtime,
                                Long companyId) {
-        SmsClient client = smsClientFactory.getByProvider(companyConfig.provider());
         SmsMessage smsMessage = SmsMessage.create(orderId, receiver, msg, imageUrl);
         smsMessage.setCompanyId(companyId);
+        deliver(smsMessage, orderId, companyConfig, sentAt, rdate, rtime);
+        smsMessageRepository.save(smsMessage);
+    }
+
+    private void deliver(SmsMessage smsMessage, Long orderId, SmsAccount companyConfig,
+                         String sentAt, String rdate, String rtime) {
+        String receiver = smsMessage.getReceiver();
+        String msg = smsMessage.getMessage();
+        String imageUrl = smsMessage.getImageUrl();
+        if (companyConfig.senderNumber() == null || companyConfig.senderNumber().isBlank()) {
+            smsMessage.markFail(SENDER_NUMBER_MISSING, sentAt);
+            LOG.warn("[문자 발송 실패] orderId={} provider={} reason={}", orderId, companyConfig.provider(), SENDER_NUMBER_MISSING);
+            return;
+        }
+        SmsClient client = smsClientFactory.getByProvider(companyConfig.provider());
         try {
             SmsResult result = dispatchSend(client, companyConfig, receiver, msg, imageUrl, rdate, rtime, null);
             String fallbackReason = null;
@@ -270,11 +364,12 @@ public class SmsService implements SendDeliveryMmsUseCase, ResendMmsUseCase, Get
                 smsMessage.markSuccess(result.msgId(), sentAt);
             } else {
                 smsMessage.markFail(result.failReason(), sentAt);
+                LOG.warn("[문자 발송 실패] orderId={} provider={} reason={}", orderId, companyConfig.provider(), smsMessage.getFailReason());
             }
         } catch (Exception e) {
-            smsMessage.markFail(e.getMessage(), sentAt);
+            smsMessage.markFail(SmsResult.reasonOf(e), sentAt);
+            LOG.warn("[문자 발송 실패] orderId={} provider={} reason={}", orderId, companyConfig.provider(), smsMessage.getFailReason(), e);
         }
-        smsMessageRepository.save(smsMessage);
     }
 
     private String buildNotificationMessage(Order order, String vendorName, String orderingCompanyName) {

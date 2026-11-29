@@ -7,7 +7,6 @@ import com.greenlink.core.application.auth.usecase.AdminLoginUseCase;
 import com.greenlink.core.domain.admin.model.AdminStatus;
 import com.greenlink.core.domain.admin.port.AdminRepository;
 import com.greenlink.core.domain.company.model.Company;
-import com.greenlink.core.domain.company.model.CompanyType;
 import com.greenlink.core.domain.company.port.CompanyRepository;
 import com.greenlink.core.global.exception.BusinessException;
 import com.greenlink.core.global.exception.auth.AuthErrorCode;
@@ -15,7 +14,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
+import java.util.Optional;
 
 @Service
 @Transactional(readOnly = true)
@@ -52,27 +51,22 @@ public class AdminLoginService implements AdminLoginUseCase {
             throw new BusinessException(AuthErrorCode.ACCOUNT_INACTIVE);
         }
 
-        Long companyId = admin.getCompanyId();
-        String role = "SUPER_ADMIN";
-        String companyName = null;
-
-        if (companyId != null) {
-            Company company = companyRepository.findById(companyId).orElse(null);
-            if (company != null) {
-                companyName = company.getCompanyName();
-                if (company.getType() == CompanyType.VENDOR) {
-                    role = "VENDOR";
-                } else if (company.getType() == CompanyType.ORDERING) {
-                    role = "ORDERING";
-                } else {
-                    // BOTH 타입은 VENDOR로 처리
-                    role = "VENDOR";
-                }
-            }
+        if (admin.isSuperAdmin()) {
+            String token = tokenProvider.generateToken(admin.getId(), admin.getRole(), null, admin.getCompanyId());
+            return new AdminLoginResult(token, admin.getName(), admin.getCompanyId(), null, admin.getRole().name(), null);
         }
 
-        String token = tokenProvider.generateToken(admin.getId(), List.of(role), companyId);
+        Company company = Optional.ofNullable(admin.getCompanyId())
+            .flatMap(companyRepository::findById)
+            .filter(Company::isOnurimCompany)
+            .orElseThrow(() -> new BusinessException(AuthErrorCode.ONURIM_NOT_ENABLED));
+        if (!admin.isOnurimEnabled()) {
+            throw new BusinessException(AuthErrorCode.ONURIM_NOT_ENABLED);
+        }
 
-        return new AdminLoginResult(token, admin.getName(), companyId, companyName);
+        String token = tokenProvider.generateToken(admin.getId(), admin.getRole(), company.getType(), company.getId());
+
+        return new AdminLoginResult(token, admin.getName(), company.getId(), company.getCompanyName(),
+            admin.getRole().name(), company.getType().name());
     }
 }

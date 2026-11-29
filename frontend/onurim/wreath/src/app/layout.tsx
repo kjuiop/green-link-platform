@@ -1,0 +1,23 @@
+import type { Metadata, Viewport } from 'next'
+import './globals.css'
+
+export const metadata: Metadata = {
+  title: '온우림 화환',
+  description: '부고·청첩장 링크만 붙여넣으면 근처 꽃집으로 화환을 보내드려요',
+}
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  themeColor: '#2f7552',
+}
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="ko">
+      <body className="font-sans antialiased">
+        <div className="mx-auto flex min-h-dvh max-w-md flex-col bg-white shadow-sm">{children}</div>
+      </body>
+    </html>
+  )
+}

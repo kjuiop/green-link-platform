@@ -5,6 +5,8 @@ set -e
 
 DOMAIN_PROD="api.onurim.com"
 DOMAIN_DEV="dev-api.onurim.com"
+DOMAIN_SHOP_PROD="shop-api.onurim.com"
+DOMAIN_SHOP_DEV="dev-shop-api.onurim.com"
 EMAIL="arneg0shua@gmail.com"
 
 # certbot 설치 (없는 경우)
@@ -24,6 +26,8 @@ sudo certbot certonly \
     --standalone \
     -d "$DOMAIN_PROD" \
     -d "$DOMAIN_DEV" \
+    -d "$DOMAIN_SHOP_PROD" \
+    -d "$DOMAIN_SHOP_DEV" \
     --email "$EMAIL" \
     --agree-tos \
     --no-eff-email

@@ -55,6 +55,7 @@ class SmsServiceTest {
         given(smsSettingsRepository.get()).willReturn(settings);
         given(settings.resolveTemplate(any())).willReturn("template");
         given(settings.getProvider()).willReturn("ALIGO");
+        given(settings.getSenderNumber()).willReturn("01000000000");
         given(smsClientFactory.getByProvider("ALIGO")).willReturn(smsClient);
         given(order.isSendPhotoToOrderer()).willReturn(true);
         given(order.getOrdererPhone()).willReturn("01012345678");
@@ -106,5 +107,31 @@ class SmsServiceTest {
         verify(smsMessageRepository).save(captor.capture());
         assertThat(captor.getValue().getStatus()).isEqualTo(SmsStatus.FAIL);
         assertThat(captor.getValue().getFailReason()).isEqualTo("인증 오류");
+    }
+
+    @Test
+    void 메시지가_없는_예외로_실패해도_실패사유가_저장된다() {
+        given(smsClient.send(any(), any(), any(), any(), any(), any(), any()))
+                .willThrow(new NullPointerException());
+
+        smsService.send(1L, null);
+
+        ArgumentCaptor<SmsMessage> captor = ArgumentCaptor.forClass(SmsMessage.class);
+        verify(smsMessageRepository).save(captor.capture());
+        assertThat(captor.getValue().getStatus()).isEqualTo(SmsStatus.FAIL);
+        assertThat(captor.getValue().getFailReason()).startsWith("NullPointerException (SmsService.");
+    }
+
+    @Test
+    void 실패사유가_null이어도_FAIL_기록에는_기본_사유가_저장된다() {
+        given(smsClient.send(any(), any(), any(), any(), any(), any(), any()))
+                .willReturn(new SmsResult(false, null, null));
+
+        smsService.send(1L, null);
+
+        ArgumentCaptor<SmsMessage> captor = ArgumentCaptor.forClass(SmsMessage.class);
+        verify(smsMessageRepository).save(captor.capture());
+        assertThat(captor.getValue().getStatus()).isEqualTo(SmsStatus.FAIL);
+        assertThat(captor.getValue().getFailReason()).isEqualTo("알 수 없는 오류");
     }
 }

@@ -42,6 +42,16 @@ public class SmsMessage {
         return m;
     }
 
+    public static SmsMessage createPhoneVerification(String receiver) {
+        SmsMessage m = new SmsMessage();
+        m.receiver = receiver;
+        m.message = "[본인인증] 인증번호 발송";
+        m.status = SmsStatus.FAIL;
+        m.type = SmsMessageType.PHONE_VERIFICATION;
+        m.channel = MessageChannel.SMS;
+        return m;
+    }
+
     public static SmsMessage createAlimtalk(Long orderId, String receiver, String templateCode) {
         SmsMessage m = new SmsMessage();
         m.orderId = orderId;
@@ -82,6 +92,16 @@ public class SmsMessage {
         this.status = SmsStatus.SUCCESS;
         this.aligoMsgId = aligoMsgId;
         this.sentAt = sentAt;
+        this.failReason = null;
+    }
+
+    public boolean isResendable() {
+        return type == SmsMessageType.DELIVERY && channel == MessageChannel.SMS && status == SmsStatus.FAIL;
+    }
+
+    public void prepareResend(String message, Long companyId) {
+        this.message = message;
+        if (this.companyId == null) this.companyId = companyId;
     }
 
     public void markSuccessWithFallback(String aligoMsgId, String sentAt, String fallbackReason) {
@@ -91,7 +111,7 @@ public class SmsMessage {
 
     public void markFail(String failReason, String sentAt) {
         this.status = SmsStatus.FAIL;
-        this.failReason = failReason;
+        this.failReason = (failReason == null || failReason.isBlank()) ? "알 수 없는 오류" : failReason;
         this.sentAt = sentAt;
     }
 

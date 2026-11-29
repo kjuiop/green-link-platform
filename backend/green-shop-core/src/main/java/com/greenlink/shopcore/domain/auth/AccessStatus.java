@@ -6,13 +6,17 @@ public enum AccessStatus {
     NONE,
     PENDING,
     APPROVED,
-    REJECTED;
+    REJECTED,
+    SITE_DISABLED,
+    SUSPENDED;
 
     public static AccessStatus from(ShopAdminStatus status) {
         return switch (status) {
             case PENDING -> PENDING;
             case APPROVED -> APPROVED;
             case REJECTED -> REJECTED;
+            case SUSPENDED -> SUSPENDED;
+            case REMOVED -> NONE;
         };
     }
 }

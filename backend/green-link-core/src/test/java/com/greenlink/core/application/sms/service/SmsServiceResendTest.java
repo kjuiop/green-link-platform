@@ -4,7 +4,9 @@ import com.greenlink.core.domain.company.port.CompanyRepository;
 import com.greenlink.core.domain.integration.port.CompanyIntegrationRepository;
 import com.greenlink.core.domain.order.model.Order;
 import com.greenlink.core.domain.order.port.OrderRepository;
+import com.greenlink.core.domain.sms.model.MessageChannel;
 import com.greenlink.core.domain.sms.model.SmsMessage;
+import com.greenlink.core.domain.sms.model.SmsMessageType;
 import com.greenlink.core.domain.sms.model.SmsResult;
 import com.greenlink.core.domain.sms.model.SmsStatus;
 import com.greenlink.core.domain.sms.port.SmsClient;
@@ -40,7 +42,6 @@ class SmsServiceResendTest {
     @Mock CompanyRepository companyRepository;
     @Mock SmsSettingsRepository smsSettingsRepository;
     @Mock Order order;
-    @Mock SmsMessage failedMessage;
     @Mock SmsSettings settings;
 
     SmsService smsService;
@@ -49,7 +50,8 @@ class SmsServiceResendTest {
     void setUp() {
         smsService = new SmsService(orderRepository, smsMessageRepository, smsClientFactory,
                 smsSettingsRepository, companyIntegrationRepository, companyRepository);
-        given(failedMessage.getStatus()).willReturn(SmsStatus.FAIL);
+        SmsMessage failedMessage = SmsMessage.of(10L, 1L, null, "01012345678", "old", SmsStatus.FAIL, "155",
+                null, null, "img1", SmsMessageType.DELIVERY, MessageChannel.SMS, null, false);
         given(smsMessageRepository.findAllByOrderId(1L)).willReturn(List.of(failedMessage));
         given(orderRepository.findById(1L)).willReturn(Optional.of(order));
     }
@@ -70,8 +72,8 @@ class SmsServiceResendTest {
         given(smsSettingsRepository.get()).willReturn(settings);
         given(settings.resolveTemplate(any())).willReturn("template");
         given(settings.getProvider()).willReturn("ALIGO");
+        given(settings.getSenderNumber()).willReturn("01000000000");
         given(smsClientFactory.getByProvider("ALIGO")).willReturn(smsClient);
-        given(failedMessage.getReceiver()).willReturn("01012345678");
         given(smsClient.send(any(), any(), any(), any(), any(), any(), any())).willReturn(new SmsResult(true, "msg-1", null));
 
         smsService.resend(1L);

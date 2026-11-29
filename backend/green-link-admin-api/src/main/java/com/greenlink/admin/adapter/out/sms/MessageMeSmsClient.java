@@ -1,6 +1,8 @@
 package com.greenlink.admin.adapter.out.sms;
 
 import com.greenlink.core.domain.sms.model.SmsResult;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.greenlink.core.domain.sms.port.SmsClient;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.*;
@@ -14,6 +16,8 @@ import java.util.Map;
 @Component
 @Qualifier("messageme")
 public class MessageMeSmsClient implements SmsClient {
+
+    private static final Logger log = LoggerFactory.getLogger(MessageMeSmsClient.class);
 
     private static final String API_URL = "http://221.139.14.136/APIV2/API/sms_send";
 
@@ -62,10 +66,20 @@ public class MessageMeSmsClient implements SmsClient {
             if ("100".equals(result)) {
                 return new SmsResult(true, null, null);
             }
-            return SmsResult.rejected(result);
+            log.warn("[메시지미 발송 거절] response={}", resp);
+            return SmsResult.rejected(SmsResult.rejectionReason(result, responseMessage(resp)));
         } catch (Exception e) {
-            return new SmsResult(false, null, e.getMessage());
+            log.warn("[메시지미 발송 실패] {}", SmsResult.reasonOf(e), e);
+            return new SmsResult(false, null, SmsResult.reasonOf(e));
         }
+    }
+
+    private static Object responseMessage(Map<String, Object> resp) {
+        for (String key : new String[]{"message", "result_message", "msg", "error"}) {
+            Object v = resp.get(key);
+            if (v != null && !String.valueOf(v).isBlank()) return v;
+        }
+        return null;
     }
 
 }

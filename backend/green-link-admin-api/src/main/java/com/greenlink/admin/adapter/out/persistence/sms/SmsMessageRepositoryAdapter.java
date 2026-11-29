@@ -8,6 +8,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Optional;
 
 @Component
 public class SmsMessageRepositoryAdapter implements SmsMessageRepository {
@@ -21,6 +22,11 @@ public class SmsMessageRepositoryAdapter implements SmsMessageRepository {
     @Override
     public SmsMessage save(SmsMessage message) {
         return jpaRepository.save(SmsMessageJpaEntity.from(message)).toDomain();
+    }
+
+    @Override
+    public Optional<SmsMessage> findById(Long id) {
+        return jpaRepository.findById(id).map(SmsMessageJpaEntity::toDomain);
     }
 
     @Override
