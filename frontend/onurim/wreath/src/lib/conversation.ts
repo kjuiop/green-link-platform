@@ -1,0 +1,126 @@
+import { formatScheduledAt } from '@/lib/format'
+import type { EventInfo, EventKind, SlotKey } from '@/types/wreath'
+
+export interface ChatMessage {
+  role: 'ai' | 'user'
+  text: string
+  evidence?: string
+}
+
+export type ChatStep =
+  | { type: 'kind' }
+  | { type: 'asking'; slot: SlotKey; back: boolean }
+  | { type: 'summary' }
+
+export const SLOT_ORDER: SlotKey[] = ['venueName', 'region', 'scheduledAt', 'targetName']
+export const SKIPPABLE_SLOTS: SlotKey[] = ['targetName']
+
+export function isFilled(slot: SlotKey, event: EventInfo): boolean {
+  switch (slot) {
+    case 'venueName':
+      return !!event.venueName.trim()
+    case 'region':
+      return !!event.sido && !!event.sigungu
+    case 'scheduledAt':
+      return !!event.scheduledAt
+    case 'targetName':
+      return !!event.targetName.trim()
+  }
+}
+
+export function nextSlot(event: EventInfo, skipped: SlotKey[]): SlotKey | null {
+  return SLOT_ORDER.find((slot) => !isFilled(slot, event) && !skipped.includes(slot)) ?? null
+}
+
+export function slotLabel(slot: SlotKey, kind: EventKind): string {
+  switch (slot) {
+    case 'venueName':
+      return kind === 'FUNERAL' ? '장례식장' : '행사 장소'
+    case 'region':
+      return '배송 지역'
+    case 'scheduledAt':
+      return kind === 'FUNERAL' ? '발인·조문 일시' : '행사 일시'
+    case 'targetName':
+      return kind === 'FUNERAL' ? '상주·고인' : '신랑·신부·주인공'
+  }
+}
+
+export function slotValue(slot: SlotKey, event: EventInfo): string {
+  switch (slot) {
+    case 'venueName':
+      return event.venueName
+    case 'region':
+      return event.sido && event.sigungu ? `${event.sido} ${event.sigungu}` : ''
+    case 'scheduledAt':
+      return formatScheduledAt(event.scheduledAt)
+    case 'targetName':
+      return event.targetName
+  }
+}
+
+export function questionFor(slot: SlotKey, event: EventInfo): string {
+  switch (slot) {
+    case 'venueName':
+      if (event.kind === 'FUNERAL') return '장례식장 이름을 알려 주세요. 호실까지 알면 같이 적어 주세요.'
+      if (event.kind === 'WEDDING') return '예식장 이름을 알려 주세요. 홀 이름까지 알면 같이 적어 주세요.'
+      return '행사가 열리는 장소를 알려 주세요.'
+    case 'region':
+      return event.venueName.trim()
+        ? `'${event.venueName.trim()}'은(는) 어느 지역에 있나요?`
+        : '화환을 보낼 지역을 골라 주세요.'
+    case 'scheduledAt':
+      if (event.scheduleCandidates.length > 0) {
+        return '일정이 여러 개 보여요. 화환이 도착해야 하는 시간은 언제인가요?'
+      }
+      return event.kind === 'FUNERAL'
+        ? '발인(또는 조문) 일시를 알려 주세요. 예) 내일 오전 8시'
+        : '행사 일시를 알려 주세요. 예) 12월 6일 낮 12시 30분'
+    case 'targetName':
+      return event.kind === 'FUNERAL'
+        ? '상주 또는 고인 성함을 알려 주세요. 모르면 건너뛰어도 돼요.'
+        : '신랑·신부 또는 주인공 성함을 알려 주세요. 모르면 건너뛰어도 돼요.'
+  }
+}
+
+export const KIND_QUESTION = '어떤 행사에 보내는 화환인가요?'
+export const SUMMARY_MESSAGE = '마지막으로 확인해 주세요. 화환은 장소와 일시가 틀리면 되돌리기 어려워요.'
+
+export interface ChatSeed {
+  messages: ChatMessage[]
+  step: ChatStep
+}
+
+export function initChat(event: EventInfo): ChatSeed {
+  const filled = SLOT_ORDER.filter((slot) => isFilled(slot, event))
+  const hasHint = filled.length > 0 || event.scheduleCandidates.length > 0
+
+  if (!hasHint) {
+    return {
+      messages: [
+        { role: 'ai', text: '내용을 읽지 못했어요. 몇 가지만 알려 주세요.' },
+        { role: 'ai', text: KIND_QUESTION },
+      ],
+      step: { type: 'kind' },
+    }
+  }
+
+  const messages: ChatMessage[] = [
+    { role: 'ai', text: '이렇게 읽었어요. 원문과 함께 보여 드릴게요.' },
+    ...filled.map<ChatMessage>((slot) => ({
+      role: 'ai',
+      text: `${slotLabel(slot, event.kind)}: ${slotValue(slot, event)}`,
+      evidence: event.evidence[slot],
+    })),
+  ]
+
+  const next = nextSlot(event, [])
+  if (!next) {
+    messages.push({ role: 'ai', text: SUMMARY_MESSAGE })
+    return { messages, step: { type: 'summary' } }
+  }
+
+  const missing = SLOT_ORDER.filter((slot) => !isFilled(slot, event)).map((slot) => slotLabel(slot, event.kind))
+  messages.push({ role: 'ai', text: `읽지 못한 항목이 있어요: ${missing.join(', ')}. 하나씩 여쭤볼게요.` })
+  messages.push({ role: 'ai', text: questionFor(next, event) })
+  return { messages, step: { type: 'asking', slot: next, back: false } }
+}

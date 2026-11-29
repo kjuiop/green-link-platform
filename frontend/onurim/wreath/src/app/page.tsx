@@ -3,31 +3,26 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { MapPin, PencilLine, TriangleAlert } from 'lucide-react'
+import { MapPin, PencilLine } from 'lucide-react'
 import { HomeHeader } from '@/components/Header'
 import { PasteBox } from '@/components/PasteBox'
-import { parseEventText } from '@/lib/api/wreathApi'
+import { readEvent } from '@/lib/api/wreathApi'
 import { setDraft } from '@/lib/draft/draftStore'
 import { emptyEvent } from '@/lib/event'
-
-type Status = 'idle' | 'loading' | 'failed'
 
 export default function HomePage() {
   const router = useRouter()
   const [text, setText] = useState('')
-  const [status, setStatus] = useState<Status>('idle')
+  const [imageName, setImageName] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
 
   async function submit() {
     const input = text.trim()
-    if (!input || status === 'loading') return
-    setStatus('loading')
-    try {
-      const event = await parseEventText(input)
-      setDraft({ event, vendor: null, product: null })
-      router.push('/confirm')
-    } catch {
-      setStatus('failed')
-    }
+    if ((!input && !imageName) || loading) return
+    setLoading(true)
+    const { event } = await readEvent({ text: input, imageName })
+    setDraft({ event, vendor: null, product: null })
+    router.push('/chat')
   }
 
   function startManual() {
@@ -45,30 +40,17 @@ export default function HomePage() {
           보내세요?
         </h2>
         <p className="mb-6 mt-2 text-sm text-gray-500">
-          부고나 청첩장을 그대로 붙여넣으면 장소를 찾아 근처 꽃집을 보여드려요.
+          부고나 청첩장을 붙여넣거나 캡처를 올리면 읽어 드리고, 모자란 부분만 여쭤볼게요.
         </p>
 
         <PasteBox
           value={text}
-          onChange={(value) => {
-            setText(value)
-            if (status === 'failed') setStatus('idle')
-          }}
+          onChange={setText}
+          imageName={imageName}
+          onImageChange={setImageName}
           onSubmit={submit}
-          loading={status === 'loading'}
+          loading={loading}
         />
-
-        {status === 'failed' && (
-          <div role="alert" className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4">
-            <p className="flex items-center gap-2 text-sm font-semibold text-amber-800">
-              <TriangleAlert className="size-4" aria-hidden />
-              내용을 읽지 못했어요
-            </p>
-            <p className="mt-1 text-sm text-amber-700">
-              아래 방법으로 장소를 직접 알려 주세요. 다른 내용을 다시 붙여넣어도 돼요.
-            </p>
-          </div>
-        )}
 
         <div className="mt-6 space-y-3">
           <button

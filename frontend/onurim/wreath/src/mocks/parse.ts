@@ -1,4 +1,5 @@
-import type { EventInfo } from '@/types/wreath'
+import { emptyEvent } from '@/lib/event'
+import type { EventInfo, ReadInput, ReadResult, ReadStatus } from '@/types/wreath'
 
 const FUNERAL_SAMPLE: EventInfo = {
   kind: 'FUNERAL',
@@ -11,6 +12,13 @@ const FUNERAL_SAMPLE: EventInfo = {
   targetName: '故 김○○',
   hostName: '상주 김○○',
   missingFields: [],
+  evidence: {
+    venueName: '빈소: 서울아산병원 장례식장 특실 3호',
+    region: '장소 이름으로 주소를 찾았어요',
+    scheduledAt: '발인: 11월 30일 오전 8시',
+    targetName: '故 김○○님 · 상주 김○○',
+  },
+  scheduleCandidates: [],
 }
 
 const WEDDING_SAMPLE: EventInfo = {
@@ -24,22 +32,81 @@ const WEDDING_SAMPLE: EventInfo = {
   targetName: '이○○ ♥ 박○○',
   hostName: '혼주 이○○',
   missingFields: [],
+  evidence: {
+    venueName: '더채플앤호텔 3층 그랜드홀',
+    region: '장소 이름으로 주소를 찾았어요',
+    scheduledAt: '12월 6일 토요일 낮 12시 30분',
+    targetName: '이○○ ♥ 박○○ 결혼합니다',
+  },
+  scheduleCandidates: [],
 }
 
-export function parseMock(input: string): EventInfo | null {
-  if (/일부/.test(input)) {
-    return {
+function statusOf(event: EventInfo): ReadStatus {
+  const hasVenue = !!event.venueName.trim()
+  const hasRegion = !!event.sido && !!event.sigungu
+  const hasSchedule = !!event.scheduledAt
+  if (hasVenue && hasRegion && hasSchedule) return 'READ'
+  if (hasVenue || hasRegion || hasSchedule || event.scheduleCandidates.length > 0) return 'PARTIAL'
+  return 'FAILED'
+}
+
+function result(event: EventInfo): ReadResult {
+  return { event, status: statusOf(event) }
+}
+
+export function readMock(input: ReadInput): ReadResult {
+  const text = input.text
+
+  if (input.imageName) {
+    return result({
+      ...WEDDING_SAMPLE,
+      address: '',
+      sido: '',
+      sigungu: '',
+      scheduledAt: '',
+      missingFields: ['address', 'scheduledAt'],
+      evidence: {
+        venueName: '이미지에서 읽음: 더채플앤호텔 3층 그랜드홀',
+        targetName: '이미지에서 읽음: 이○○ ♥ 박○○',
+      },
+    })
+  }
+
+  if (/일부/.test(text)) {
+    return result({
       ...FUNERAL_SAMPLE,
       address: '',
       sido: '',
       sigungu: '',
       scheduledAt: '',
       missingFields: ['address', 'scheduledAt'],
-    }
+      evidence: {
+        venueName: FUNERAL_SAMPLE.evidence.venueName,
+        targetName: FUNERAL_SAMPLE.evidence.targetName,
+      },
+    })
   }
-  if (/부고|장례|빈소|발인/.test(input)) return FUNERAL_SAMPLE
-  if (/청첩|결혼|예식|웨딩/.test(input)) return WEDDING_SAMPLE
-  return null
+
+  if (/입관/.test(text) && /발인/.test(text)) {
+    return result({
+      ...FUNERAL_SAMPLE,
+      scheduledAt: '',
+      missingFields: ['scheduledAt'],
+      evidence: {
+        venueName: FUNERAL_SAMPLE.evidence.venueName,
+        region: FUNERAL_SAMPLE.evidence.region,
+        targetName: FUNERAL_SAMPLE.evidence.targetName,
+      },
+      scheduleCandidates: [
+        { label: '입관 11월 29일 오후 7시', value: '2026-11-29T19:00', evidence: '입관: 11월 29일 오후 7시' },
+        { label: '발인 11월 30일 오전 8시', value: '2026-11-30T08:00', evidence: '발인: 11월 30일 오전 8시' },
+      ],
+    })
+  }
+
+  if (/부고|장례|빈소|발인/.test(text)) return result(FUNERAL_SAMPLE)
+  if (/청첩|결혼|예식|웨딩/.test(text)) return result(WEDDING_SAMPLE)
+  return { event: emptyEvent('PASTE'), status: 'FAILED' }
 }
 
 export const DEMO_SAMPLES: { label: string; text: string }[] = [
@@ -56,7 +123,11 @@ export const DEMO_SAMPLES: { label: string; text: string }[] = [
     text: '[부고] 故 김○○님 별세, 장소와 일시는 일부 확인이 필요합니다.',
   },
   {
-    label: '인식 실패',
-    text: '안녕하세요, 내용을 복사해 왔어요.',
+    label: '일정이 둘',
+    text: '[부고] 故 김○○님 별세. 빈소: 서울아산병원 장례식장 특실 3호 / 입관: 11월 29일 오후 7시 / 발인: 11월 30일 오전 8시 / 상주 김○○',
+  },
+  {
+    label: '링크만',
+    text: 'https://example.com/invite/abc123',
   },
 ]

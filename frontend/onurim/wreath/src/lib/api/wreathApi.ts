@@ -1,10 +1,11 @@
 import { delay } from './mockDelay'
 import { MOCK_REGIONS } from '@/mocks/regions'
 import { MOCK_VENDORS } from '@/mocks/vendors'
-import { DEMO_SAMPLES, parseMock } from '@/mocks/parse'
+import { DEMO_SAMPLES, readMock } from '@/mocks/parse'
+import { parseNaturalDate } from '@/lib/naturalDate'
 import { orderStore } from '@/lib/draft/draftStore'
 import { samePhone } from '@/lib/format'
-import type { CreateOrderInput, EventInfo, Order, RegionOption, Vendor } from '@/types/wreath'
+import type { CreateOrderInput, Order, ReadInput, ReadResult, RegionOption, Vendor } from '@/types/wreath'
 
 export function getRegionOptions(): RegionOption[] {
   return MOCK_REGIONS
@@ -14,11 +15,14 @@ export function getDemoSamples(): { label: string; text: string }[] {
   return DEMO_SAMPLES
 }
 
-export async function parseEventText(input: string): Promise<EventInfo> {
+export async function readEvent(input: ReadInput): Promise<ReadResult> {
   await delay(1400)
-  const result = parseMock(input)
-  if (!result) throw new Error('PARSE_FAILED')
-  return result
+  return readMock(input)
+}
+
+export async function interpretAnswer(slot: 'scheduledAt', text: string): Promise<string | null> {
+  await delay(500)
+  return slot === 'scheduledAt' ? parseNaturalDate(text) : null
 }
 
 export async function listVendors(sido: string, sigungu: string): Promise<Vendor[]> {

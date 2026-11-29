@@ -8,7 +8,7 @@ import { Chips, Field, inputClass } from '@/components/Field'
 import { RegionPicker } from '@/components/RegionPicker'
 import { DraftGate } from '@/components/DraftGate'
 import { patchDraft } from '@/lib/draft/draftStore'
-import { EVENT_KINDS } from '@/lib/event'
+import { EVENT_KINDS, computeMissing } from '@/lib/event'
 import type { EventInfo, MissingField } from '@/types/wreath'
 
 function ConfirmForm({ initial }: { initial: EventInfo }) {
@@ -32,12 +32,7 @@ function ConfirmForm({ initial }: { initial: EventInfo }) {
   function submit() {
     setSubmitted(true)
     if (hasError) return
-    const stillMissing: MissingField[] = []
-    if (!form.venueName.trim()) stillMissing.push('venueName')
-    if (!form.address.trim()) stillMissing.push('address')
-    if (!form.scheduledAt) stillMissing.push('scheduledAt')
-    if (!form.targetName.trim()) stillMissing.push('targetName')
-    patchDraft({ event: { ...form, missingFields: stillMissing }, vendor: null, product: null })
+    patchDraft({ event: { ...form, missingFields: computeMissing(form) }, vendor: null, product: null })
     router.push('/vendors')
   }
 

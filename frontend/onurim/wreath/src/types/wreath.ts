@@ -1,7 +1,14 @@
 export type EventKind = 'FUNERAL' | 'WEDDING' | 'OTHER'
 export type EventSource = 'PASTE' | 'MANUAL' | 'REGION'
 export type MissingField = 'venueName' | 'address' | 'scheduledAt' | 'targetName'
+export type SlotKey = 'venueName' | 'region' | 'scheduledAt' | 'targetName'
 export type ProductCategory = 'MEMORIAL' | 'ANNIVERSARY' | 'RICE_WREATH' | 'FLOWER'
+
+export interface ScheduleCandidate {
+  label: string
+  value: string
+  evidence: string
+}
 
 export interface EventInfo {
   kind: EventKind
@@ -14,6 +21,20 @@ export interface EventInfo {
   targetName: string
   hostName: string
   missingFields: MissingField[]
+  evidence: Partial<Record<SlotKey, string>>
+  scheduleCandidates: ScheduleCandidate[]
+}
+
+export type ReadStatus = 'READ' | 'PARTIAL' | 'FAILED'
+
+export interface ReadInput {
+  text: string
+  imageName: string | null
+}
+
+export interface ReadResult {
+  event: EventInfo
+  status: ReadStatus
 }
 
 export interface Region {
