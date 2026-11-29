@@ -86,7 +86,7 @@ jobs:
               'if ! docker pull \$DOCKER_IMAGE; then echo \">>> pull 실패\"; exit 1; fi',
               'docker stop \$CONTAINER_NAME 2>/dev/null || true',
               'docker rm \$CONTAINER_NAME 2>/dev/null || true',
-              'if ! docker run -d --name \$CONTAINER_NAME --env-file /home/ubuntu/green-link/.env.shop.dev -e SPRING_PROFILES_ACTIVE=dev -v /home/ubuntu/green-link/logs/shop-dev:/app/logs -p 127.0.0.1:8082:8080 --restart always \$DOCKER_IMAGE; then echo \">>> 컨테이너 시작 실패\"; exit 1; fi',
+              'if ! docker run -d --name \$CONTAINER_NAME --env-file /home/ubuntu/green-link/.env.shop.dev -e SPRING_PROFILES_ACTIVE=dev -v /home/ubuntu/green-link/logs/shop-dev:/app/logs -p 127.0.0.1:8082:8080 --memory=450m --restart always \$DOCKER_IMAGE; then echo \">>> 컨테이너 시작 실패\"; exit 1; fi',
               'echo \">>> 배포 완료 (dev): \$DOCKER_IMAGE\"',
               'docker images ${{ secrets.DOCKER_HUB_USERNAME }}/green-shop-api --format \"{{.Tag}}\" | grep -v \"^\$TAG\$\" | grep \"^dev-\" | xargs -r -I{} docker rmi ${{ secrets.DOCKER_HUB_USERNAME }}/green-shop-api:{} 2>/dev/null || true',
               'echo \">>> 이미지 정리 완료\"'
