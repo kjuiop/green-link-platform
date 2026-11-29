@@ -41,6 +41,7 @@ import java.util.List;
 public class SmsService implements SendDeliveryMmsUseCase, ResendMmsUseCase, GetSmsMessagesUseCase, SendOrderNotificationUseCase {
 
     private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(SmsService.class);
+    private static final String SENDER_NUMBER_MISSING = "발신번호 미설정 (회사 연동 설정 확인)";
     private static final String NOTIFICATION_TITLE = "[온우림] 새 발주가 접수되었습니다.";
 
     private final OrderRepository orderRepository;
@@ -279,11 +280,17 @@ public class SmsService implements SendDeliveryMmsUseCase, ResendMmsUseCase, Get
         if (companyId != null) {
             return companyIntegrationRepository.findByCompanyId(companyId)
                     .map(ci -> new SmsAccount(ci.getProvider(), ci.getApiKey(),
-                            ci.getSenderNumber() != null ? ci.getSenderNumber() : fallback.getSenderNumber(),
+                            resolveSenderNumber(ci.getProvider(), ci.getSenderNumber(), fallback),
                             ci.getUserId(), companyBusinessNo(companyId)))
                     .orElseGet(() -> toAccount(fallback));
         }
         return toAccount(fallback);
+    }
+
+    private static String resolveSenderNumber(String provider, String senderNumber, SmsSettings fallback) {
+        if (senderNumber != null && !senderNumber.isBlank()) return senderNumber.trim();
+        boolean sameProvider = provider != null && provider.equalsIgnoreCase(fallback.getProvider());
+        return sameProvider ? fallback.getSenderNumber() : null;
     }
 
     private String companyBusinessNo(Long companyId) {
@@ -335,6 +342,11 @@ public class SmsService implements SendDeliveryMmsUseCase, ResendMmsUseCase, Get
         String receiver = smsMessage.getReceiver();
         String msg = smsMessage.getMessage();
         String imageUrl = smsMessage.getImageUrl();
+        if (companyConfig.senderNumber() == null || companyConfig.senderNumber().isBlank()) {
+            smsMessage.markFail(SENDER_NUMBER_MISSING, sentAt);
+            LOG.warn("[문자 발송 실패] orderId={} provider={} reason={}", orderId, companyConfig.provider(), SENDER_NUMBER_MISSING);
+            return;
+        }
         SmsClient client = smsClientFactory.getByProvider(companyConfig.provider());
         try {
             SmsResult result = dispatchSend(client, companyConfig, receiver, msg, imageUrl, rdate, rtime, null);

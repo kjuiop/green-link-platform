@@ -22,7 +22,7 @@ public class CompanyIntegration {
         ci.companyId = companyId;
         ci.provider = provider;
         ci.apiKey = apiKey;
-        ci.senderNumber = senderNumber;
+        ci.senderNumber = normalize(senderNumber);
         ci.userId = userId;
         return ci;
     }
@@ -47,10 +47,16 @@ public class CompanyIntegration {
         return ci;
     }
 
+    private static String normalize(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
     public void update(String provider, String apiKey, String senderNumber, String userId) {
         this.provider = provider;
         this.apiKey = apiKey;
-        this.senderNumber = senderNumber;
+        this.senderNumber = normalize(senderNumber);
         this.userId = userId;
     }
 
