@@ -21,13 +21,13 @@ const CATEGORY_RULES: { value: ProductCategory | 'ALL'; pattern: RegExp }[] = [
   { value: 'RICE_WREATH', pattern: /쌀\s*화환|쌀/ },
   { value: 'MEMORIAL', pattern: /근조/ },
   { value: 'ANNIVERSARY', pattern: /축하|결혼|개업/ },
-  { value: 'FLOWER', pattern: /꽃다발|꽃바구니|꽃(?!집)/ },
+  { value: 'FLOWER', pattern: /꽃다발|꽃바구니|꽃\s*(?:상품|종류|으로|말고)/ },
   { value: 'ALL', pattern: /전체\s*상품|다\s*보여|모든\s*상품/ },
 ]
 
 const RESET_PATTERN = /처음부터|다시\s*시작|초기화/
 const REGION_CHANGE_PATTERN = /바꿔|변경|말고|로\s*해/
-const BUDGET_PATTERN = /(\d+(?:\.\d+)?)\s*만\s*원?/
+const BUDGET_PATTERN = /(\d+(?:\.\d+)?)\s*만(?!\s*원?\s*(?:이상|부터|넘))\s*원?/
 const BUDGET_UP_PATTERN = /예산.*(올려|늘려|더)/
 
 export function parsePreference(text: string, regions: RegionOption[]): PreferenceIntent {
