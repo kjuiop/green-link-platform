@@ -40,13 +40,14 @@ export default function HomePage() {
   return (
     <>
       <HomeHeader />
-      <main className="flex-1 px-5 pb-10 pt-6">
-        <h2 className="text-2xl font-bold leading-snug">
+      <main className="flex-1 px-5 pb-10 pt-6 lg:flex lg:flex-col lg:justify-center lg:pb-24">
+        <h2 className="text-2xl font-bold leading-snug lg:text-center lg:text-3xl">
           어디로 화환을
-          <br />
+          <br className="lg:hidden" />
+          <span className="hidden lg:inline"> </span>
           보내세요?
         </h2>
-        <p className="mb-6 mt-2 text-sm text-gray-500">
+        <p className="mb-6 mt-2 text-sm text-gray-500 lg:mb-8 lg:text-center lg:text-base">
           부고나 청첩장을 붙여넣거나 캡처를 올리면 읽어 드리고, 모자란 부분만 여쭤볼게요.
         </p>
 
@@ -65,7 +66,7 @@ export default function HomePage() {
           </p>
         )}
 
-        <div className="mt-6 space-y-3">
+        <div className="mt-6 space-y-3 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0">
           <button
             type="button"
             onClick={startManual}
