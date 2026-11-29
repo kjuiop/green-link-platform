@@ -36,12 +36,13 @@ interface Form {
   url: string
   icon: string
   parentId: string
+  originalParentId: number | null
   roles: ShopRole[]
   protectedMenu: boolean
 }
 
 const EMPTY_FORM: Form = {
-  editingId: null, kind: 'item', name: '', url: '', icon: '', parentId: '', roles: [], protectedMenu: false,
+  editingId: null, kind: 'item', name: '', url: '', icon: '', parentId: '', originalParentId: null, roles: [], protectedMenu: false,
 }
 
 function validate(f: Form): string {
@@ -106,6 +107,7 @@ export default function MenusPage() {
       url: menu.url ?? '',
       icon: menu.icon ?? '',
       parentId: menu.parentId === null ? '' : String(menu.parentId),
+      originalParentId: menu.parentId,
       roles: menu.roles,
       protectedMenu: menu.protectedMenu,
     })
@@ -136,10 +138,18 @@ export default function MenusPage() {
       roles: form.kind === 'item' ? form.roles : [],
     }
     const editingId = form.editingId
+    const movesToTop = editingId !== null && form.kind === 'item' && form.originalParentId !== null && !form.parentId
     const ok = await run(
       async () => {
-        if (editingId === null) await createAdminMenu(input)
-        else await updateAdminMenu(editingId, input)
+        if (editingId === null) {
+          await createAdminMenu(input)
+          return
+        }
+        await updateAdminMenu(editingId, input)
+        if (movesToTop) {
+          const topCount = (menus ?? []).length
+          await reorderAdminMenus([{ id: editingId, parentId: null, sortOrder: topCount + 1 }])
+        }
       },
       '메뉴를 저장하지 못했습니다.',
     )
