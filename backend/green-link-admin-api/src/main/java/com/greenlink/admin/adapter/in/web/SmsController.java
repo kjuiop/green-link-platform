@@ -41,6 +41,12 @@ public class SmsController {
         return ResponseEntity.ok(getSmsMessagesUseCase.getMessagesByOrder(orderId));
     }
 
+    @PostMapping("/api/messages/{messageId}/resend")
+    public ResponseEntity<Void> resendMessage(@PathVariable Long messageId) {
+        resendMmsUseCase.resendMessage(messageId);
+        return ResponseEntity.ok().build();
+    }
+
     @PostMapping("/api/orders/{orderId}/resend")
     public ResponseEntity<Void> resend(@PathVariable Long orderId) {
         resendMmsUseCase.resend(orderId);

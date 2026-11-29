@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Pagination } from '@/components/ui/Pagination'
 import { fetchOrders } from '@/lib/api/orderApi'
-import { fetchSmsMessages, resendMms, SmsMessage } from '@/lib/api/smsApi'
+import { fetchSmsMessages, isResendable, resendMessage, SmsMessage } from '@/lib/api/smsApi'
 import { Order } from '@/types/order'
 import { Search, RefreshCw } from 'lucide-react'
 import { openOrderWindow, formatPhone } from '@/lib/utils'
@@ -57,15 +57,15 @@ export default function MessagesPage() {
     setPage(0)
   }
 
-  const handleResend = async (orderId: number) => {
-    setResendingIds((prev) => new Set(prev).add(orderId))
+  const handleResend = async (messageId: number) => {
+    setResendingIds((prev) => new Set(prev).add(messageId))
     try {
-      await resendMms(orderId)
+      await resendMessage(messageId)
       await loadData()
     } catch {
       alert('재발송에 실패했습니다.')
     } finally {
-      setResendingIds((prev) => { const s = new Set(prev); s.delete(orderId); return s })
+      setResendingIds((prev) => { const s = new Set(prev); s.delete(messageId); return s })
     }
   }
 
@@ -186,10 +186,10 @@ export default function MessagesPage() {
                     )}
                   </TableCell>
                   <TableCell>
-                    {sms.status === 'FAIL' && sms.orderId != null && (
+                    {isResendable(sms) && (
                       <button
-                        onClick={() => handleResend(sms.orderId!)}
-                        disabled={resendingIds.has(sms.orderId!)}
+                        onClick={() => handleResend(sms.id)}
+                        disabled={resendingIds.has(sms.id)}
                         className="flex items-center gap-1 rounded-md border px-2 py-1 text-xs text-gray-600 hover:bg-gray-50 disabled:opacity-50"
                       >
                         <RefreshCw className="h-3 w-3" />
@@ -250,10 +250,10 @@ export default function MessagesPage() {
               </div>
               <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-xs text-gray-400">
                 <span>발송 {sms.sentAt} · {formatPhone(sms.receiver)}</span>
-                {sms.status === 'FAIL' && sms.orderId != null && (
+                {isResendable(sms) && (
                   <button
-                    onClick={() => handleResend(sms.orderId!)}
-                    disabled={resendingIds.has(sms.orderId!)}
+                    onClick={() => handleResend(sms.id)}
+                    disabled={resendingIds.has(sms.id)}
                     className="flex items-center gap-1 rounded-md border px-2 py-1 text-xs text-gray-600 hover:bg-gray-50 disabled:opacity-50"
                   >
                     <RefreshCw className="h-3 w-3" />

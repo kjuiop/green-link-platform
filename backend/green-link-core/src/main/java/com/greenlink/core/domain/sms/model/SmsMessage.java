@@ -92,6 +92,16 @@ public class SmsMessage {
         this.status = SmsStatus.SUCCESS;
         this.aligoMsgId = aligoMsgId;
         this.sentAt = sentAt;
+        this.failReason = null;
+    }
+
+    public boolean isResendable() {
+        return type == SmsMessageType.DELIVERY && channel == MessageChannel.SMS && status == SmsStatus.FAIL;
+    }
+
+    public void prepareResend(String message, Long companyId) {
+        this.message = message;
+        if (this.companyId == null) this.companyId = companyId;
     }
 
     public void markSuccessWithFallback(String aligoMsgId, String sentAt, String fallbackReason) {
