@@ -41,6 +41,14 @@ export function assignShopAdminBrands(id: number, brandIds: number[]): Promise<v
   return apiFetch<void>(`/api/members/${id}/brands`, { method: 'PUT', body: { brandIds } })
 }
 
+export function suspendShopAdmin(id: number): Promise<void> {
+  return apiFetch<void>(`/api/members/${id}/suspend`, { method: 'POST' })
+}
+
+export function resumeShopAdmin(id: number): Promise<void> {
+  return apiFetch<void>(`/api/members/${id}/resume`, { method: 'POST' })
+}
+
 export function removeShopAdmin(id: number): Promise<void> {
   return apiFetch<void>(`/api/members/${id}`, { method: 'DELETE' })
 }

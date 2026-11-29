@@ -268,4 +268,41 @@ class ShopAdminMemberTest {
         assertThat(ShopAdminMember.of(1L, 10L, 7L, null, ShopRole.BRAND_ADMIN, null, ShopAdminStatus.PENDING,
             T0, null, null, null).getRequestedBrandIds()).isEmpty();
     }
+
+    @Test
+    void 승인된_멤버는_중지되고_처리자와_시각이_기록된다() {
+        ShopAdminMember m = in(ShopAdminStatus.APPROVED);
+
+        m.suspend(99L, T1.plusDays(1));
+
+        assertThat(m.getStatus()).isEqualTo(ShopAdminStatus.SUSPENDED);
+        assertThat(m.getProcessedBy()).isEqualTo(99L);
+        assertThat(m.getProcessedAt()).isEqualTo(T1.plusDays(1));
+    }
+
+    @Test
+    void 승인되지_않은_멤버는_중지할_수_없다() {
+        assertCode(() -> pending().suspend(99L, T1), ShopErrorCode.MEMBER_NOT_APPROVED);
+        assertCode(() -> in(ShopAdminStatus.REJECTED).suspend(99L, T1), ShopErrorCode.MEMBER_NOT_APPROVED);
+        assertCode(() -> in(ShopAdminStatus.REMOVED).suspend(99L, T1), ShopErrorCode.MEMBER_NOT_APPROVED);
+        assertCode(() -> in(ShopAdminStatus.SUSPENDED).suspend(99L, T1), ShopErrorCode.MEMBER_NOT_APPROVED);
+    }
+
+    @Test
+    void 중지된_멤버는_재개되어_APPROVED로_돌아온다() {
+        ShopAdminMember m = in(ShopAdminStatus.APPROVED);
+        m.suspend(99L, T1);
+
+        m.resume(98L, T1.plusDays(1));
+
+        assertThat(m.getStatus()).isEqualTo(ShopAdminStatus.APPROVED);
+        assertThat(m.getRole()).isEqualTo(ShopRole.PARTNER_ADMIN);
+        assertThat(m.getProcessedBy()).isEqualTo(98L);
+    }
+
+    @Test
+    void 중지되지_않은_멤버는_재개할_수_없다() {
+        assertCode(() -> in(ShopAdminStatus.APPROVED).resume(99L, T1), ShopErrorCode.MEMBER_NOT_SUSPENDED);
+        assertCode(() -> pending().resume(99L, T1), ShopErrorCode.MEMBER_NOT_SUSPENDED);
+    }
 }

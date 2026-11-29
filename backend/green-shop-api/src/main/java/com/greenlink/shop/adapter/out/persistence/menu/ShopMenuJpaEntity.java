@@ -30,7 +30,10 @@ public class ShopMenuJpaEntity {
     @Column(nullable = false, length = 100)
     private String name;
 
-    @Column(nullable = false, length = 200)
+    @Column(name = "parent_id")
+    private Long parentId;
+
+    @Column(length = 200)
     private String url;
 
     @Column(length = 50)
@@ -50,6 +53,7 @@ public class ShopMenuJpaEntity {
     static ShopMenuJpaEntity from(ShopMenu m) {
         ShopMenuJpaEntity e = new ShopMenuJpaEntity();
         e.id = m.getId();
+        e.parentId = m.getParentId();
         e.name = m.getName();
         e.url = m.getUrl();
         e.icon = m.getIcon();
@@ -60,6 +64,6 @@ public class ShopMenuJpaEntity {
 
     ShopMenu toDomain() {
         Set<ShopRole> copy = roles.isEmpty() ? EnumSet.noneOf(ShopRole.class) : EnumSet.copyOf(roles);
-        return ShopMenu.of(id, name, url, icon, sortOrder, copy);
+        return ShopMenu.of(id, parentId, name, url, icon, sortOrder, copy);
     }
 }

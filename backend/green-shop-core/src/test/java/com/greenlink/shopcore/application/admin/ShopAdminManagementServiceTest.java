@@ -892,4 +892,81 @@ class ShopAdminManagementServiceTest {
         assertThat(view.onurimEnabled()).isTrue();
         assertThat(view.companyOnurimEnabled()).isTrue();
     }
+
+    @Test
+    void 슈퍼관리자는_승인된_멤버를_중지할_수_있다() {
+        ShopAdminMember m = approvedMember(1L, 10L, 7L, ShopRole.BRAND_ADMIN);
+        given(memberRepository.findById(1L)).willReturn(Optional.of(m));
+
+        service.suspend(SUPER, 1L);
+
+        assertThat(m.getStatus()).isEqualTo(ShopAdminStatus.SUSPENDED);
+        assertThat(m.getProcessedBy()).isEqualTo(99L);
+        verify(memberRepository).save(m);
+        verifyNoInteractions(accessGranter);
+    }
+
+    @Test
+    void 파트너_관리자는_같은_회사_멤버를_중지하고_재개할_수_있다() {
+        partnerActorIsApproved();
+        ShopAdminMember m = approvedMember(1L, 10L, 7L, ShopRole.BRAND_ADMIN);
+        given(memberRepository.findById(1L)).willReturn(Optional.of(m));
+
+        service.suspend(PARTNER, 1L);
+        assertThat(m.getStatus()).isEqualTo(ShopAdminStatus.SUSPENDED);
+
+        service.resume(PARTNER, 1L);
+        assertThat(m.getStatus()).isEqualTo(ShopAdminStatus.APPROVED);
+    }
+
+    @Test
+    void 파트너_관리자는_다른_회사_멤버를_중지하거나_재개할_수_없다() {
+        partnerActorIsApproved();
+        given(memberRepository.findById(1L)).willReturn(Optional.of(approvedMember(1L, 10L, 8L, ShopRole.BRAND_ADMIN)));
+
+        assertCode(() -> service.suspend(PARTNER, 1L), ShopErrorCode.ACCESS_MANAGE_FORBIDDEN);
+        assertCode(() -> service.resume(PARTNER, 1L), ShopErrorCode.ACCESS_MANAGE_FORBIDDEN);
+        verify(memberRepository, never()).save(any());
+    }
+
+    @Test
+    void 자기_자신은_중지할_수_없다() {
+        partnerActorIsApproved();
+        given(memberRepository.findById(5L)).willReturn(Optional.of(approvedMember(5L, 50L, 7L, ShopRole.PARTNER_ADMIN)));
+
+        assertCode(() -> service.suspend(PARTNER, 5L), ShopErrorCode.MEMBER_SELF_SUSPEND);
+        verify(memberRepository, never()).save(any());
+    }
+
+    @Test
+    void 회사의_마지막_파트너는_중지할_수_없다() {
+        ShopAdminMember m = approvedMember(1L, 10L, 7L, ShopRole.PARTNER_ADMIN);
+        given(memberRepository.findById(1L)).willReturn(Optional.of(m));
+        given(memberRepository.countApprovedByCompanyIdAndRole(7L, ShopRole.PARTNER_ADMIN)).willReturn(1L);
+
+        assertCode(() -> service.suspend(SUPER, 1L), ShopErrorCode.MEMBER_LAST_PARTNER);
+        assertThat(m.getStatus()).isEqualTo(ShopAdminStatus.APPROVED);
+        verify(memberRepository, never()).save(any());
+    }
+
+    @Test
+    void 다른_파트너가_있으면_파트너도_중지할_수_있다() {
+        ShopAdminMember m = approvedMember(1L, 10L, 7L, ShopRole.PARTNER_ADMIN);
+        given(memberRepository.findById(1L)).willReturn(Optional.of(m));
+        given(memberRepository.countApprovedByCompanyIdAndRole(7L, ShopRole.PARTNER_ADMIN)).willReturn(2L);
+
+        service.suspend(SUPER, 1L);
+
+        assertThat(m.getStatus()).isEqualTo(ShopAdminStatus.SUSPENDED);
+    }
+
+    @Test
+    void 승인되지_않은_멤버는_중지할_수_없고_중지되지_않은_멤버는_재개할_수_없다() {
+        given(memberRepository.findById(1L)).willReturn(Optional.of(pendingMember(1L, 10L, 7L, ShopRole.BRAND_ADMIN)));
+        given(memberRepository.findById(2L)).willReturn(Optional.of(approvedMember(2L, 11L, 7L, ShopRole.BRAND_ADMIN)));
+
+        assertCode(() -> service.suspend(SUPER, 1L), ShopErrorCode.MEMBER_NOT_APPROVED);
+        assertCode(() -> service.resume(SUPER, 2L), ShopErrorCode.MEMBER_NOT_SUSPENDED);
+        verify(memberRepository, never()).save(any());
+    }
 }

@@ -146,6 +146,22 @@ public class ShopAdminMember {
         this.role = newRole;
     }
 
+    public void suspend(Long processedBy, LocalDateTime now) {
+        requireApproved();
+        this.status = ShopAdminStatus.SUSPENDED;
+        this.processedAt = now;
+        this.processedBy = processedBy;
+    }
+
+    public void resume(Long processedBy, LocalDateTime now) {
+        if (status != ShopAdminStatus.SUSPENDED) {
+            throw new ShopBusinessException(ShopErrorCode.MEMBER_NOT_SUSPENDED);
+        }
+        this.status = ShopAdminStatus.APPROVED;
+        this.processedAt = now;
+        this.processedBy = processedBy;
+    }
+
     public void remove(Long processedBy, LocalDateTime now) {
         if (status == ShopAdminStatus.REMOVED) {
             throw new ShopBusinessException(ShopErrorCode.ACCESS_INVALID_TRANSITION);

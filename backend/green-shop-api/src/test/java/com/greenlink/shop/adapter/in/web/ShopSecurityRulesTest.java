@@ -18,7 +18,9 @@ import com.greenlink.shopcore.global.exception.ShopBusinessException;
 import com.greenlink.shopcore.global.exception.ShopErrorCode;
 import com.greenlink.shopcore.application.auth.usecase.RefreshTokenUseCase;
 import com.greenlink.shopcore.application.auth.usecase.ShopLoginUseCase;
+import com.greenlink.shopcore.application.admin.usecase.CompanyOverviewUseCase;
 import com.greenlink.shopcore.application.menu.usecase.GetMenusUseCase;
+import com.greenlink.shopcore.application.menu.usecase.MenuManagementUseCase;
 import com.greenlink.shopcore.application.onurim.dto.OnurimApplicationStatus;
 import com.greenlink.shopcore.application.onurim.dto.OnurimApplicationView;
 import com.greenlink.shopcore.application.onurim.dto.OnurimCompanyType;
@@ -75,7 +77,8 @@ class ShopSecurityRulesTest {
     @Configuration
     @EnableWebMvc
     @Import({SecurityConfig.class, ShopJwtProvider.class, GlobalExceptionHandler.class,
-        ShopAuthController.class, ShopSignupController.class, ShopPasswordSetupController.class, ClientIpResolver.class, AccessRequestController.class, MemberController.class, BrandController.class, MenuController.class, OnurimApplicationController.class})
+        ShopAuthController.class, ShopSignupController.class, ShopPasswordSetupController.class, ClientIpResolver.class, AccessRequestController.class, MemberController.class, BrandController.class, MenuController.class, OnurimApplicationController.class,
+        MenuManagementController.class, CompanyOverviewController.class})
     static class TestConfig {
         @Bean ShopLoginUseCase shopLoginUseCase() { return mock(ShopLoginUseCase.class); }
         @Bean RefreshTokenUseCase refreshTokenUseCase() { return mock(RefreshTokenUseCase.class); }
@@ -83,6 +86,8 @@ class ShopSecurityRulesTest {
         @Bean ShopAdminManagementUseCase shopAdminManagementUseCase() { return mock(ShopAdminManagementUseCase.class); }
         @Bean BrandManagementUseCase brandManagementUseCase() { return mock(BrandManagementUseCase.class); }
         @Bean GetMenusUseCase getMenusUseCase() { return mock(GetMenusUseCase.class); }
+        @Bean MenuManagementUseCase menuManagementUseCase() { return mock(MenuManagementUseCase.class); }
+        @Bean CompanyOverviewUseCase companyOverviewUseCase() { return mock(CompanyOverviewUseCase.class); }
         @Bean ShopSignupUseCase shopSignupUseCase() { return mock(ShopSignupUseCase.class); }
         @Bean ShopPasswordSetupUseCase shopPasswordSetupUseCase() { return mock(ShopPasswordSetupUseCase.class); }
         @Bean OnurimApplicationUseCase onurimApplicationUseCase() { return mock(OnurimApplicationUseCase.class); }
@@ -97,6 +102,8 @@ class ShopSecurityRulesTest {
     @Autowired ShopAdminManagementUseCase managementUseCase;
     @Autowired BrandManagementUseCase brandUseCase;
     @Autowired GetMenusUseCase menusUseCase;
+    @Autowired MenuManagementUseCase menuManagementUseCase;
+    @Autowired CompanyOverviewUseCase companyOverviewUseCase;
     @Autowired ShopSignupUseCase signupUseCase;
     @Autowired ShopPasswordSetupUseCase passwordSetupUseCase;
     @Autowired OnurimApplicationUseCase onurimUseCase;
@@ -106,10 +113,13 @@ class ShopSecurityRulesTest {
     @BeforeEach
     void setUp() {
         mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(springSecurityFilterChain).build();
-        org.mockito.Mockito.reset(signupUseCase, managementUseCase, brandUseCase, passwordSetupUseCase, onurimUseCase);
+        org.mockito.Mockito.reset(signupUseCase, managementUseCase, brandUseCase, passwordSetupUseCase, onurimUseCase,
+            menuManagementUseCase, companyOverviewUseCase);
         when(menusUseCase.getMenus(any())).thenReturn(List.of());
         when(managementUseCase.list(any(), any(), any())).thenReturn(List.of());
         when(brandUseCase.list(any(), any())).thenReturn(List.of());
+        when(menuManagementUseCase.list()).thenReturn(List.of());
+        when(companyOverviewUseCase.list(any())).thenReturn(List.of());
         when(accessRequestUseCase.getMyAccess(anyLong(), anyBoolean()))
             .thenReturn(new MyAccess(AccessStatus.PENDING, null, AccessRequestType.COMPANY, ShopRole.PARTNER_ADMIN, java.util.Set.of()));
         when(accessRequestUseCase.apply(anyLong(), anyBoolean(), any(), any()))
@@ -560,5 +570,73 @@ class ShopSecurityRulesTest {
 
         mvc.perform(get("/api/onurim-application").header("Authorization", partnerAdmin()))
             .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void 멤버_중지와_재개는_행위자와_함께_전달된다() throws Exception {
+        mvc.perform(post("/api/members/9/suspend").header("Authorization", partnerAdmin()))
+            .andExpect(status().isNoContent());
+        mvc.perform(post("/api/members/9/resume").header("Authorization", partnerAdmin()))
+            .andExpect(status().isNoContent());
+        verify(managementUseCase).suspend(new ManagementActor(5L, 7L, ShopRole.PARTNER_ADMIN), 9L);
+        verify(managementUseCase).resume(new ManagementActor(5L, 7L, ShopRole.PARTNER_ADMIN), 9L);
+    }
+
+    @Test
+    void LIMITED는_멤버_중지_API가_403() throws Exception {
+        mvc.perform(post("/api/members/9/suspend").header("Authorization", limited()))
+            .andExpect(status().isForbidden());
+        verifyNoInteractions(managementUseCase);
+    }
+
+    private static final String MENU_BODY = "{\"name\":\"새 메뉴\",\"url\":\"/new\",\"roles\":[\"PARTNER_ADMIN\"]}";
+
+    @Test
+    void 메뉴_관리와_업체_계정_API는_슈퍼관리자만_쓸_수_있다() throws Exception {
+        for (String token : new String[] {partnerAdmin(), brandAdmin(), limited()}) {
+            mvc.perform(get("/api/admin/menus").header("Authorization", token)).andExpect(status().isForbidden());
+            mvc.perform(post("/api/admin/menus").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).content(MENU_BODY)).andExpect(status().isForbidden());
+            mvc.perform(put("/api/admin/menus/1").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).content(MENU_BODY)).andExpect(status().isForbidden());
+            mvc.perform(delete("/api/admin/menus/1").header("Authorization", token)).andExpect(status().isForbidden());
+            mvc.perform(get("/api/admin/companies").header("Authorization", token)).andExpect(status().isForbidden());
+        }
+        verifyNoInteractions(menuManagementUseCase, companyOverviewUseCase);
+    }
+
+    @Test
+    void 슈퍼관리자는_메뉴_관리_API를_쓸_수_있다() throws Exception {
+        when(menuManagementUseCase.create(any())).thenReturn(30L);
+
+        mvc.perform(get("/api/admin/menus").header("Authorization", superAdmin())).andExpect(status().isOk());
+        mvc.perform(post("/api/admin/menus").header("Authorization", superAdmin())
+                .contentType(MediaType.APPLICATION_JSON).content(MENU_BODY))
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(30));
+        mvc.perform(put("/api/admin/menus/30").header("Authorization", superAdmin())
+            .contentType(MediaType.APPLICATION_JSON).content(MENU_BODY)).andExpect(status().isNoContent());
+        mvc.perform(put("/api/admin/menus/order").header("Authorization", superAdmin())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"items\":[{\"id\":1,\"parentId\":null,\"sortOrder\":2}]}")).andExpect(status().isNoContent());
+        mvc.perform(delete("/api/admin/menus/30").header("Authorization", superAdmin()))
+            .andExpect(status().isNoContent());
+
+        verify(menuManagementUseCase).update(org.mockito.ArgumentMatchers.eq(30L), any());
+        verify(menuManagementUseCase).reorder(any());
+        verify(menuManagementUseCase).delete(30L);
+    }
+
+    @Test
+    void 메뉴_이름이_비었으면_400이고_서비스를_호출하지_않는다() throws Exception {
+        mvc.perform(post("/api/admin/menus").header("Authorization", superAdmin())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\" \",\"url\":\"/a\",\"roles\":[\"PARTNER_ADMIN\"]}"))
+            .andExpect(status().isBadRequest());
+        verify(menuManagementUseCase, never()).create(any());
+    }
+
+    @Test
+    void 슈퍼관리자는_업체_계정_목록을_조회할_수_있다() throws Exception {
+        mvc.perform(get("/api/admin/companies").header("Authorization", superAdmin())).andExpect(status().isOk());
+        verify(companyOverviewUseCase).list(new ManagementActor(1L, null, ShopRole.SUPER_ADMIN));
     }
 }
