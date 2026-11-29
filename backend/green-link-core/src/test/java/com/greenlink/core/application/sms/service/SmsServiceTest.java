@@ -55,6 +55,7 @@ class SmsServiceTest {
         given(smsSettingsRepository.get()).willReturn(settings);
         given(settings.resolveTemplate(any())).willReturn("template");
         given(settings.getProvider()).willReturn("ALIGO");
+        given(settings.getSenderNumber()).willReturn("01000000000");
         given(smsClientFactory.getByProvider("ALIGO")).willReturn(smsClient);
         given(order.isSendPhotoToOrderer()).willReturn(true);
         given(order.getOrdererPhone()).willReturn("01012345678");

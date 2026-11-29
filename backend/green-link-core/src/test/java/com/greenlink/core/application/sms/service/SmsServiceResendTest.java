@@ -72,6 +72,7 @@ class SmsServiceResendTest {
         given(smsSettingsRepository.get()).willReturn(settings);
         given(settings.resolveTemplate(any())).willReturn("template");
         given(settings.getProvider()).willReturn("ALIGO");
+        given(settings.getSenderNumber()).willReturn("01000000000");
         given(smsClientFactory.getByProvider("ALIGO")).willReturn(smsClient);
         given(smsClient.send(any(), any(), any(), any(), any(), any(), any())).willReturn(new SmsResult(true, "msg-1", null));
 
