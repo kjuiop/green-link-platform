@@ -28,6 +28,10 @@ const MESSAGE: Record<GateStatus, { title: string; body: string }> = {
     title: '연동 신청이 거절되었습니다',
     body: '거절 사유를 확인하고 필요하면 다시 신청할 수 있습니다.',
   },
+  SUSPENDED: {
+    title: '이용이 중지된 계정입니다',
+    body: '관리자에 의해 쇼핑몰 관리 이용이 중지되었습니다. 재개가 필요하면 소속 회사의 관리자에게 문의해주세요.',
+  },
   SITE_DISABLED: {
     title: '쇼핑몰 서비스를 이용할 수 없습니다',
     body: '소속 회사의 쇼핑몰 서비스가 현재 비활성화되어 있습니다. 관리자에게 문의해주세요.',
@@ -198,7 +202,7 @@ export default function AccessPage() {
                 {submitting ? '신청 중...' : status === 'REJECTED' ? '다시 신청' : '연동 신청'}
               </Button>
             )}
-            {(status === 'PENDING' || status === 'SITE_DISABLED') && (
+            {(status === 'PENDING' || status === 'SITE_DISABLED' || status === 'SUSPENDED') && (
               <Button className="w-full" variant="outline" onClick={handleRefresh} disabled={checking}>
                 {checking ? '확인 중...' : '상태 새로고침'}
               </Button>

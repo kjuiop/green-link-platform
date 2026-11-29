@@ -1,6 +1,7 @@
 'use client'
 
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, Suspense, useEffect, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -24,6 +25,8 @@ import {
   fetchCompanies,
   fetchShopAdmins,
   reissuePasswordSetup,
+  resumeShopAdmin,
+  suspendShopAdmin,
   changeOnurimAccess,
   rejectShopAdmin,
   removeShopAdmin,
@@ -40,6 +43,7 @@ type Panel = { id: number; kind: 'reject' | 'assign' | 'role' }
 const FILTERS: { value: Filter; label: string }[] = [
   { value: 'PENDING', label: '대기' },
   { value: 'APPROVED', label: '승인' },
+  { value: 'SUSPENDED', label: '중지' },
   { value: 'REJECTED', label: '거절' },
   { value: 'ALL', label: '전체' },
 ]
@@ -47,6 +51,7 @@ const FILTERS: { value: Filter; label: string }[] = [
 const STATUS_LABEL: Record<ShopAdminStatus, string> = {
   PENDING: '대기',
   APPROVED: '승인',
+  SUSPENDED: '중지',
   REJECTED: '거절',
   REMOVED: '제거',
 }
@@ -54,6 +59,7 @@ const STATUS_LABEL: Record<ShopAdminStatus, string> = {
 const STATUS_STYLE: Record<ShopAdminStatus, string> = {
   PENDING: 'bg-yellow-100 text-yellow-700',
   APPROVED: 'bg-green-100 text-green-700',
+  SUSPENDED: 'bg-amber-100 text-amber-700',
   REJECTED: 'bg-red-100 text-red-600',
   REMOVED: 'bg-gray-100 text-gray-500',
 }
@@ -67,6 +73,7 @@ const ROLE_LABEL: Record<ShopRole, string> = {
 const EMPTY_TEXT: Record<Filter, string> = {
   PENDING: '대기 중인 신청이 없습니다.',
   APPROVED: '승인된 관리자가 없습니다.',
+  SUSPENDED: '중지된 관리자가 없습니다.',
   REJECTED: '거절된 신청이 없습니다.',
   REMOVED: '제거된 관리자가 없습니다.',
   ALL: '등록된 관리자가 없습니다.',
@@ -97,12 +104,13 @@ function toggle(list: number[], id: number): number[] {
   return list.includes(id) ? list.filter((v) => v !== id) : [...list, id]
 }
 
-export default function AdminsPage() {
+function AdminsContent() {
   const { session } = useSession()
+  const searchParams = useSearchParams()
   const isSuper = session?.role === 'SUPER_ADMIN'
 
   const [filter, setFilter] = useState<Filter>('PENDING')
-  const [companyFilter, setCompanyFilter] = useState('')
+  const [companyFilter, setCompanyFilter] = useState(() => searchParams.get('companyId') ?? '')
   const [companies, setCompanies] = useState<CompanyOption[]>([])
   const [brands, setBrands] = useState<Brand[]>([])
   const [admins, setAdmins] = useState<ShopAdmin[] | null>(null)
@@ -294,6 +302,18 @@ export default function AdminsPage() {
   async function handleChangeRole(admin: ShopAdmin, role: ShopRole) {
     const ok = await run(admin.id, () => changeShopAdminRole(admin.id, role), '역할 변경에 실패했습니다.')
     if (ok) setPanel(null)
+  }
+
+  async function handleSuspend(admin: ShopAdmin) {
+    const label = admin.name ?? admin.loginId ?? `#${admin.adminId}`
+    if (!window.confirm(`'${label}' 님을 중지할까요?\n쇼핑몰 관리자 화면 접근이 막히며, 이미 로그인한 세션은 최대 30분 안에 반영됩니다. 온우림 접근에는 영향이 없습니다.`)) return
+    const ok = await run(admin.id, () => suspendShopAdmin(admin.id), '중지에 실패했습니다.')
+    if (ok) setNotice('중지했습니다. 재개하면 다시 접근할 수 있습니다.')
+  }
+
+  async function handleResume(admin: ShopAdmin) {
+    const ok = await run(admin.id, () => resumeShopAdmin(admin.id), '재개에 실패했습니다.')
+    if (ok) setNotice('재개했습니다.')
   }
 
   function handleRemove(admin: ShopAdmin) {
@@ -498,6 +518,7 @@ export default function AdminsPage() {
                   {admins.map((admin) => {
                     const isPending = admin.status === 'PENDING'
                     const isApproved = admin.status === 'APPROVED'
+                    const isSuspended = admin.status === 'SUSPENDED'
                     const isBrandAdmin = admin.role === 'BRAND_ADMIN'
                     const granted = grantedRoleOf(admin)
                     const pendingSelection = pendingSelectionOf(admin)
@@ -612,6 +633,34 @@ export default function AdminsPage() {
                                   size="sm"
                                   variant="outline"
                                   disabled={busyId !== null}
+                                  onClick={() => handleSuspend(admin)}
+                                >
+                                  중지
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={busyId !== null}
+                                  onClick={() => handleRemove(admin)}
+                                >
+                                  제거
+                                </Button>
+                              </div>
+                            )}
+                            {isSuspended && (
+                              <div className="flex items-center justify-end gap-1">
+                                <Button
+                                  size="sm"
+                                  className="bg-green-700 hover:bg-green-800"
+                                  disabled={busyId !== null}
+                                  onClick={() => handleResume(admin)}
+                                >
+                                  재개
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={busyId !== null}
                                   onClick={() => handleRemove(admin)}
                                 >
                                   제거
@@ -714,5 +763,13 @@ export default function AdminsPage() {
         </CardContent>
       </Card>
     </div>
+  )
+}
+
+export default function AdminsPage() {
+  return (
+    <Suspense fallback={null}>
+      <AdminsContent />
+    </Suspense>
   )
 }

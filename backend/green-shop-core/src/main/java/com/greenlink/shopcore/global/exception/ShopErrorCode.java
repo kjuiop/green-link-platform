@@ -23,7 +23,7 @@ public enum ShopErrorCode implements ErrorCode {
     MEMBER_NOT_APPROVED(409, "SHOP_MEMBER_001", "승인된 구성원만 처리할 수 있습니다."),
     MEMBER_BRAND_REQUIRED(400, "SHOP_MEMBER_002", "브랜드 관리자는 브랜드를 1개 이상 지정해야 합니다."),
     MEMBER_BRAND_INVALID(400, "SHOP_MEMBER_003", "지정할 수 없는 브랜드입니다."),
-    MEMBER_LAST_PARTNER(409, "SHOP_MEMBER_004", "회사의 마지막 파트너 관리자는 삭제하거나 강등할 수 없습니다."),
+    MEMBER_LAST_PARTNER(409, "SHOP_MEMBER_004", "회사의 마지막 파트너 관리자는 삭제·강등·중지할 수 없습니다."),
     BRAND_ACCESS_DENIED(403, "SHOP_BRAND_002", "해당 브랜드에 접근할 권한이 없습니다."),
     BRAND_NAME_INVALID(400, "SHOP_BRAND_003", "브랜드 이름은 1~100자로 입력해주세요."),
     BRAND_NAME_DUPLICATED(409, "SHOP_BRAND_004", "이미 같은 이름의 브랜드가 있습니다."),
@@ -41,7 +41,13 @@ public enum ShopErrorCode implements ErrorCode {
     ONURIM_DOCUMENT_INVALID(400, "SHOP_ONURIM_006", "이미지(JPG, PNG, WEBP, GIF, HEIC) 또는 PDF 파일만, 10MB 이하로 첨부할 수 있습니다."),
     ONURIM_DOCUMENT_UPLOAD_FAILED(502, "SHOP_ONURIM_007", "서류 업로드에 실패했습니다. 잠시 후 다시 시도해주세요."),
     ONURIM_COMPANY_NOT_ENABLED(409, "SHOP_ONURIM_008", "온우림 이용이 승인된 회사만 접근을 설정할 수 있습니다."),
-    ONURIM_ACCESS_NOT_ALLOWED(400, "SHOP_ONURIM_009", "온우림 접근을 변경할 수 없는 계정입니다.");
+    ONURIM_ACCESS_NOT_ALLOWED(400, "SHOP_ONURIM_009", "온우림 접근을 변경할 수 없는 계정입니다."),
+    MEMBER_SELF_SUSPEND(409, "SHOP_MEMBER_006", "본인 계정은 중지할 수 없습니다."),
+    MEMBER_NOT_SUSPENDED(409, "SHOP_MEMBER_007", "중지된 구성원만 재개할 수 있습니다."),
+    MENU_NOT_FOUND(404, "SHOP_MENU_001", "메뉴를 찾을 수 없습니다."),
+    MENU_INVALID(400, "SHOP_MENU_002", "메뉴 입력값을 확인해주세요. (이름 1~100자, 주소는 /로 시작, 항목은 역할 1개 이상, 그룹 아래에는 그룹을 둘 수 없습니다.)"),
+    MENU_PROTECTED(409, "SHOP_MENU_003", "메뉴 관리 화면은 삭제하거나 슈퍼관리자 접근을 제거할 수 없습니다."),
+    MENU_HAS_CHILDREN(409, "SHOP_MENU_004", "하위 메뉴가 있는 그룹은 삭제할 수 없습니다. 하위 메뉴를 먼저 옮기거나 삭제해주세요.");
 
     private final int status;
     private final String code;

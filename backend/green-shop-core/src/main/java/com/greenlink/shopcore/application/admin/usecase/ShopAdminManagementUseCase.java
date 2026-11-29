@@ -15,6 +15,8 @@ public interface ShopAdminManagementUseCase {
     void reject(ManagementActor actor, Long id, String reason);
     void changeRole(ManagementActor actor, Long id, ShopRole newRole);
     void assignBrands(ManagementActor actor, Long id, Set<Long> brandIds);
+    void suspend(ManagementActor actor, Long id);
+    void resume(ManagementActor actor, Long id);
     void remove(ManagementActor actor, Long id);
     Long create(ManagementActor actor, CreateMemberCommand command);
     void reissuePasswordSetup(ManagementActor actor, Long id);

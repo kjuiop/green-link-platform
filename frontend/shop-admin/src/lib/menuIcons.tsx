@@ -1,0 +1,36 @@
+import { createElement } from 'react'
+import {
+  Building2,
+  LayoutDashboard,
+  Link2,
+  ListTree,
+  Package,
+  Settings,
+  ShoppingCart,
+  Store,
+  Tag,
+  UserCog,
+  type LucideIcon,
+} from 'lucide-react'
+
+export const ICON_MAP: Record<string, LucideIcon> = {
+  dashboard: LayoutDashboard,
+  orders: ShoppingCart,
+  products: Package,
+  shop: Store,
+  settings: Settings,
+  brands: Tag,
+  admins: UserCog,
+  onurim: Link2,
+  menus: ListTree,
+  companies: Building2,
+}
+
+export const ICON_KEYS = Object.keys(ICON_MAP)
+
+
+export const MENUS_CHANGED_EVENT = 'shop-admin-menus-changed'
+
+export function MenuIcon({ icon, className }: { icon: string | null | undefined; className?: string }) {
+  return createElement((icon && ICON_MAP[icon]) || Settings, { className })
+}

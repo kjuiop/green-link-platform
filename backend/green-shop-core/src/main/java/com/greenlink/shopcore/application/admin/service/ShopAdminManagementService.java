@@ -148,6 +148,26 @@ public class ShopAdminManagementService implements ShopAdminManagementUseCase {
     }
 
     @Override
+    public void suspend(ManagementActor actor, Long id) {
+        ShopAdminMember member = findManageable(actor, id);
+        if (Objects.equals(member.getAdminId(), actor.adminId())) {
+            throw new ShopBusinessException(ShopErrorCode.MEMBER_SELF_SUSPEND);
+        }
+        if (member.isApprovedAs(ShopRole.PARTNER_ADMIN)) {
+            requireNotLastPartner(member);
+        }
+        member.suspend(actor.adminId(), LocalDateTime.now(clock));
+        memberRepository.save(member);
+    }
+
+    @Override
+    public void resume(ManagementActor actor, Long id) {
+        ShopAdminMember member = findManageable(actor, id);
+        member.resume(actor.adminId(), LocalDateTime.now(clock));
+        memberRepository.save(member);
+    }
+
+    @Override
     public void remove(ManagementActor actor, Long id) {
         ShopAdminMember member = findManageable(actor, id);
         if (member.isApprovedAs(ShopRole.PARTNER_ADMIN)) {

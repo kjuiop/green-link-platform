@@ -97,6 +97,18 @@ public class MemberController {
         return ResponseEntity.noContent().build();
     }
 
+    @PostMapping("/{id}/suspend")
+    public ResponseEntity<Void> suspend(@PathVariable Long id, @AuthenticationPrincipal ShopPrincipal principal) {
+        managementUseCase.suspend(principal.toActor(), id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/{id}/resume")
+    public ResponseEntity<Void> resume(@PathVariable Long id, @AuthenticationPrincipal ShopPrincipal principal) {
+        managementUseCase.resume(principal.toActor(), id);
+        return ResponseEntity.noContent().build();
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> remove(@PathVariable Long id, @AuthenticationPrincipal ShopPrincipal principal) {
         managementUseCase.remove(principal.toActor(), id);

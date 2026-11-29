@@ -3,34 +3,14 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import {
-  LayoutDashboard,
-  Package,
-  Settings,
-  ShoppingCart,
-  Store,
-  Tag,
-  Link2,
-  UserCog,
-  type LucideIcon,
-} from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { fetchMenus } from '@/lib/api/menuApi'
+import { MENUS_CHANGED_EVENT, MenuIcon } from '@/lib/menuIcons'
 import type { Session, ShopRole } from '@/types/auth'
 import type { MenuItem } from '@/types/menu'
-
-const ICON_MAP: Record<string, LucideIcon> = {
-  dashboard: LayoutDashboard,
-  orders: ShoppingCart,
-  products: Package,
-  shop: Store,
-  settings: Settings,
-  brands: Tag,
-  admins: UserCog,
-  onurim: Link2,
-}
 
 const ROLE_LABEL: Record<ShopRole, string> = {
   SUPER_ADMIN: '슈퍼관리자',
@@ -40,6 +20,59 @@ const ROLE_LABEL: Record<ShopRole, string> = {
 
 function isActive(pathname: string, url: string): boolean {
   return pathname === url || pathname.startsWith(url + '/')
+}
+
+interface LinkProps {
+  menu: MenuItem
+  pathname: string
+  onNavClick?: () => void
+}
+
+function SidebarLink({ menu, url, pathname, onNavClick, nested }: LinkProps & { url: string; nested?: boolean }) {
+  const active = isActive(pathname, url)
+  return (
+    <Link
+      href={url}
+      onClick={onNavClick}
+      className={cn(
+        'flex items-center gap-3 py-2.5 pr-4 text-sm transition-colors',
+        nested ? 'pl-9' : 'pl-4',
+        active
+          ? 'bg-green-50 font-medium text-green-700'
+          : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900',
+      )}
+    >
+      <MenuIcon icon={menu.icon} className="h-4 w-4 shrink-0" />
+      {menu.name}
+    </Link>
+  )
+}
+
+function SidebarGroup({ menu, pathname, onNavClick }: LinkProps) {
+  const hasActiveChild = menu.children.some((c) => c.url !== null && isActive(pathname, c.url))
+  const [manualOpen, setManualOpen] = useState<boolean | null>(null)
+  const open = manualOpen ?? hasActiveChild
+
+  return (
+    <div>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setManualOpen(!open)}
+        className="flex w-full items-center gap-3 px-4 py-2.5 text-sm text-gray-600 transition-colors hover:bg-gray-50 hover:text-gray-900"
+      >
+        <MenuIcon icon={menu.icon} className="h-4 w-4 shrink-0" />
+        <span className="flex-1 text-left">{menu.name}</span>
+        <ChevronDown className={cn('h-4 w-4 shrink-0 transition-transform', open && 'rotate-180')} />
+      </button>
+      {open &&
+        menu.children.map((child) =>
+          child.url === null ? null : (
+            <SidebarLink key={child.id} menu={child} url={child.url} pathname={pathname} onNavClick={onNavClick} nested />
+          ),
+        )}
+    </div>
+  )
 }
 
 interface SidebarNavProps {
@@ -83,26 +116,13 @@ function SidebarNav({ session, menus, menuError, onNavClick }: SidebarNavProps) 
         ) : menuError ? (
           <p className="px-4 py-2 text-xs text-red-500">메뉴를 불러오지 못했습니다.</p>
         ) : (
-          menus.map((menu) => {
-            const Icon = ICON_MAP[menu.icon] ?? Settings
-            const active = isActive(pathname, menu.url)
-            return (
-              <Link
-                key={menu.id}
-                href={menu.url}
-                onClick={onNavClick}
-                className={cn(
-                  'flex items-center gap-3 px-4 py-2.5 text-sm transition-colors',
-                  active
-                    ? 'bg-green-50 font-medium text-green-700'
-                    : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900',
-                )}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                {menu.name}
-              </Link>
-            )
-          })
+          menus.map((menu) =>
+            menu.url === null ? (
+              <SidebarGroup key={menu.id} menu={menu} pathname={pathname} onNavClick={onNavClick} />
+            ) : (
+              <SidebarLink key={menu.id} menu={menu} url={menu.url} pathname={pathname} onNavClick={onNavClick} />
+            ),
+          )
         )}
       </nav>
     </>
@@ -118,14 +138,21 @@ interface SidebarProps {
 export function Sidebar({ session, mobileOpen, onMobileClose }: SidebarProps) {
   const [menus, setMenus] = useState<MenuItem[] | null>(null)
   const [menuError, setMenuError] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
+
+  useEffect(() => {
+    const reload = () => setReloadKey((key) => key + 1)
+    window.addEventListener(MENUS_CHANGED_EVENT, reload)
+    return () => window.removeEventListener(MENUS_CHANGED_EVENT, reload)
+  }, [])
 
   useEffect(() => {
     let cancelled = false
     fetchMenus()
-      .then((result) => { if (!cancelled) setMenus(result) })
+      .then((result) => { if (!cancelled) { setMenus(result); setMenuError(false) } })
       .catch(() => { if (!cancelled) { setMenus([]); setMenuError(true) } })
     return () => { cancelled = true }
-  }, [session.role])
+  }, [session.role, reloadKey])
 
   return (
     <>

@@ -137,4 +137,29 @@ class AccessEvaluatorTest {
         assertThat(d.role()).isNull();
         assertThat(d.scope()).isEqualTo(TokenScope.LIMITED);
     }
+
+    @Test
+    void 중지된_멤버는_SUSPENDED_LIMITED이고_역할을_갖지_않는다() {
+        given(memberRepository.findByAdminId(10L)).willReturn(
+            Optional.of(member(ShopAdminStatus.SUSPENDED, ShopRole.PARTNER_ADMIN, ShopRole.PARTNER_ADMIN, 7L)));
+
+        AccessDecision d = evaluator.evaluate(identity(7L, true, false));
+
+        assertThat(d.status()).isEqualTo(AccessStatus.SUSPENDED);
+        assertThat(d.role()).isNull();
+        assertThat(d.scope()).isEqualTo(TokenScope.LIMITED);
+    }
+
+    @Test
+    void 재개된_멤버는_다시_FULL이다() {
+        ShopAdminMember m = member(ShopAdminStatus.APPROVED, ShopRole.PARTNER_ADMIN, ShopRole.PARTNER_ADMIN, 7L);
+        m.suspend(99L, LocalDateTime.of(2026, 11, 24, 10, 0));
+        m.resume(99L, LocalDateTime.of(2026, 11, 25, 10, 0));
+        given(memberRepository.findByAdminId(10L)).willReturn(Optional.of(m));
+
+        AccessDecision d = evaluator.evaluate(identity(7L, true, false));
+
+        assertThat(d.status()).isEqualTo(AccessStatus.APPROVED);
+        assertThat(d.scope()).isEqualTo(TokenScope.FULL);
+    }
 }
