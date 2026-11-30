@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { ChevronLeft } from 'lucide-react'
+import { HeaderAccount } from '@/components/auth/HeaderAccount'
 import { Wordmark } from '@/components/Wordmark'
 
 export function HomeHeader() {
@@ -8,9 +9,12 @@ export function HomeHeader() {
       <Link href="/">
         <Wordmark />
       </Link>
-      <Link href="/lookup" className="text-sm font-medium text-gray-600">
-        주문 조회
-      </Link>
+      <div className="flex items-center gap-3">
+        <Link href="/lookup" className="text-sm font-medium text-gray-600">
+          주문 조회
+        </Link>
+        <HeaderAccount />
+      </div>
     </header>
   )
 }

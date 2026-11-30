@@ -7,6 +7,7 @@ export interface Draft {
   vendor: VendorSummary | null
   product: Product | null
   vendorChat?: VendorChat | null
+  reorder?: boolean
 }
 
 const EMPTY_DRAFT: Draft = { event: null, vendor: null, product: null }

@@ -8,7 +8,7 @@ import { StepHeader } from '@/components/Header'
 import { Chips, Field, inputClass } from '@/components/Field'
 import { RegionPicker } from '@/components/RegionPicker'
 import { DraftGate } from '@/components/DraftGate'
-import { patchDraft } from '@/lib/draft/draftStore'
+import { patchDraft, useDraft } from '@/lib/draft/draftStore'
 import { EVENT_KINDS, computeMissing } from '@/lib/event'
 import type { EventInfo, MissingField } from '@/types/wreath'
 
@@ -16,6 +16,7 @@ function ConfirmForm({ initial }: { initial: EventInfo }) {
   const router = useRouter()
   const [form, setForm] = useState<EventInfo>(initial)
   const [submitted, setSubmitted] = useState(false)
+  const reorder = useDraft().reorder === true
 
   const isManual = initial.source === 'MANUAL'
   const needsAttention = (field: MissingField, value: string) => initial.missingFields.includes(field) && !value.trim()
@@ -33,7 +34,13 @@ function ConfirmForm({ initial }: { initial: EventInfo }) {
   function submit() {
     setSubmitted(true)
     if (hasError) return
-    patchDraft({ event: { ...form, missingFields: computeMissing(form) }, vendor: null, product: null, vendorChat: null })
+    const event = { ...form, missingFields: computeMissing(form) }
+    if (reorder && form.sido === initial.sido && form.sigungu === initial.sigungu) {
+      patchDraft({ event, reorder: false })
+      router.push('/order')
+      return
+    }
+    patchDraft({ event, vendor: null, product: null, vendorChat: null, reorder: false })
     router.push('/vendors')
   }
 
@@ -41,7 +48,12 @@ function ConfirmForm({ initial }: { initial: EventInfo }) {
     <>
       <StepHeader title="행사 정보 확인" backHref="/" step={1} />
       <main className="flex-1 space-y-5 px-5 py-6 lg:space-y-7 lg:py-8">
-        {initial.source === 'PASTE' ? (
+        {reorder ? (
+          <div className="flex items-start gap-2 rounded-2xl bg-gray-50 p-4 text-sm text-gray-700 lg:text-base">
+            <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <p>지난 주문의 꽃집과 상품을 담아 두었어요. 이번 행사 정보만 확인하면 바로 주문서로 넘어가요.</p>
+          </div>
+        ) : initial.source === 'PASTE' ? (
           <div className="flex items-start gap-2 rounded-2xl bg-gray-50 p-4 text-sm text-gray-700 lg:text-base">
             <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
             <p>
@@ -114,7 +126,7 @@ function ConfirmForm({ initial }: { initial: EventInfo }) {
           onClick={submit}
           className="w-full rounded-xl bg-brand-600 py-3.5 text-base font-semibold text-white"
         >
-          꽃집 보러가기
+          {reorder ? '주문서 작성' : '꽃집 보러가기'}
         </button>
       </BottomBar>
     </>

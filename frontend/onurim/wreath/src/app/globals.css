@@ -7,6 +7,7 @@
   --color-brand-500: #3f8f64;
   --color-brand-600: #2f7552;
   --color-brand-700: #265e43;
+  --color-kakao: #fee500;
   --animate-reveal: reveal 0.4s ease-out both;
   @keyframes reveal {
     from {

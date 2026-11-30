@@ -4,8 +4,10 @@ import { useState } from 'react'
 import { Loader2, SearchX } from 'lucide-react'
 import { StepHeader } from '@/components/Header'
 import { Field, inputClass } from '@/components/Field'
+import { MyOrderList } from '@/components/MyOrderList'
 import { OrderSummary } from '@/components/OrderSummary'
 import { lookupOrder } from '@/lib/api/wreathApi'
+import { useMember } from '@/lib/auth/authStore'
 import { formatPhoneInput, isValidPhone } from '@/lib/format'
 import type { Order } from '@/types/wreath'
 
@@ -17,6 +19,7 @@ type Result =
   | { status: 'found'; order: Order }
 
 export default function LookupPage() {
+  const member = useMember()
   const [orderNo, setOrderNo] = useState('')
   const [phone, setPhone] = useState('')
   const [result, setResult] = useState<Result>({ status: 'idle' })
@@ -38,7 +41,10 @@ export default function LookupPage() {
     <>
       <StepHeader title="주문 조회" backHref="/" />
       <main className="flex-1 space-y-5 px-5 py-6 lg:space-y-6 lg:py-8">
-        <p className="text-sm text-gray-500 lg:text-base">주문할 때 입력한 휴대폰 번호와 주문번호로 확인할 수 있어요.</p>
+        <MyOrderList />
+        <p className="text-sm text-gray-500 lg:text-base">
+          {member ? '다른 주문은 ' : ''}주문할 때 입력한 휴대폰 번호와 주문번호로 확인할 수 있어요.
+        </p>
         <Field label="주문번호">
           <input
             value={orderNo}
