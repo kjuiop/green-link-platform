@@ -37,8 +37,8 @@ export default function LookupPage() {
   return (
     <>
       <StepHeader title="주문 조회" backHref="/" />
-      <main className="flex-1 space-y-5 px-5 py-6">
-        <p className="text-sm text-gray-500">주문할 때 입력한 휴대폰 번호와 주문번호로 확인할 수 있어요.</p>
+      <main className="flex-1 space-y-5 px-5 py-6 lg:space-y-6 lg:py-8">
+        <p className="text-sm text-gray-500 lg:text-base">주문할 때 입력한 휴대폰 번호와 주문번호로 확인할 수 있어요.</p>
         <Field label="주문번호">
           <input
             value={orderNo}

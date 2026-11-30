@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { BottomBar } from '@/components/BottomBar'
 import { StepHeader } from '@/components/Header'
 import { Chips, Field } from '@/components/Field'
 import { RegionPicker } from '@/components/RegionPicker'
@@ -27,7 +28,7 @@ export default function RegionPage() {
   return (
     <>
       <StepHeader title="지역으로 꽃집 찾기" backHref="/" />
-      <main className="flex-1 space-y-6 px-5 py-6">
+      <main className="flex-1 space-y-6 px-5 py-6 lg:space-y-7 lg:py-8">
         <Field label="어떤 화환인가요?">
           <Chips label="행사 종류" options={EVENT_KINDS} value={kind} onChange={setKind} />
         </Field>
@@ -42,7 +43,7 @@ export default function RegionPage() {
           />
         </Field>
       </main>
-      <div className="sticky bottom-0 border-t border-gray-100 bg-white p-4">
+      <BottomBar>
         <button
           type="button"
           onClick={submit}
@@ -51,7 +52,7 @@ export default function RegionPage() {
         >
           꽃집 보러가기
         </button>
-      </div>
+      </BottomBar>
     </>
   )
 }

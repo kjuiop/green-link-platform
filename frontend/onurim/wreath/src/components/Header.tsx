@@ -24,7 +24,7 @@ export function StepHeader({ title, backHref, step }: { title: string; backHref:
         <Link href={backHref} aria-label="이전 화면" className="flex size-10 items-center justify-center text-gray-700">
           <ChevronLeft className="size-6" aria-hidden />
         </Link>
-        <h1 className="text-base font-semibold">{title}</h1>
+        <h1 className="text-base font-semibold lg:text-lg">{title}</h1>
       </div>
       {step && (
         <ol className="flex gap-1 px-5 pb-3" aria-label="진행 단계">

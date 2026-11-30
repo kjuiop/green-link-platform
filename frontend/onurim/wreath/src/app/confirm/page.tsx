@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Sparkles } from 'lucide-react'
+import { BottomBar } from '@/components/BottomBar'
 import { StepHeader } from '@/components/Header'
 import { Chips, Field, inputClass } from '@/components/Field'
 import { RegionPicker } from '@/components/RegionPicker'
@@ -39,9 +40,9 @@ function ConfirmForm({ initial }: { initial: EventInfo }) {
   return (
     <>
       <StepHeader title="행사 정보 확인" backHref="/" step={1} />
-      <main className="flex-1 space-y-5 px-5 py-6">
+      <main className="flex-1 space-y-5 px-5 py-6 lg:space-y-7 lg:py-8">
         {initial.source === 'PASTE' ? (
-          <div className="flex items-start gap-2 rounded-2xl bg-brand-50 p-4 text-sm text-brand-700">
+          <div className="flex items-start gap-2 rounded-2xl bg-brand-50 p-4 text-sm text-brand-700 lg:text-base">
             <Sparkles className="mt-0.5 size-4 shrink-0" aria-hidden />
             <p>
               붙여넣은 내용에서 읽어 온 정보예요.
@@ -49,7 +50,7 @@ function ConfirmForm({ initial }: { initial: EventInfo }) {
             </p>
           </div>
         ) : (
-          <p className="text-sm text-gray-500">장소와 일시를 직접 입력해 주세요. 주변 꽃집을 찾는 데 쓰여요.</p>
+          <p className="text-sm text-gray-500 lg:text-base">장소와 일시를 직접 입력해 주세요. 주변 꽃집을 찾는 데 쓰여요.</p>
         )}
 
         <Field label="행사 종류">
@@ -107,7 +108,7 @@ function ConfirmForm({ initial }: { initial: EventInfo }) {
           />
         </Field>
       </main>
-      <div className="sticky bottom-0 border-t border-gray-100 bg-white p-4">
+      <BottomBar>
         <button
           type="button"
           onClick={submit}
@@ -115,7 +116,7 @@ function ConfirmForm({ initial }: { initial: EventInfo }) {
         >
           꽃집 보러가기
         </button>
-      </div>
+      </BottomBar>
     </>
   )
 }
