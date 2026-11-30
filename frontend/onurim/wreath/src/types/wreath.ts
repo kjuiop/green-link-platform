@@ -123,16 +123,28 @@ export interface OrderForm {
   memo: string
 }
 
+export interface Member {
+  id: string
+  nickname: string
+  name: string
+  phone: string | null
+  ribbonLeft: string
+}
+
 export interface Order {
   orderNo: string
   createdAt: string
   event: EventInfo
   form: OrderForm
+  vendorId: string
   vendorName: string
   vendorPhone: string
+  productId: string
   productName: string
   amount: number
   status: 'RECEIVED'
+  memberId?: string
+  earnedPoints?: number
 }
 
 export interface CreateOrderInput {

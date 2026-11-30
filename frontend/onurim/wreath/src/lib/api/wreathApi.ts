@@ -1,12 +1,25 @@
 import { delay } from './mockDelay'
 import { MOCK_REGIONS } from '@/mocks/regions'
 import { MOCK_VENDORS } from '@/mocks/vendors'
+import { MOCK_MEMBER } from '@/mocks/member'
 import { DEMO_SAMPLES, readMock } from '@/mocks/parse'
 import { parseNaturalDate } from '@/lib/naturalDate'
 import { parsePreference, type PreferenceIntent } from '@/lib/preferenceParser'
 import { orderStore } from '@/lib/draft/draftStore'
+import { authStore } from '@/lib/auth/authStore'
 import { samePhone } from '@/lib/format'
-import type { CreateOrderInput, Order, ReadInput, ReadResult, RegionOption, Vendor } from '@/types/wreath'
+import { calcPoints } from '@/lib/points'
+import type {
+  CreateOrderInput,
+  Member,
+  Order,
+  Product,
+  ReadInput,
+  ReadResult,
+  RegionOption,
+  Vendor,
+  VendorSummary,
+} from '@/types/wreath'
 
 export function getRegionOptions(): RegionOption[] {
   return MOCK_REGIONS
@@ -47,18 +60,47 @@ function newOrderNo(): string {
   return `W${yy}${mm}${dd}${seq}`
 }
 
+export async function loginWithKakao(): Promise<Member> {
+  await delay(700)
+  authStore.set(MOCK_MEMBER)
+  return MOCK_MEMBER
+}
+
+export async function getVendorProduct(
+  vendorId: string,
+  productId: string,
+): Promise<{ vendor: VendorSummary; product: Product } | null> {
+  await delay(300)
+  const vendor = MOCK_VENDORS.find((v) => v.id === vendorId)
+  const product = vendor?.products.find((p) => p.id === productId)
+  if (!vendor || !product) return null
+  return { vendor: { id: vendor.id, name: vendor.name, phone: vendor.phone }, product }
+}
+
+export function attachOrderToMember(orderNo: string, member: Member) {
+  orderStore.set(
+    orderStore
+      .getSnapshot()
+      .map((o) => (o.orderNo === orderNo ? { ...o, memberId: member.id, earnedPoints: calcPoints(o.amount) } : o)),
+  )
+}
+
 export async function createOrder(input: CreateOrderInput): Promise<Order> {
   await delay(800)
+  const member = authStore.getSnapshot()
   const order: Order = {
     orderNo: newOrderNo(),
     createdAt: new Date().toISOString(),
     event: input.event,
     form: input.form,
+    vendorId: input.vendor.id,
     vendorName: input.vendor.name,
     vendorPhone: input.vendor.phone,
+    productId: input.product.id,
     productName: input.product.name,
     amount: input.product.price,
     status: 'RECEIVED',
+    ...(member && { memberId: member.id, earnedPoints: calcPoints(input.product.price) }),
   }
   orderStore.set([order, ...orderStore.getSnapshot()])
   return order

@@ -2,20 +2,21 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { MapPin, Plus, Search } from 'lucide-react'
+import { History, MapPin, Plus, Search } from 'lucide-react'
+import { AccountMenu } from '@/components/auth/AccountMenu'
 import { Wordmark } from '@/components/Wordmark'
+import { useMember } from '@/lib/auth/authStore'
 import { resetDraft } from '@/lib/draft/draftStore'
 
-const NAV = [
-  { href: '/region', label: '지역으로 꽃집 찾기', icon: MapPin },
-  { href: '/lookup', label: '주문 조회', icon: Search },
-]
+const NAV = [{ href: '/region', label: '지역으로 꽃집 찾기', icon: MapPin }]
 
 const itemClass = 'flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm text-gray-700 hover:bg-gray-200/60'
 
 export function Sidebar() {
   const pathname = usePathname()
   const router = useRouter()
+  const member = useMember()
+  const nav = [...NAV, member ? { href: '/lookup', label: '이전 주문', icon: History } : { href: '/lookup', label: '주문 조회', icon: Search }]
 
   function newOrder() {
     resetDraft()
@@ -30,7 +31,7 @@ export function Sidebar() {
       <button type="button" onClick={newOrder} className={`${itemClass} font-semibold`}>
         <Plus className="size-4" aria-hidden />새 주문
       </button>
-      {NAV.map(({ href, label, icon: Icon }) => (
+      {nav.map(({ href, label, icon: Icon }) => (
         <Link
           key={href}
           href={href}
@@ -41,6 +42,9 @@ export function Sidebar() {
           {label}
         </Link>
       ))}
+      <div className="mt-auto">
+        <AccountMenu />
+      </div>
     </aside>
   )
 }

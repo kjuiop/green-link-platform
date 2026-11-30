@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { MapPin, PencilLine } from 'lucide-react'
 import { HomeHeader } from '@/components/Header'
 import { PasteBox } from '@/components/PasteBox'
+import { PreviousOrders } from '@/components/PreviousOrders'
 import { readEvent } from '@/lib/api/wreathApi'
 import { setDraft } from '@/lib/draft/draftStore'
 import { emptyEvent } from '@/lib/event'
@@ -65,6 +66,8 @@ export default function HomePage() {
             읽는 중 문제가 생겼어요. 잠시 후 다시 시도하거나 아래 방법으로 직접 알려 주세요.
           </p>
         )}
+
+        <PreviousOrders />
 
         <div className="mt-6 flex flex-wrap gap-2 lg:justify-center">
           <button
