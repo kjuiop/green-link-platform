@@ -6,4 +6,6 @@ import java.util.List;
 
 public interface ExportSettlementExcelUseCase {
     byte[] export(List<SettlementOrderResult> orders);
+
+    byte[] exportWithFees(List<SettlementOrderResult> orders);
 }

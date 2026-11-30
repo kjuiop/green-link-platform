@@ -8,6 +8,7 @@ import com.querydsl.core.types.dsl.NumberExpression;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 
 @Repository
@@ -24,11 +25,13 @@ public class SettlementQueryRepository implements SettlementQueryPort {
         QOrderJpaEntity o = QOrderJpaEntity.orderJpaEntity;
         NumberExpression<Long> orderTotal = orderTotal(o);
         NumberExpression<Long> effectiveVendorAmount = effectiveVendorAmount(o);
+        NumberExpression<Long> vendorFee = o.vendorFee.coalesce(0L);
         return queryFactory
                 .select(o.vendorCompanyId,
                         o.count(),
                         orderTotal.sum(),
-                        effectiveVendorAmount.sum())
+                        effectiveVendorAmount.sum(),
+                        vendorFee.sum())
                 .from(o)
                 .where(o.status.eq(OrderStatus.DELIVERED)
                         .and(o.completedAt.goe(fromDate))
@@ -42,7 +45,8 @@ public class SettlementQueryRepository implements SettlementQueryPort {
                         t.get(o.vendorCompanyId),
                         nvl(t.get(o.count())),
                         nvl(t.get(orderTotal.sum())),
-                        nvl(t.get(effectiveVendorAmount.sum()))
+                        nvl(t.get(effectiveVendorAmount.sum())),
+                        nvl(t.get(vendorFee.sum()))
                 ))
                 .toList();
     }
@@ -68,8 +72,27 @@ public class SettlementQueryRepository implements SettlementQueryPort {
                         t.get(o.orderingCompanyId),
                         nvl(t.get(o.count())),
                         nvl(t.get(orderTotal.sum())),
+                        0L,
                         0L
                 ))
+                .toList();
+    }
+
+    @Override
+    public List<OrderingFeeRaw> findVendorFeesByOrderingCompanies(Collection<Long> orderingCompanyIds, String fromDate, String toDate) {
+        QOrderJpaEntity o = QOrderJpaEntity.orderJpaEntity;
+        NumberExpression<Long> vendorFee = o.vendorFee.coalesce(0L);
+        return queryFactory
+                .select(o.orderingCompanyId, vendorFee)
+                .from(o)
+                .where(o.status.eq(OrderStatus.DELIVERED)
+                        .and(o.orderingCompanyId.in(orderingCompanyIds))
+                        .and(o.completedAt.goe(fromDate))
+                        .and(o.completedAt.loe(toDate + "T23:59:59"))
+                        .and(o.isDeleted.isFalse()))
+                .fetch()
+                .stream()
+                .map(t -> new OrderingFeeRaw(t.get(o.orderingCompanyId), nvl(t.get(vendorFee))))
                 .toList();
     }
 

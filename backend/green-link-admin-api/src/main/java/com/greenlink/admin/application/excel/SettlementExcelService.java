@@ -18,16 +18,31 @@ public class SettlementExcelService implements ExportSettlementExcelUseCase {
             "주문금액", "추가비용", "조정금액", "발주금액", "정산금액"
     };
 
+    private static final String[] HEADERS_WITH_FEES = {
+            "주문번호", "상대업체", "상품명", "배송지", "주문자", "배송완료일",
+            "주문금액", "추가비용", "조정금액", "발주금액", "수수료", "수수료 감면", "정산금액"
+    };
+
     @Override
     public byte[] export(List<SettlementOrderResult> orders) {
+        return write(orders, false);
+    }
+
+    @Override
+    public byte[] exportWithFees(List<SettlementOrderResult> orders) {
+        return write(orders, true);
+    }
+
+    private byte[] write(List<SettlementOrderResult> orders, boolean withFees) {
+        String[] headers = withFees ? HEADERS_WITH_FEES : HEADERS;
         try (Workbook workbook = new XSSFWorkbook()) {
             Sheet sheet = workbook.createSheet("정산목록");
 
             CellStyle headerStyle = createHeaderStyle(workbook);
             Row headerRow = sheet.createRow(0);
-            for (int i = 0; i < HEADERS.length; i++) {
+            for (int i = 0; i < headers.length; i++) {
                 Cell cell = headerRow.createCell(i);
-                cell.setCellValue(HEADERS[i]);
+                cell.setCellValue(headers[i]);
                 cell.setCellStyle(headerStyle);
             }
 
@@ -44,10 +59,16 @@ public class SettlementExcelService implements ExportSettlementExcelUseCase {
                 row.createCell(7).setCellValue(o.extraCost() != null ? o.extraCost() : 0L);
                 row.createCell(8).setCellValue(o.adjustAmount());
                 row.createCell(9).setCellValue(o.totalAmount());
-                row.createCell(10).setCellValue(o.settlementAmount());
+                if (withFees) {
+                    row.createCell(10).setCellValue(o.vendorFee() != null ? o.vendorFee() : 0L);
+                    row.createCell(11).setCellValue(o.orderingDiscountAmount());
+                    row.createCell(12).setCellValue(o.settlementAmount());
+                } else {
+                    row.createCell(10).setCellValue(o.settlementAmount());
+                }
             }
 
-            for (int i = 0; i < HEADERS.length; i++) {
+            for (int i = 0; i < headers.length; i++) {
                 sheet.autoSizeColumn(i);
             }
 

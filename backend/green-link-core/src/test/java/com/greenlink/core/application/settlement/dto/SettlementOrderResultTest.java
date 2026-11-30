@@ -49,4 +49,14 @@ class SettlementOrderResultTest {
 
         assertThat(result.settlementAmount()).isEqualTo(result.orderingSettlementAmount());
     }
+
+    @Test
+    void forOrderingForAdmin_exposesVendorFee() {
+        Company ordering = Company.create("111-11-11111", "발주사", null, null, null, null, null, CompanyType.ORDERING);
+
+        SettlementOrderResult result = SettlementOrderResult.forOrderingForAdmin(raw, "수주사", ordering);
+
+        assertThat(result.vendorFee()).isEqualTo(3000L);
+        assertThat(result.settlementAmount()).isEqualTo(result.orderingSettlementAmount());
+    }
 }

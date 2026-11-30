@@ -3,7 +3,6 @@ package com.greenlink.admin.adapter.in.web;
 import com.greenlink.core.application.settlement.dto.AdminSettlementQuery;
 import com.greenlink.core.application.settlement.dto.MySettlementResult;
 import com.greenlink.core.application.settlement.dto.SettlementOrderResult;
-import com.greenlink.core.application.settlement.dto.SettlementSummaryResult;
 import com.greenlink.core.application.settlement.usecase.*;
 import com.greenlink.core.domain.settlement.model.SettlementType;
 import org.springframework.http.ContentDisposition;
@@ -20,34 +19,16 @@ import java.util.List;
 @RestController
 public class SettlementController {
 
-    private final GetAdminSettlementsUseCase getAdminSettlementsUseCase;
     private final GetAdminSettlementDetailUseCase getAdminSettlementDetailUseCase;
-    private final CompleteSettlementUseCase completeSettlementUseCase;
-    private final CancelSettlementUseCase cancelSettlementUseCase;
     private final GetMySettlementUseCase getMySettlementUseCase;
     private final ExportSettlementExcelUseCase exportSettlementExcelUseCase;
 
-    public SettlementController(GetAdminSettlementsUseCase getAdminSettlementsUseCase,
-                                GetAdminSettlementDetailUseCase getAdminSettlementDetailUseCase,
-                                CompleteSettlementUseCase completeSettlementUseCase,
-                                CancelSettlementUseCase cancelSettlementUseCase,
+    public SettlementController(GetAdminSettlementDetailUseCase getAdminSettlementDetailUseCase,
                                 GetMySettlementUseCase getMySettlementUseCase,
                                 ExportSettlementExcelUseCase exportSettlementExcelUseCase) {
-        this.getAdminSettlementsUseCase = getAdminSettlementsUseCase;
         this.getAdminSettlementDetailUseCase = getAdminSettlementDetailUseCase;
-        this.completeSettlementUseCase = completeSettlementUseCase;
-        this.cancelSettlementUseCase = cancelSettlementUseCase;
         this.getMySettlementUseCase = getMySettlementUseCase;
         this.exportSettlementExcelUseCase = exportSettlementExcelUseCase;
-    }
-
-    @GetMapping("/api/admin/settlements")
-    public ResponseEntity<List<SettlementSummaryResult>> getAdminSettlements(
-            @RequestParam String fromDate,
-            @RequestParam String toDate,
-            @RequestParam SettlementType type) {
-        return ResponseEntity.ok(getAdminSettlementsUseCase.getAdminSettlements(
-                new AdminSettlementQuery(fromDate, toDate, type)));
     }
 
     @GetMapping("/api/admin/settlements/{companyId}")
@@ -58,28 +39,6 @@ public class SettlementController {
             @RequestParam SettlementType type) {
         return ResponseEntity.ok(getAdminSettlementDetailUseCase.getAdminSettlementDetail(
                 companyId, new AdminSettlementQuery(fromDate, toDate, type)));
-    }
-
-    @PostMapping("/api/admin/settlements/{companyId}/complete")
-    public ResponseEntity<Void> complete(
-            @PathVariable Long companyId,
-            @RequestParam String fromDate,
-            @RequestParam String toDate,
-            @RequestParam SettlementType type,
-            Authentication auth) {
-        Long adminId = Long.parseLong(auth.getName());
-        completeSettlementUseCase.completeSettlement(companyId, type, fromDate, toDate, adminId);
-        return ResponseEntity.ok().build();
-    }
-
-    @DeleteMapping("/api/admin/settlements/{companyId}/complete")
-    public ResponseEntity<Void> cancelComplete(
-            @PathVariable Long companyId,
-            @RequestParam String fromDate,
-            @RequestParam String toDate,
-            @RequestParam SettlementType type) {
-        cancelSettlementUseCase.cancelSettlement(companyId, type, fromDate, toDate);
-        return ResponseEntity.ok().build();
     }
 
     @GetMapping("/api/admin/settlements/excel")
