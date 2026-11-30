@@ -6,7 +6,7 @@ function Row({ label, value }: { label: string; value: string }) {
   if (!value) return null
   return (
     <div className="flex gap-3 py-2">
-      <dt className="w-20 shrink-0 text-gray-500">{label}</dt>
+      <dt className="w-20 shrink-0 text-gray-500 lg:w-28">{label}</dt>
       <dd className="min-w-0 flex-1 break-words">{value}</dd>
     </div>
   )
@@ -15,7 +15,7 @@ function Row({ label, value }: { label: string; value: string }) {
 export function OrderSummary({ order }: { order: Order }) {
   const { event, form } = order
   return (
-    <dl className="divide-y divide-gray-100 rounded-2xl bg-white px-4 py-2 text-sm">
+    <dl className="divide-y divide-gray-100 rounded-2xl bg-white px-4 py-2 text-sm lg:px-6 lg:text-base">
       <Row label="주문번호" value={order.orderNo} />
       <Row label="접수 시각" value={formatCreatedAt(order.createdAt)} />
       <Row label="꽃집" value={`${order.vendorName} (${order.vendorPhone})`} />

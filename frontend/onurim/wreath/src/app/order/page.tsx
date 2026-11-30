@@ -2,15 +2,19 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2 } from 'lucide-react'
+import { Loader2, UserCheck } from 'lucide-react'
+import { LoginPrompt } from '@/components/auth/LoginPrompt'
+import { BottomBar } from '@/components/BottomBar'
 import { StepHeader } from '@/components/Header'
 import { Field, inputClass } from '@/components/Field'
 import { DraftGate, type ReadyDraft } from '@/components/DraftGate'
 import { createOrder } from '@/lib/api/wreathApi'
+import { authStore, updateMember, useMember } from '@/lib/auth/authStore'
+import { draftStore, useDraft } from '@/lib/draft/draftStore'
 import { RIBBON_PRESETS } from '@/lib/ribbonPresets'
 import { eventKindLabel } from '@/lib/event'
 import { formatPhoneInput, formatPrice, formatScheduledAt, isValidPhone } from '@/lib/format'
-import type { OrderForm } from '@/types/wreath'
+import type { Member, OrderForm, SenderInfo } from '@/types/wreath'
 
 const EMPTY_FORM: OrderForm = { ribbonLeft: '', ribbonRight: '', senderName: '', senderPhone: '', memo: '' }
 
@@ -24,10 +28,21 @@ function validate(form: OrderForm): FormErrors {
   return errors
 }
 
+function initialForm(member: Member | null, sender: SenderInfo | null | undefined): OrderForm {
+  return {
+    ...EMPTY_FORM,
+    ribbonLeft: member?.ribbonLeft ?? '',
+    senderName: sender?.name || member?.name || '',
+    senderPhone: sender?.phone || member?.phone || '',
+  }
+}
+
 function OrderFormView({ draft }: { draft: ReadyDraft }) {
   const router = useRouter()
   const { event, vendor, product } = draft
-  const [form, setForm] = useState<OrderForm>(EMPTY_FORM)
+  const member = useMember()
+  const [form, setForm] = useState<OrderForm>(() => initialForm(authStore.getSnapshot(), draftStore.getSnapshot().sender))
+  const hasChatSender = !!useDraft().sender?.name
   const [submitted, setSubmitted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -39,6 +54,15 @@ function OrderFormView({ draft }: { draft: ReadyDraft }) {
     setForm((current) => ({ ...current, ...patch }))
   }
 
+  function fillFromMember(loggedIn: Member) {
+    setForm((current) => ({
+      ...current,
+      ribbonLeft: current.ribbonLeft || loggedIn.ribbonLeft,
+      senderName: current.senderName || loggedIn.name,
+      senderPhone: current.senderPhone || (loggedIn.phone ?? ''),
+    }))
+  }
+
   async function submit() {
     setSubmitted(true)
     if (Object.keys(errors).length > 0 || submitting || !vendor || !product) return
@@ -46,6 +70,7 @@ function OrderFormView({ draft }: { draft: ReadyDraft }) {
     setFailed(false)
     try {
       const order = await createOrder({ event, vendor, product, form })
+      if (member) updateMember({ phone: member.phone ?? form.senderPhone, ribbonLeft: form.ribbonLeft.trim() || member.ribbonLeft })
       router.replace(`/done/${order.orderNo}`)
     } catch {
       setFailed(true)
@@ -58,17 +83,26 @@ function OrderFormView({ draft }: { draft: ReadyDraft }) {
   return (
     <>
       <StepHeader title="주문서 작성" backHref="/vendors" step={3} />
-      <main className="flex-1 space-y-6 px-5 py-6">
-        <section className="rounded-2xl bg-white p-4 text-sm">
+      <main className="flex-1 space-y-6 px-5 py-6 lg:space-y-7 lg:py-8">
+        <section className="rounded-2xl bg-white p-4 text-sm lg:p-5 lg:text-base">
           <p className="font-bold">{vendor.name}</p>
           <p className="mt-1">
-            {product.name} · <span className="font-semibold text-brand-700">{formatPrice(product.price)}</span>
+            {product.name} · <span className="font-semibold text-gray-900">{formatPrice(product.price)}</span>
           </p>
           <p className="mt-2 text-gray-500">
             {eventKindLabel(event.kind)} · {event.venueName || `${event.sido} ${event.sigungu}`}
             {event.scheduledAt && ` · ${formatScheduledAt(event.scheduledAt)}`}
           </p>
         </section>
+
+        {member ? (
+          <p className="flex items-center gap-2 rounded-2xl bg-gray-50 p-4 text-sm text-gray-700 lg:text-base">
+            <UserCheck className="size-4 shrink-0 text-gray-500" aria-hidden />
+            {member.nickname}님 계정 정보로 채웠어요. 필요하면 바로 고칠 수 있어요.
+          </p>
+        ) : (
+          !hasChatSender && <LoginPrompt onLoggedIn={fillFromMember} />
+        )}
 
         <Field label="리본 문구 (오른쪽)" error={submitted ? errors.ribbonRight : ''} hint="화환 리본에 크게 들어가는 문구예요.">
           <input
@@ -83,7 +117,7 @@ function OrderFormView({ draft }: { draft: ReadyDraft }) {
                 key={preset}
                 type="button"
                 onClick={() => update({ ribbonRight: preset })}
-                className="rounded-full bg-gray-100 px-3 py-1.5 text-xs font-medium text-gray-700"
+                className="rounded-full bg-gray-100 px-3 py-1.5 text-xs font-medium text-gray-700 lg:text-sm"
               >
                 {preset}
               </button>
@@ -112,7 +146,11 @@ function OrderFormView({ draft }: { draft: ReadyDraft }) {
         <Field
           label="보내는 분 휴대폰"
           error={submitted ? errors.senderPhone : ''}
-          hint="배송 완료 사진을 이 번호로 보내드려요. 주문 조회에도 쓰여요."
+          hint={
+            member && !member.phone
+              ? '처음 한 번만 입력하면 계정에 저장돼요. 배송 완료 사진을 이 번호로 보내드려요.'
+              : '배송 완료 사진을 이 번호로 보내드려요. 주문 조회에도 쓰여요.'
+          }
         >
           <input
             value={form.senderPhone}
@@ -134,7 +172,7 @@ function OrderFormView({ draft }: { draft: ReadyDraft }) {
           />
         </Field>
 
-        <p className="text-xs text-gray-500">로그인 없이 주문할 수 있어요. 결제 연동 전 데모라 실제 결제는 일어나지 않아요.</p>
+        <p className="text-xs text-gray-500 lg:text-sm">로그인 없이도 주문할 수 있어요. 결제 연동 전 데모라 실제 결제는 일어나지 않아요.</p>
         {failed && (
           <p role="alert" className="text-sm text-red-600">
             주문을 접수하지 못했어요. 잠시 후 다시 시도해 주세요.
@@ -142,7 +180,7 @@ function OrderFormView({ draft }: { draft: ReadyDraft }) {
         )}
       </main>
 
-      <div className="sticky bottom-0 border-t border-gray-100 bg-white p-4">
+      <BottomBar>
         <button
           type="button"
           onClick={submit}
@@ -152,7 +190,7 @@ function OrderFormView({ draft }: { draft: ReadyDraft }) {
           {submitting && <Loader2 className="size-5 animate-spin" aria-hidden />}
           {formatPrice(product.price)} 주문하기
         </button>
-      </div>
+      </BottomBar>
     </>
   )
 }

@@ -61,10 +61,58 @@ export interface VendorSummary {
   phone: string
 }
 
+export interface VendorStats {
+  totalDeliveries: number
+  onTimeRate: number | null
+  avgAcceptMinutes: number | null
+  accuracyRate: number | null
+  minLeadHours: number
+}
+
+export interface VendorPhoto {
+  id: string
+  productName: string
+  category: ProductCategory
+  deliveredAt: string
+  imageUrl: string | null
+}
+
 export interface Vendor extends VendorSummary {
   regions: Region[]
   minPrice: number
   products: Product[]
+  stats: VendorStats
+  recentPhotos: VendorPhoto[]
+}
+
+export type PreferenceKey = 'PRICE' | 'ON_TIME' | 'ACCURACY' | 'FAST_ACCEPT' | 'URGENT'
+
+export interface Preference {
+  priorities: PreferenceKey[]
+  budget: number | null
+  category: ProductCategory | 'ALL'
+  excluded?: string[]
+}
+
+export interface AlternativePick {
+  vendorId: string
+  tag: string
+  line: string
+}
+
+export interface VendorChatMessage {
+  id: string
+  role: 'user' | 'ai'
+  text: string
+  lines?: string[]
+  topId?: string
+  alternatives?: AlternativePick[]
+  notes?: string[]
+}
+
+export interface VendorChat {
+  preference: Preference
+  messages: VendorChatMessage[]
 }
 
 export interface OrderForm {
@@ -75,16 +123,33 @@ export interface OrderForm {
   memo: string
 }
 
+export interface SenderInfo {
+  name: string
+  phone: string
+}
+
+export interface Member {
+  id: string
+  nickname: string
+  name: string
+  phone: string | null
+  ribbonLeft: string
+}
+
 export interface Order {
   orderNo: string
   createdAt: string
   event: EventInfo
   form: OrderForm
+  vendorId: string
   vendorName: string
   vendorPhone: string
+  productId: string
   productName: string
   amount: number
   status: 'RECEIVED'
+  memberId?: string
+  earnedPoints?: number
 }
 
 export interface CreateOrderInput {

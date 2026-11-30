@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { MapPin, PencilLine } from 'lucide-react'
 import { HomeHeader } from '@/components/Header'
 import { PasteBox } from '@/components/PasteBox'
+import { PreviousOrders } from '@/components/PreviousOrders'
 import { readEvent } from '@/lib/api/wreathApi'
 import { setDraft } from '@/lib/draft/draftStore'
 import { emptyEvent } from '@/lib/event'
@@ -24,7 +25,7 @@ export default function HomePage() {
     setFailed(false)
     try {
       const { event } = await readEvent({ text: input, imageName })
-      setDraft({ event, vendor: null, product: null })
+      setDraft({ event, vendor: null, product: null, vendorChat: null })
       router.push('/chat')
     } catch {
       setFailed(true)
@@ -33,20 +34,21 @@ export default function HomePage() {
   }
 
   function startManual() {
-    setDraft({ event: emptyEvent('MANUAL'), vendor: null, product: null })
+    setDraft({ event: emptyEvent('MANUAL'), vendor: null, product: null, vendorChat: null })
     router.push('/confirm')
   }
 
   return (
     <>
       <HomeHeader />
-      <main className="flex-1 px-5 pb-10 pt-6">
-        <h2 className="text-2xl font-bold leading-snug">
+      <main className="flex-1 px-5 pb-10 pt-6 lg:flex lg:flex-col lg:justify-center lg:pb-24">
+        <h2 className="text-2xl font-bold leading-snug lg:text-center lg:text-3xl">
           어디로 화환을
-          <br />
+          <br className="lg:hidden" />
+          <span className="hidden lg:inline"> </span>
           보내세요?
         </h2>
-        <p className="mb-6 mt-2 text-sm text-gray-500">
+        <p className="mb-6 mt-2 text-sm text-gray-500 lg:mb-8 lg:text-center lg:text-base">
           부고나 청첩장을 붙여넣거나 캡처를 올리면 읽어 드리고, 모자란 부분만 여쭤볼게요.
         </p>
 
@@ -65,27 +67,23 @@ export default function HomePage() {
           </p>
         )}
 
-        <div className="mt-6 space-y-3">
+        <PreviousOrders />
+
+        <div className="mt-6 flex flex-wrap gap-2 lg:justify-center">
           <button
             type="button"
             onClick={startManual}
-            className="flex w-full items-center gap-3 rounded-2xl border border-gray-200 px-4 py-4 text-left"
+            className="flex items-center gap-2 rounded-full border border-gray-200 px-4 py-2 text-sm text-gray-700"
           >
-            <PencilLine className="size-5 text-brand-600" aria-hidden />
-            <span>
-              <span className="block text-sm font-semibold">장소와 일시 직접 입력</span>
-              <span className="block text-xs text-gray-500">장례식장·예식장 정보를 직접 적어요</span>
-            </span>
+            <PencilLine className="size-4 text-gray-500" aria-hidden />
+            장소와 일시 직접 입력
           </button>
           <Link
             href="/region"
-            className="flex w-full items-center gap-3 rounded-2xl border border-gray-200 px-4 py-4 text-left"
+            className="flex items-center gap-2 rounded-full border border-gray-200 px-4 py-2 text-sm text-gray-700"
           >
-            <MapPin className="size-5 text-brand-600" aria-hidden />
-            <span>
-              <span className="block text-sm font-semibold">지역으로 꽃집 찾기</span>
-              <span className="block text-xs text-gray-500">시/도, 시/군/구를 골라 꽃집을 바로 봐요</span>
-            </span>
+            <MapPin className="size-4 text-gray-500" aria-hidden />
+            지역으로 꽃집 찾기
           </Link>
         </div>
       </main>

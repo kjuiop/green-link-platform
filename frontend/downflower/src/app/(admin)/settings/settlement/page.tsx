@@ -9,9 +9,9 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Search } from 'lucide-react'
 import {
-  fetchAdminSettlements,
-  completeSettlement,
-  cancelSettlement,
+  fetchSettingsSettlements,
+  completeSettingsSettlement,
+  cancelSettingsSettlement,
   SettlementSummary,
   SettlementType,
 } from '@/lib/api/settlementApi'
@@ -19,6 +19,24 @@ import {
 export const formatKRW = (n: number) => n.toLocaleString('ko-KR') + '원'
 
 type ViewTab = '전체' | '수주사별' | '발주사별' | '수발주사별'
+
+const deduction = (n: number) => (n > 0 ? `-${formatKRW(n)}` : '-')
+
+const formatSigned = (n: number) => (n < 0 ? '-' : n > 0 ? '+' : '') + formatKRW(Math.abs(n))
+
+function SummaryCard({ label, value, tone, big }: { label: string; value: string; tone?: 'blue'; big?: boolean }) {
+  const blue = tone === 'blue'
+  return (
+    <Card>
+      <CardHeader className="pb-1 pt-3">
+        <CardTitle className={`text-xs font-medium ${blue ? 'text-blue-600' : 'text-gray-500'}`}>{label}</CardTitle>
+      </CardHeader>
+      <CardContent className="pb-3">
+        <p className={`${big ? 'text-2xl' : 'text-xl'} font-bold ${blue ? 'text-blue-700' : 'text-gray-800'}`}>{value}</p>
+      </CardContent>
+    </Card>
+  )
+}
 
 function today() {
   return new Date().toISOString().slice(0, 10)
@@ -53,7 +71,7 @@ export default function AdminSettlementPage() {
     if (!from || !to) return
     setLoading(true)
     setError('')
-    fetchAdminSettlements(from, to, settlementType)
+    fetchSettingsSettlements(from, to, settlementType)
       .then(setSummaries)
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false))
@@ -70,12 +88,13 @@ export default function AdminSettlementPage() {
   const isBothTab = tab === '수발주사별'
   const isAllTab = tab === '전체'
 
-  const totalCount = summaries.reduce((s, v) => s + v.count, 0)
-  const totalOrderAmount = summaries.reduce((s, v) => s + v.orderAmountTotal, 0)
-  const totalOrderingAmount = summaries.filter((v) => v.companyType === 'ORDERING').reduce((s, v) => s + v.orderAmountTotal, 0)
-  const totalVendorOnlyAmount = summaries.filter((v) => v.companyType === 'VENDOR').reduce((s, v) => s + v.orderAmountTotal, 0)
-  const totalBothVendorAmount = summaries.reduce((s, v) => s + v.vendorAmountTotal, 0)
+  const colSpan = isBothTab ? 8 : isAllTab ? 7 : 7
+  const sum = (list: SettlementSummary[], pick: (v: SettlementSummary) => number) => list.reduce((acc, v) => acc + pick(v), 0)
+  const orderingOnly = summaries.filter((v) => v.companyType === 'ORDERING')
+  const vendorOnly = summaries.filter((v) => v.companyType === 'VENDOR')
+  const totalCount = sum(summaries, (v) => v.count)
   const settledCount = summaries.filter((v) => v.completed).length
+  const bothNet = (v: SettlementSummary) => v.vendorAmountTotal - v.orderingSettlementTotal
 
   function goToDetail(s: SettlementSummary, typeOverride?: SettlementType) {
     const type = typeOverride ?? settlementType
@@ -91,9 +110,9 @@ export default function AdminSettlementPage() {
   async function toggleSettled(s: SettlementSummary) {
     try {
       if (s.completed) {
-        await cancelSettlement(s.companyId, from, to, settlementType)
+        await cancelSettingsSettlement(s.companyId, from, to, settlementType)
       } else {
-        await completeSettlement(s.companyId, from, to, settlementType)
+        await completeSettingsSettlement(s.companyId, from, to, settlementType)
       }
       load()
     } catch (e) {
@@ -143,45 +162,35 @@ export default function AdminSettlementPage() {
       </div>
 
       {/* 요약 카드 */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Card>
-          <CardHeader className="pb-1 pt-3"><CardTitle className="text-xs font-medium text-gray-500">배송완료 건수</CardTitle></CardHeader>
-          <CardContent className="pb-3"><p className="text-2xl font-bold">{totalCount}</p></CardContent>
-        </Card>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+        <SummaryCard label="배송완료 건수" value={`${totalCount}`} big />
         {isAllTab && (
           <>
-            <Card>
-              <CardHeader className="pb-1 pt-3"><CardTitle className="text-xs font-medium text-gray-500">발주금액 합계</CardTitle></CardHeader>
-              <CardContent className="pb-3"><p className="text-xl font-bold text-gray-800">{formatKRW(totalOrderingAmount)}</p></CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="pb-1 pt-3"><CardTitle className="text-xs font-medium text-blue-600">수주금액 합계</CardTitle></CardHeader>
-              <CardContent className="pb-3"><p className="text-xl font-bold text-blue-700">{formatKRW(totalVendorOnlyAmount)}</p></CardContent>
-            </Card>
+            <SummaryCard label="발주금액 합계" value={formatKRW(sum(orderingOnly, (v) => v.orderAmountTotal))} />
+            <SummaryCard label="수수료 감면 합계" value={formatKRW(sum(orderingOnly, (v) => v.orderingDiscountTotal))} />
+            <SummaryCard label="수수료 합계" value={formatKRW(sum(vendorOnly, (v) => v.vendorFeeTotal))} />
+            <SummaryCard label="정산금액 합계" value={formatKRW(sum(vendorOnly, (v) => v.vendorAmountTotal))} tone="blue" />
           </>
         )}
         {isVendorTab && (
-          <Card>
-            <CardHeader className="pb-1 pt-3"><CardTitle className="text-xs font-medium text-blue-600">수주금액 합계</CardTitle></CardHeader>
-            <CardContent className="pb-3"><p className="text-xl font-bold text-blue-700">{formatKRW(totalOrderAmount)}</p></CardContent>
-          </Card>
+          <>
+            <SummaryCard label="수주금액 합계" value={formatKRW(sum(summaries, (v) => v.vendorGrossTotal))} />
+            <SummaryCard label="수수료 합계" value={formatKRW(sum(summaries, (v) => v.vendorFeeTotal))} />
+            <SummaryCard label="정산금액 합계" value={formatKRW(sum(summaries, (v) => v.vendorAmountTotal))} tone="blue" />
+          </>
         )}
         {isOrderingTab && (
-          <Card>
-            <CardHeader className="pb-1 pt-3"><CardTitle className="text-xs font-medium text-gray-500">발주금액 합계</CardTitle></CardHeader>
-            <CardContent className="pb-3"><p className="text-xl font-bold text-gray-800">{formatKRW(totalOrderAmount)}</p></CardContent>
-          </Card>
+          <>
+            <SummaryCard label="발주금액 합계" value={formatKRW(sum(summaries, (v) => v.orderAmountTotal))} />
+            <SummaryCard label="수수료 감면 합계" value={formatKRW(sum(summaries, (v) => v.orderingDiscountTotal))} />
+            <SummaryCard label="정산금액 합계" value={formatKRW(sum(summaries, (v) => v.orderingSettlementTotal))} tone="blue" />
+          </>
         )}
         {isBothTab && (
           <>
-            <Card>
-              <CardHeader className="pb-1 pt-3"><CardTitle className="text-xs font-medium text-blue-600">수주금액 합계</CardTitle></CardHeader>
-              <CardContent className="pb-3"><p className="text-xl font-bold text-blue-700">{formatKRW(totalBothVendorAmount)}</p></CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="pb-1 pt-3"><CardTitle className="text-xs font-medium text-gray-500">발주금액 합계</CardTitle></CardHeader>
-              <CardContent className="pb-3"><p className="text-xl font-bold text-gray-800">{formatKRW(totalOrderAmount)}</p></CardContent>
-            </Card>
+            <SummaryCard label="수주 정산금액 합계" value={formatKRW(sum(summaries, (v) => v.vendorAmountTotal))} tone="blue" />
+            <SummaryCard label="발주 정산금액 합계" value={formatKRW(sum(summaries, (v) => v.orderingSettlementTotal))} />
+            <SummaryCard label="순정산 합계" value={formatSigned(sum(summaries, bothNet))} />
           </>
         )}
         <Card>
@@ -205,21 +214,30 @@ export default function AdminSettlementPage() {
               <TableRow>
                 <TableHead>업체명</TableHead>
                 <TableHead className="text-right">수주금액</TableHead>
+                <TableHead className="text-right">수수료</TableHead>
+                <TableHead className="text-right">수주 정산금액</TableHead>
                 <TableHead className="text-right">발주금액</TableHead>
-                <TableHead className="text-right">차액 (수주−발주)</TableHead>
+                <TableHead className="text-right">수수료 감면</TableHead>
+                <TableHead className="text-right">발주 정산금액</TableHead>
+                <TableHead className="text-right">순정산 (수주−발주)</TableHead>
               </TableRow>
             ) : isAllTab ? (
               <TableRow>
                 <TableHead>업체명</TableHead>
                 <TableHead>유형</TableHead>
                 <TableHead className="text-right">배송완료</TableHead>
-                <TableHead className="text-right">금액</TableHead>
+                <TableHead className="text-right">총액</TableHead>
+                <TableHead className="text-right">수수료</TableHead>
+                <TableHead className="text-right">수수료 감면</TableHead>
+                <TableHead className="text-right">정산금액</TableHead>
               </TableRow>
             ) : (
               <TableRow>
                 <TableHead>업체명</TableHead>
                 <TableHead className="text-right">배송완료</TableHead>
                 <TableHead className="text-right">{isVendorTab ? '수주금액' : '발주금액'}</TableHead>
+                <TableHead className="text-right">{isVendorTab ? '수수료' : '수수료 감면'}</TableHead>
+                <TableHead className="text-right">정산금액</TableHead>
                 <TableHead className="text-center">상태</TableHead>
                 <TableHead className="text-center">처리</TableHead>
               </TableRow>
@@ -228,17 +246,17 @@ export default function AdminSettlementPage() {
           <TableBody>
             {loading ? (
               <TableRow>
-                <TableCell colSpan={isBothTab || isAllTab ? 4 : 5} className="py-10 text-center text-sm text-gray-400">불러오는 중...</TableCell>
+                <TableCell colSpan={colSpan} className="py-10 text-center text-sm text-gray-400">불러오는 중...</TableCell>
               </TableRow>
             ) : displayed.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={isBothTab || isAllTab ? 4 : 5} className="py-10 text-center text-sm text-gray-400">
+                <TableCell colSpan={colSpan} className="py-10 text-center text-sm text-gray-400">
                   해당 기간에 배송완료된 주문이 없습니다.
                 </TableCell>
               </TableRow>
             ) : isBothTab ? (
               displayed.map((v) => {
-                const diff = v.vendorAmountTotal - v.orderAmountTotal
+                const net = bothNet(v)
                 return (
                   <TableRow key={v.companyId} className="hover:bg-gray-50">
                     <TableCell>
@@ -250,31 +268,47 @@ export default function AdminSettlementPage() {
                         {v.companyName}
                       </button>
                     </TableCell>
+                    <TableCell className="text-right text-sm text-gray-700">{formatKRW(v.vendorGrossTotal)}</TableCell>
+                    <TableCell className="text-right text-sm text-gray-500">{deduction(v.vendorFeeTotal)}</TableCell>
                     <TableCell className="text-right text-sm font-medium text-blue-700">{formatKRW(v.vendorAmountTotal)}</TableCell>
-                    <TableCell className="text-right text-sm text-gray-700">{formatKRW(v.orderAmountTotal)}</TableCell>
-                    <TableCell className={`text-right text-sm font-semibold ${diff < 0 ? 'text-red-600' : 'text-green-700'}`}>
-                      {diff < 0 ? '-' : '+'}{formatKRW(Math.abs(diff))}
+                    <TableCell className="text-right text-sm text-gray-700">
+                      <button type="button" className="hover:underline" onClick={() => goToDetail(v, 'ORDERING')}>
+                        {formatKRW(v.orderAmountTotal)}
+                      </button>
+                    </TableCell>
+                    <TableCell className="text-right text-sm text-gray-500">{deduction(v.orderingDiscountTotal)}</TableCell>
+                    <TableCell className="text-right text-sm text-gray-800">{formatKRW(v.orderingSettlementTotal)}</TableCell>
+                    <TableCell className={`text-right text-sm font-semibold ${net < 0 ? 'text-red-600' : 'text-green-700'}`}>
+                      {formatSigned(net)}
                     </TableCell>
                   </TableRow>
                 )
               })
             ) : isAllTab ? (
-              displayed.map((v) => (
-                <TableRow key={v.companyId} className="hover:bg-gray-50">
-                  <TableCell>
-                    <button
-                      type="button"
-                      className="font-medium text-blue-600 hover:underline"
-                      onClick={() => goToDetail(v, resolveTypeForCompany(v.companyType))}
-                    >
-                      {v.companyName}
-                    </button>
-                  </TableCell>
-                  <TableCell className="text-sm text-gray-500">{companyTypeLabel(v.companyType)}</TableCell>
-                  <TableCell className="text-right text-sm">{v.count}건</TableCell>
-                  <TableCell className="text-right text-sm font-medium">{formatKRW(v.orderAmountTotal)}</TableCell>
-                </TableRow>
-              ))
+              displayed.map((v) => {
+                const ordering = v.companyType === 'ORDERING'
+                return (
+                  <TableRow key={v.companyId} className="hover:bg-gray-50">
+                    <TableCell>
+                      <button
+                        type="button"
+                        className="font-medium text-blue-600 hover:underline"
+                        onClick={() => goToDetail(v, resolveTypeForCompany(v.companyType))}
+                      >
+                        {v.companyName}
+                      </button>
+                    </TableCell>
+                    <TableCell className="text-sm text-gray-500">{companyTypeLabel(v.companyType)}</TableCell>
+                    <TableCell className="text-right text-sm">{v.count}건</TableCell>
+                    <TableCell className="text-right text-sm">{formatKRW(ordering ? v.orderAmountTotal : v.vendorGrossTotal)}</TableCell>
+                    <TableCell className="text-right text-sm text-gray-500">{ordering ? '-' : deduction(v.vendorFeeTotal)}</TableCell>
+                    <TableCell className="text-right text-sm text-gray-500">{ordering ? deduction(v.orderingDiscountTotal) : '-'}</TableCell>
+                    <TableCell className="text-right text-sm font-medium">
+                      {formatKRW(ordering ? v.orderingSettlementTotal : v.vendorAmountTotal)}
+                    </TableCell>
+                  </TableRow>
+                )
+              })
             ) : (
               displayed.map((v) => (
                 <TableRow key={v.companyId} className="hover:bg-gray-50">
@@ -288,8 +322,14 @@ export default function AdminSettlementPage() {
                     </button>
                   </TableCell>
                   <TableCell className="text-right text-sm">{v.count}건</TableCell>
+                  <TableCell className="text-right text-sm text-gray-700">
+                    {formatKRW(isVendorTab ? v.vendorGrossTotal : v.orderAmountTotal)}
+                  </TableCell>
+                  <TableCell className="text-right text-sm text-gray-500">
+                    {deduction(isVendorTab ? v.vendorFeeTotal : v.orderingDiscountTotal)}
+                  </TableCell>
                   <TableCell className={`text-right text-sm font-medium ${isVendorTab ? 'text-blue-700' : 'text-gray-800'}`}>
-                    {formatKRW(v.orderAmountTotal)}
+                    {formatKRW(isVendorTab ? v.vendorAmountTotal : v.orderingSettlementTotal)}
                   </TableCell>
                   <TableCell className="text-center">
                     <Badge

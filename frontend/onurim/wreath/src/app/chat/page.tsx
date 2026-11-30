@@ -6,27 +6,38 @@ import { PencilLine } from 'lucide-react'
 import { StepHeader } from '@/components/Header'
 import { DraftGate } from '@/components/DraftGate'
 import { ChatBubble } from '@/components/chat/ChatBubble'
-import { KindAnswer, RegionAnswer, ScheduleAnswer, TextAnswer } from '@/components/chat/AnswerInputs'
+import { KindAnswer, LoginAnswer, PhoneAnswer, RegionAnswer, ScheduleAnswer, TextAnswer } from '@/components/chat/AnswerInputs'
 import { EventSummaryCard } from '@/components/chat/EventSummaryCard'
 import {
   KIND_QUESTION,
   SUMMARY_MESSAGE,
   initChat,
-  nextSlot,
+  isSenderFilled,
+  nextStep,
   questionFor,
+  senderQuestion,
   type ChatMessage,
   type ChatStep,
+  type SenderField,
 } from '@/lib/conversation'
+import { useMember } from '@/lib/auth/authStore'
 import { draftStore, patchDraft } from '@/lib/draft/draftStore'
 import { computeMissing, eventKindLabel } from '@/lib/event'
 import { formatScheduledAt } from '@/lib/format'
-import type { EventInfo, EventKind, SlotKey } from '@/types/wreath'
+import type { EventInfo, EventKind, Member, SenderInfo, SlotKey } from '@/types/wreath'
 
 interface ChatState {
   event: EventInfo
   messages: ChatMessage[]
   step: ChatStep
   skipped: SlotKey[]
+  sender: SenderInfo
+  loginAsked: boolean
+}
+
+interface ChatInit {
+  event: EventInfo
+  member: Member | null
 }
 
 type Action =
@@ -35,22 +46,27 @@ type Action =
   | { type: 'kind'; kind: EventKind }
   | { type: 'edit'; slot: SlotKey }
   | { type: 'editKind' }
+  | { type: 'login'; member: Member }
+  | { type: 'guest' }
+  | { type: 'sender'; field: SenderField; value: string }
+  | { type: 'editSender'; field: SenderField }
 
-function init(event: EventInfo): ChatState {
-  return { event, skipped: [], ...initChat(event) }
+function init({ event, member }: ChatInit): ChatState {
+  const saved = draftStore.getSnapshot().sender
+  const base: SenderInfo = saved ?? { name: '', phone: '' }
+  const sender: SenderInfo = member
+    ? { name: base.name || member.name, phone: base.phone || (member.phone ?? '') }
+    : base
+  const loginAsked = !!member || isSenderFilled(sender)
+  return { event, skipped: [], sender, loginAsked, ...initChat(event, sender, loginAsked) }
 }
 
-function advance(event: EventInfo, skipped: SlotKey[], messages: ChatMessage[]): ChatState {
-  const next = nextSlot(event, skipped)
-  if (!next) {
-    return { event, skipped, messages: [...messages, { role: 'ai', text: SUMMARY_MESSAGE }], step: { type: 'summary' } }
-  }
-  return {
-    event,
-    skipped,
-    messages: [...messages, { role: 'ai', text: questionFor(next, event) }],
-    step: { type: 'asking', slot: next, back: false },
-  }
+function advance(
+  base: Pick<ChatState, 'event' | 'skipped' | 'sender' | 'loginAsked'>,
+  messages: ChatMessage[],
+): ChatState {
+  const next = nextStep(base.event, base.skipped, base.sender, base.loginAsked)
+  return { ...base, messages: [...messages, { role: 'ai', text: next.text }], step: next.step }
 }
 
 function reducer(state: ChatState, action: Action): ChatState {
@@ -66,20 +82,47 @@ function reducer(state: ChatState, action: Action): ChatState {
       const messages: ChatMessage[] = [...state.messages, { role: 'user', text: action.userText }]
       if (action.echo) messages.push({ role: 'ai', text: action.echo })
       if (state.step.type === 'asking' && state.step.back) {
-        return { event, skipped, messages: [...messages, { role: 'ai', text: SUMMARY_MESSAGE }], step: { type: 'summary' } }
+        return { ...state, event, skipped, messages: [...messages, { role: 'ai', text: SUMMARY_MESSAGE }], step: { type: 'summary' } }
       }
-      return advance(event, skipped, messages)
+      return advance({ ...state, event, skipped }, messages)
     }
     case 'skip': {
       const skipped = [...state.skipped, action.slot]
       const messages: ChatMessage[] = [...state.messages, { role: 'user', text: '건너뛸게요' }]
-      return advance(state.event, skipped, messages)
+      return advance({ ...state, skipped }, messages)
     }
     case 'kind': {
       const event = { ...state.event, kind: action.kind }
       const messages: ChatMessage[] = [...state.messages, { role: 'user', text: eventKindLabel(action.kind) }]
-      return advance(event, state.skipped, messages)
+      return advance({ ...state, event }, messages)
     }
+    case 'login': {
+      const sender = { name: action.member.name, phone: action.member.phone ?? state.sender.phone }
+      const messages: ChatMessage[] = [
+        ...state.messages,
+        { role: 'user', text: '카카오로 로그인' },
+        { role: 'ai', text: `${action.member.nickname}님, 로그인됐어요. 보내는 분 정보는 계정 정보로 채워 둘게요.` },
+      ]
+      return advance({ ...state, sender, loginAsked: true }, messages)
+    }
+    case 'guest': {
+      const messages: ChatMessage[] = [...state.messages, { role: 'user', text: '아니요, 직접 입력할게요' }]
+      return advance({ ...state, loginAsked: true }, messages)
+    }
+    case 'sender': {
+      const sender = action.field === 'senderName' ? { ...state.sender, name: action.value } : { ...state.sender, phone: action.value }
+      const messages: ChatMessage[] = [...state.messages, { role: 'user', text: action.value }]
+      if (state.step.type === 'sender' && state.step.back) {
+        return { ...state, sender, messages: [...messages, { role: 'ai', text: SUMMARY_MESSAGE }], step: { type: 'summary' } }
+      }
+      return advance({ ...state, sender }, messages)
+    }
+    case 'editSender':
+      return {
+        ...state,
+        messages: [...state.messages, { role: 'ai', text: senderQuestion(action.field) }],
+        step: { type: 'sender', field: action.field, back: true },
+      }
     case 'edit':
       return {
         ...state,
@@ -93,25 +136,30 @@ function reducer(state: ChatState, action: Action): ChatState {
 
 function ChatView({ initial }: { initial: EventInfo }) {
   const router = useRouter()
-  const [state, dispatch] = useReducer(reducer, initial, init)
+  const member = useMember()
+  const [state, dispatch] = useReducer(reducer, { event: initial, member }, init)
   const bottomRef = useRef<HTMLDivElement>(null)
-  const { event, messages, step } = state
+  const { event, messages, step, sender } = state
 
   useEffect(() => {
     if (draftStore.getSnapshot().event !== event) patchDraft({ event })
   }, [event])
 
   useEffect(() => {
+    patchDraft({ sender })
+  }, [sender])
+
+  useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
   }, [messages.length])
 
   function goDirectInput() {
-    patchDraft({ event: { ...event, missingFields: computeMissing(event) }, vendor: null, product: null })
+    patchDraft({ event: { ...event, missingFields: computeMissing(event) }, vendor: null, product: null, vendorChat: null })
     router.push('/confirm')
   }
 
   function confirm() {
-    patchDraft({ event: { ...event, missingFields: computeMissing(event) }, vendor: null, product: null })
+    patchDraft({ event: { ...event, missingFields: computeMissing(event) }, vendor: null, product: null, vendorChat: null })
     router.push('/vendors')
   }
 
@@ -119,6 +167,26 @@ function ChatView({ initial }: { initial: EventInfo }) {
     const key = messages.length
     if (step.type === 'kind') {
       return <KindAnswer key={key} value={event.kind} onSelect={(kind) => dispatch({ type: 'kind', kind })} />
+    }
+    if (step.type === 'login') {
+      return (
+        <LoginAnswer
+          key={key}
+          onLoggedIn={(loggedIn) => dispatch({ type: 'login', member: loggedIn })}
+          onGuest={() => dispatch({ type: 'guest' })}
+        />
+      )
+    }
+    if (step.type === 'sender') {
+      return step.field === 'senderName' ? (
+        <TextAnswer
+          key={key}
+          placeholder="성함"
+          onSubmit={(value) => dispatch({ type: 'sender', field: 'senderName', value })}
+        />
+      ) : (
+        <PhoneAnswer key={key} onSubmit={(value) => dispatch({ type: 'sender', field: 'senderPhone', value })} />
+      )
     }
     if (step.type !== 'asking') return null
     switch (step.slot) {
@@ -185,13 +253,15 @@ function ChatView({ initial }: { initial: EventInfo }) {
   return (
     <>
       <StepHeader title="행사 정보 확인" backHref="/" step={1} />
-      <main className="flex-1 space-y-3 px-5 py-5">
+      <main className="flex-1 space-y-3 px-5 py-5 lg:space-y-6 lg:py-8">
         {messages.map((message, index) => (
           <ChatBubble key={index} message={message} />
         ))}
         {step.type === 'summary' && (
           <EventSummaryCard
             event={event}
+            sender={sender}
+            onEditSender={(field) => dispatch({ type: 'editSender', field })}
             onEdit={(slot) => dispatch({ type: 'edit', slot })}
             onEditKind={() => dispatch({ type: 'editKind' })}
             onConfirm={confirm}
@@ -199,16 +269,18 @@ function ChatView({ initial }: { initial: EventInfo }) {
         )}
         <div ref={bottomRef} />
       </main>
-      <div className="sticky bottom-0 border-t border-gray-100 bg-white p-4">
-        {answer}
-        <button
-          type="button"
-          onClick={goDirectInput}
-          className="mt-3 flex items-center gap-1.5 text-sm font-medium text-gray-500"
-        >
-          <PencilLine className="size-4" aria-hidden />
-          한 번에 직접 입력할래요
-        </button>
+      <div className="sticky bottom-0 border-t border-gray-100 bg-white p-4 lg:border-t-0 lg:px-5 lg:pb-6">
+        <div className="lg:rounded-3xl lg:border lg:border-gray-200 lg:p-4 lg:shadow-md">
+          {answer}
+          <button
+            type="button"
+            onClick={goDirectInput}
+            className="mt-3 flex items-center gap-1.5 text-sm font-medium text-gray-500"
+          >
+            <PencilLine className="size-4" aria-hidden />
+            한 번에 직접 입력할래요
+          </button>
+        </div>
       </div>
     </>
   )

@@ -1,10 +1,12 @@
 import { EvidenceLine } from './ChatBubble'
-import { SLOT_ORDER, isFilled, slotLabel, slotValue } from '@/lib/conversation'
+import { SLOT_ORDER, isFilled, isSenderFilled, slotLabel, slotValue, type SenderField } from '@/lib/conversation'
 import { eventKindLabel } from '@/lib/event'
-import type { EventInfo, SlotKey } from '@/types/wreath'
+import type { EventInfo, SenderInfo, SlotKey } from '@/types/wreath'
 
 interface EventSummaryCardProps {
   event: EventInfo
+  sender: SenderInfo
+  onEditSender: (field: SenderField) => void
   onEdit: (slot: SlotKey) => void
   onEditKind: () => void
   onConfirm: () => void
@@ -42,8 +44,9 @@ function Row({
   )
 }
 
-export function EventSummaryCard({ event, onEdit, onEditKind, onConfirm }: EventSummaryCardProps) {
-  const requiredReady = SLOT_ORDER.filter((slot) => slot !== 'targetName').every((slot) => isFilled(slot, event))
+export function EventSummaryCard({ event, sender, onEditSender, onEdit, onEditKind, onConfirm }: EventSummaryCardProps) {
+  const requiredReady =
+    SLOT_ORDER.filter((slot) => slot !== 'targetName').every((slot) => isFilled(slot, event)) && isSenderFilled(sender)
 
   return (
     <section aria-label="행사 정보 요약" className="rounded-2xl bg-white p-4 shadow-sm">
@@ -58,6 +61,8 @@ export function EventSummaryCard({ event, onEdit, onEditKind, onConfirm }: Event
             onEdit={() => onEdit(slot)}
           />
         ))}
+        <Row label="보내는 분 성함" value={sender.name} onEdit={() => onEditSender('senderName')} />
+        <Row label="보내는 분 휴대폰" value={sender.phone} onEdit={() => onEditSender('senderPhone')} />
       </div>
       <button
         type="button"

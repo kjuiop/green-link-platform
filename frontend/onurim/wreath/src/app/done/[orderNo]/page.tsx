@@ -2,14 +2,20 @@
 
 import { use, useEffect } from 'react'
 import Link from 'next/link'
-import { CircleCheck, Loader2 } from 'lucide-react'
+import { CircleCheck, Coins, Loader2 } from 'lucide-react'
+import { KakaoLoginButton } from '@/components/auth/KakaoLoginButton'
+import { BottomBar } from '@/components/BottomBar'
 import { OrderSummary } from '@/components/OrderSummary'
+import { attachOrderToMember } from '@/lib/api/wreathApi'
+import { useMember } from '@/lib/auth/authStore'
 import { resetDraft, useHydrated, useOrders } from '@/lib/draft/draftStore'
+import { calcPoints, POINT_RATE } from '@/lib/points'
 
 export default function DonePage({ params }: { params: Promise<{ orderNo: string }> }) {
   const { orderNo } = use(params)
   const hydrated = useHydrated()
   const order = useOrders().find((o) => o.orderNo === orderNo)
+  const member = useMember()
 
   useEffect(() => {
     resetDraft()
@@ -36,20 +42,36 @@ export default function DonePage({ params }: { params: Promise<{ orderNo: string
 
   return (
     <>
-      <main className="flex-1 space-y-5 px-5 py-8">
+      <main className="flex-1 space-y-5 px-5 py-8 lg:space-y-8 lg:py-14">
         <div className="flex flex-col items-center gap-2 text-center">
-          <CircleCheck className="size-12 text-brand-600" aria-hidden />
-          <h1 className="text-xl font-bold">주문이 접수됐어요</h1>
-          <p className="text-sm text-gray-500">
+          <CircleCheck className="size-12 text-brand-600 lg:size-16" aria-hidden />
+          <h1 className="text-xl font-bold lg:text-3xl">주문이 접수됐어요</h1>
+          <p className="text-sm text-gray-500 lg:text-base">
             꽃집이 확인하면 연락드려요. 배송이 끝나면 사진을 보내드려요.
           </p>
         </div>
         <OrderSummary order={order} />
-        <p className="text-xs text-gray-500">
+        {order.earnedPoints !== undefined && (
+          <p className="flex items-center gap-2 rounded-2xl bg-gray-50 p-4 text-sm text-gray-700 lg:text-base">
+            <Coins className="size-4 shrink-0 text-gray-500" aria-hidden />
+            포인트 {order.earnedPoints.toLocaleString('ko-KR')}P가 적립될 예정이에요.
+          </p>
+        )}
+        {!member && (
+          <section className="rounded-2xl border border-gray-200 bg-white p-4 lg:p-5">
+            <h2 className="text-sm font-bold lg:text-base">로그인하면 이 주문도 포인트가 적립돼요</h2>
+            <p className="mt-1 text-sm text-gray-600">
+              이 주문에서 {calcPoints(order.amount).toLocaleString('ko-KR')}P({POINT_RATE * 100}%)를 적립하고, 다음 주문부터는 보내는 분 정보가
+              자동으로 채워져요.
+            </p>
+            <KakaoLoginButton className="mt-3 w-full" onLoggedIn={(loggedIn) => attachOrderToMember(order.orderNo, loggedIn)} />
+          </section>
+        )}
+        <p className="text-xs text-gray-500 lg:text-sm">
           주문번호와 휴대폰 번호로 언제든 주문 조회에서 확인할 수 있어요. (데모: 이 브라우저 탭에서만 유지돼요)
         </p>
       </main>
-      <div className="sticky bottom-0 flex gap-2 border-t border-gray-100 bg-white p-4">
+      <BottomBar className="flex gap-2">
         <Link
           href="/lookup"
           className="flex-1 rounded-xl border border-gray-300 py-3.5 text-center text-base font-semibold text-gray-700"
@@ -59,7 +81,7 @@ export default function DonePage({ params }: { params: Promise<{ orderNo: string
         <Link href="/" className="flex-1 rounded-xl bg-brand-600 py-3.5 text-center text-base font-semibold text-white">
           처음으로
         </Link>
-      </div>
+      </BottomBar>
     </>
   )
 }

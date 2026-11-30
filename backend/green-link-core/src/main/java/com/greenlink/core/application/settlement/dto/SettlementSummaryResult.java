@@ -6,6 +6,10 @@ public record SettlementSummaryResult(
         String companyType,
         int count,
         long orderAmountTotal,
+        long orderingDiscountTotal,
+        long orderingSettlementTotal,
+        long vendorGrossTotal,
+        long vendorFeeTotal,
         long vendorAmountTotal,
         boolean completed,
         String completedAt

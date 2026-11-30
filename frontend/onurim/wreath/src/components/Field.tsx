@@ -14,13 +14,13 @@ interface FieldProps {
 export function Field({ label, children, error, hint, attention }: FieldProps) {
   return (
     <div className={attention ? 'rounded-xl bg-amber-50 p-2.5 ring-1 ring-amber-200' : undefined}>
-      <label className="mb-1.5 flex items-center justify-between text-sm font-medium text-gray-800">
+      <label className="mb-1.5 flex items-center justify-between text-sm font-medium text-gray-800 lg:text-base">
         <span>{label}</span>
         {attention && <span className="text-xs font-normal text-amber-700">확인해 주세요</span>}
       </label>
       {children}
-      {hint && !error && <p className="mt-1 text-xs text-gray-500">{hint}</p>}
-      {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
+      {hint && !error && <p className="mt-1 text-xs text-gray-500 lg:text-sm">{hint}</p>}
+      {error && <p className="mt-1 text-xs text-red-600 lg:text-sm">{error}</p>}
     </div>
   )
 }
@@ -42,7 +42,7 @@ export function Chips<T extends string>({ options, value, onChange, label }: Chi
           role="radio"
           aria-checked={option.value === value}
           onClick={() => onChange(option.value)}
-          className={`rounded-full border px-3.5 py-2 text-sm font-medium ${
+          className={`rounded-full border px-3.5 py-2 text-sm font-medium lg:px-4 lg:text-base ${
             option.value === value
               ? 'border-brand-600 bg-brand-600 text-white'
               : 'border-gray-300 bg-white text-gray-700'

@@ -1,11 +1,14 @@
 import { useSyncExternalStore } from 'react'
 import { createSessionStore } from '@/lib/sessionStore'
-import type { EventInfo, Order, Product, VendorSummary } from '@/types/wreath'
+import type { EventInfo, Order, Product, SenderInfo, VendorChat, VendorSummary } from '@/types/wreath'
 
 export interface Draft {
   event: EventInfo | null
   vendor: VendorSummary | null
   product: Product | null
+  vendorChat?: VendorChat | null
+  reorder?: boolean
+  sender?: SenderInfo | null
 }
 
 const EMPTY_DRAFT: Draft = { event: null, vendor: null, product: null }

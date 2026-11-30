@@ -1,16 +1,20 @@
 import Link from 'next/link'
-import { ChevronLeft, Flower2 } from 'lucide-react'
+import { ChevronLeft } from 'lucide-react'
+import { HeaderAccount } from '@/components/auth/HeaderAccount'
+import { Wordmark } from '@/components/Wordmark'
 
 export function HomeHeader() {
   return (
-    <header className="flex items-center justify-between px-5 py-4">
-      <Link href="/" className="flex items-center gap-2 text-lg font-bold text-brand-700">
-        <Flower2 className="size-6" aria-hidden />
-        온우림 화환
+    <header className="flex items-center justify-between px-5 py-4 lg:hidden">
+      <Link href="/">
+        <Wordmark />
       </Link>
-      <Link href="/lookup" className="text-sm font-medium text-gray-600">
-        주문 조회
-      </Link>
+      <div className="flex items-center gap-3">
+        <Link href="/lookup" className="text-sm font-medium text-gray-600">
+          주문 조회
+        </Link>
+        <HeaderAccount />
+      </div>
     </header>
   )
 }
@@ -24,7 +28,7 @@ export function StepHeader({ title, backHref, step }: { title: string; backHref:
         <Link href={backHref} aria-label="이전 화면" className="flex size-10 items-center justify-center text-gray-700">
           <ChevronLeft className="size-6" aria-hidden />
         </Link>
-        <h1 className="text-base font-semibold">{title}</h1>
+        <h1 className="text-base font-semibold lg:text-lg">{title}</h1>
       </div>
       {step && (
         <ol className="flex gap-1 px-5 pb-3" aria-label="진행 단계">

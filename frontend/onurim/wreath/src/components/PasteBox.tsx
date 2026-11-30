@@ -18,7 +18,7 @@ function LoadingMessage() {
   }, [])
 
   return (
-    <p className="flex items-center gap-2 text-sm text-brand-700" role="status">
+    <p className="flex items-center gap-2 text-sm text-gray-500" role="status">
       <Loader2 className="size-4 animate-spin" aria-hidden />
       {LOADING_MESSAGES[index]}
     </p>
@@ -41,7 +41,7 @@ export function PasteBox({ value, onChange, imageName, onImageChange, onSubmit, 
 
   return (
     <div>
-      <div className="rounded-2xl border border-gray-300 bg-white p-3 shadow-sm focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-100">
+      <div className="rounded-2xl border border-gray-300 bg-white p-3 shadow-sm lg:rounded-3xl lg:p-4 lg:shadow-md focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-100">
         <textarea
           value={value}
           onChange={(e) => onChange(e.target.value.slice(0, MAX_LENGTH))}
@@ -52,7 +52,7 @@ export function PasteBox({ value, onChange, imageName, onImageChange, onSubmit, 
           className="w-full resize-none bg-transparent text-base outline-none placeholder:text-gray-400"
         />
         {imageName && (
-          <p className="mb-1 flex w-fit max-w-full items-center gap-1 rounded-full bg-brand-50 py-1 pl-3 pr-1.5 text-xs text-brand-700">
+          <p className="mb-1 flex w-fit max-w-full items-center gap-1 rounded-full bg-gray-100 py-1 pl-3 pr-1.5 text-xs text-gray-700">
             <span className="truncate">{imageName}</span>
             <button
               type="button"
