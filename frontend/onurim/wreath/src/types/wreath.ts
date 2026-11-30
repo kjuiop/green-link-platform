@@ -91,6 +91,7 @@ export interface Preference {
   priorities: PreferenceKey[]
   budget: number | null
   category: ProductCategory | 'ALL'
+  excluded?: string[]
 }
 
 export interface AlternativePick {
