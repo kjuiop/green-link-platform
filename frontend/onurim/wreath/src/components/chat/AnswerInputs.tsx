@@ -2,12 +2,13 @@
 
 import { useState } from 'react'
 import { CalendarDays, Loader2, Send } from 'lucide-react'
+import { KakaoLoginButton } from '@/components/auth/KakaoLoginButton'
 import { Chips, inputClass } from '@/components/Field'
 import { RegionPicker } from '@/components/RegionPicker'
 import { interpretAnswer } from '@/lib/api/wreathApi'
 import { EVENT_KINDS } from '@/lib/event'
-import { formatScheduledAt } from '@/lib/format'
-import type { EventKind, ScheduleCandidate } from '@/types/wreath'
+import { formatPhoneInput, formatScheduledAt, isValidPhone } from '@/lib/format'
+import type { EventKind, Member, ScheduleCandidate } from '@/types/wreath'
 
 const primaryButton =
   'flex size-11 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white disabled:bg-gray-300'
@@ -58,6 +59,49 @@ export function TextAnswer({
         </button>
       )}
     </div>
+  )
+}
+
+export function LoginAnswer({ onLoggedIn, onGuest }: { onLoggedIn: (member: Member) => void; onGuest: () => void }) {
+  return (
+    <div className="space-y-2">
+      <KakaoLoginButton onLoggedIn={onLoggedIn} label="카카오로 로그인" className="w-full" />
+      <button
+        type="button"
+        onClick={onGuest}
+        className="w-full rounded-xl border border-gray-300 py-3 text-sm font-medium text-gray-700"
+      >
+        아니요, 직접 입력할게요
+      </button>
+    </div>
+  )
+}
+
+export function PhoneAnswer({ onSubmit }: { onSubmit: (phone: string) => void }) {
+  const [value, setValue] = useState('')
+  const valid = isValidPhone(value)
+
+  return (
+    <form
+      className="flex items-center gap-2"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (valid) onSubmit(value)
+      }}
+    >
+      <input
+        value={value}
+        onChange={(e) => setValue(formatPhoneInput(e.target.value))}
+        inputMode="numeric"
+        autoComplete="tel"
+        placeholder="010-0000-0000"
+        aria-label="휴대폰 번호"
+        className={inputClass}
+      />
+      <button type="submit" disabled={!valid} aria-label="보내기" className={primaryButton}>
+        <Send className="size-5" aria-hidden />
+      </button>
+    </form>
   )
 }
 

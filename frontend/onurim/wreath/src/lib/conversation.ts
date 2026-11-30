@@ -1,5 +1,5 @@
-import { formatScheduledAt } from '@/lib/format'
-import type { EventInfo, EventKind, SlotKey } from '@/types/wreath'
+import { formatScheduledAt, isValidPhone } from '@/lib/format'
+import type { EventInfo, EventKind, SenderInfo, SlotKey } from '@/types/wreath'
 
 export interface ChatMessage {
   role: 'ai' | 'user'
@@ -7,9 +7,13 @@ export interface ChatMessage {
   evidence?: string
 }
 
+export type SenderField = 'senderName' | 'senderPhone'
+
 export type ChatStep =
   | { type: 'kind' }
   | { type: 'asking'; slot: SlotKey; back: boolean }
+  | { type: 'login' }
+  | { type: 'sender'; field: SenderField; back: boolean }
   | { type: 'summary' }
 
 export const SLOT_ORDER: SlotKey[] = ['venueName', 'region', 'scheduledAt', 'targetName']
@@ -82,6 +86,37 @@ export function questionFor(slot: SlotKey, event: EventInfo): string {
   }
 }
 
+export const LOGIN_QUESTION =
+  '로그인하면 보내는 분 정보가 자동으로 채워지고, 이전 주문 확인과 포인트 적립(주문금액의 1%)도 돼요. 로그인할까요?'
+
+export function senderQuestion(field: SenderField): string {
+  return field === 'senderName'
+    ? '보내는 분 성함을 알려 주세요.'
+    : '배송 완료 사진을 받을 휴대폰 번호를 알려 주세요.'
+}
+
+export function isSenderFilled(sender: SenderInfo): boolean {
+  return !!sender.name.trim() && isValidPhone(sender.phone)
+}
+
+export function nextStep(
+  event: EventInfo,
+  skipped: SlotKey[],
+  sender: SenderInfo,
+  loginAsked: boolean,
+): { step: ChatStep; text: string } {
+  const slot = nextSlot(event, skipped)
+  if (slot) return { step: { type: 'asking', slot, back: false }, text: questionFor(slot, event) }
+  if (!loginAsked) return { step: { type: 'login' }, text: LOGIN_QUESTION }
+  if (!sender.name.trim()) {
+    return { step: { type: 'sender', field: 'senderName', back: false }, text: senderQuestion('senderName') }
+  }
+  if (!isValidPhone(sender.phone)) {
+    return { step: { type: 'sender', field: 'senderPhone', back: false }, text: senderQuestion('senderPhone') }
+  }
+  return { step: { type: 'summary' }, text: SUMMARY_MESSAGE }
+}
+
 export const KIND_QUESTION = '어떤 행사에 보내는 화환인가요?'
 export const SUMMARY_MESSAGE = '마지막으로 확인해 주세요. 화환은 장소와 일시가 틀리면 되돌리기 어려워요.'
 
@@ -90,7 +125,7 @@ export interface ChatSeed {
   step: ChatStep
 }
 
-export function initChat(event: EventInfo): ChatSeed {
+export function initChat(event: EventInfo, sender: SenderInfo, loginAsked: boolean): ChatSeed {
   const filled = SLOT_ORDER.filter((slot) => isFilled(slot, event))
   const hasHint = filled.length > 0 || event.scheduleCandidates.length > 0
 
@@ -113,14 +148,11 @@ export function initChat(event: EventInfo): ChatSeed {
     })),
   ]
 
-  const next = nextSlot(event, [])
-  if (!next) {
-    messages.push({ role: 'ai', text: SUMMARY_MESSAGE })
-    return { messages, step: { type: 'summary' } }
+  const next = nextStep(event, [], sender, loginAsked)
+  if (next.step.type === 'asking') {
+    const missing = SLOT_ORDER.filter((slot) => !isFilled(slot, event)).map((slot) => slotLabel(slot, event.kind))
+    messages.push({ role: 'ai', text: `읽지 못한 항목이 있어요: ${missing.join(', ')}. 하나씩 여쭤볼게요.` })
   }
-
-  const missing = SLOT_ORDER.filter((slot) => !isFilled(slot, event)).map((slot) => slotLabel(slot, event.kind))
-  messages.push({ role: 'ai', text: `읽지 못한 항목이 있어요: ${missing.join(', ')}. 하나씩 여쭤볼게요.` })
-  messages.push({ role: 'ai', text: questionFor(next, event) })
-  return { messages, step: { type: 'asking', slot: next, back: false } }
+  messages.push({ role: 'ai', text: next.text })
+  return { messages, step: next.step }
 }

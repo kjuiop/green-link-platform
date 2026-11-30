@@ -123,6 +123,11 @@ export interface OrderForm {
   memo: string
 }
 
+export interface SenderInfo {
+  name: string
+  phone: string
+}
+
 export interface Member {
   id: string
   nickname: string
