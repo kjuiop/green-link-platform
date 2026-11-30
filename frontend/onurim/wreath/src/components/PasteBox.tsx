@@ -18,7 +18,7 @@ function LoadingMessage() {
   }, [])
 
   return (
-    <p className="flex items-center gap-2 text-sm text-brand-700" role="status">
+    <p className="flex items-center gap-2 text-sm text-gray-500" role="status">
       <Loader2 className="size-4 animate-spin" aria-hidden />
       {LOADING_MESSAGES[index]}
     </p>
@@ -52,7 +52,7 @@ export function PasteBox({ value, onChange, imageName, onImageChange, onSubmit, 
           className="w-full resize-none bg-transparent text-base outline-none placeholder:text-gray-400"
         />
         {imageName && (
-          <p className="mb-1 flex w-fit max-w-full items-center gap-1 rounded-full bg-brand-50 py-1 pl-3 pr-1.5 text-xs text-brand-700">
+          <p className="mb-1 flex w-fit max-w-full items-center gap-1 rounded-full bg-gray-100 py-1 pl-3 pr-1.5 text-xs text-gray-700">
             <span className="truncate">{imageName}</span>
             <button
               type="button"
