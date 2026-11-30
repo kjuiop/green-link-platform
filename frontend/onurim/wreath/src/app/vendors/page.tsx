@@ -17,9 +17,14 @@ import { formatPrice } from '@/lib/format'
 import { applyIntent } from '@/lib/preferenceParser'
 import {
   GUIDE_TEXT,
+  NO_ALTERNATIVE_TEXT,
+  NO_MORE_TEXT,
+  NO_RECOMMENDATION_TEXT,
   copula,
   euro,
+  findChosenVendor,
   notFoundText,
+  pickCheapestProduct,
   recapLine,
   recommend,
   suggestionChips,
@@ -123,14 +128,32 @@ function VendorChatView({ draft }: { draft: ReadyDraft }) {
     }
     save(withUser)
 
+    const replyText = (body: string) =>
+      save({ ...withUser, messages: [...withUser.messages, { id: nextId(withUser.messages), role: 'ai', text: body }] })
+
     try {
       const intent = await interpretPreference(trimmed)
       if (intent.unrecognized) {
-        save({ ...withUser, messages: [...withUser.messages, { id: nextId(withUser.messages), role: 'ai', text: GUIDE_TEXT }] })
+        replyText(GUIDE_TEXT)
         return
       }
 
-      const preference = applyIntent(withUser.preference, intent, defaultCategory(event.kind))
+      const lastRecommendation = withUser.messages.findLast((m) => m.topId)
+
+      if (intent.choose) {
+        if (!lastRecommendation) return replyText(NO_RECOMMENDATION_TEXT)
+        const chosen = findChosenVendor(lastRecommendation, intent.choose, vendors)
+        if (!chosen) return replyText(NO_ALTERNATIVE_TEXT)
+        const product = pickCheapestProduct(chosen, withUser.preference.category)
+        if (!product) return replyText(notFoundText(withUser.preference))
+        select(chosen, product)
+        return replyText(`${chosen.name} ${product.name}(${formatPrice(product.price)}) 상품으로 담았어요. 아래 "주문서 작성"을 눌러 주세요.`)
+      }
+
+      if (intent.next && !lastRecommendation) return replyText(NO_RECOMMENDATION_TEXT)
+
+      const preference = applyIntent(withUser.preference, intent, defaultCategory(event.kind), lastRecommendation?.topId)
+      if (intent.next && !recommend({ vendors, preference, event, now }).top) return replyText(NO_MORE_TEXT)
       let activeEvent = event
       let list = vendors
       let regionLead = ''
@@ -152,7 +175,8 @@ function VendorChatView({ draft }: { draft: ReadyDraft }) {
           : aiMessage(
               withUser.messages,
               { vendors: list, preference, event: activeEvent, now },
-              (summary) => `${regionLead}${intent.reset ? '조건을 처음 상태로 돌려서 다시 골랐어요.' : summary}`,
+              (summary) =>
+                `${regionLead}${intent.reset ? '조건을 처음 상태로 돌려서 다시 골랐어요.' : intent.next ? '이미 보여드린 곳은 빼고 다시 골랐어요.' : summary}`,
             )
       save({ preference, messages: [...withUser.messages, reply] })
     } finally {
@@ -217,7 +241,7 @@ function VendorChatView({ draft }: { draft: ReadyDraft }) {
 
       <div className="sticky bottom-0 border-t border-gray-100 bg-white p-4 lg:border-t-0 lg:px-5 lg:pb-6">
         <div className="lg:rounded-3xl lg:border lg:border-gray-200 lg:p-4 lg:shadow-md">
-          {preference && <SuggestionChips chips={suggestionChips(preference)} disabled={busy} onSend={(text) => void send(text)} />}
+          {preference && <SuggestionChips chips={suggestionChips(preference, !!lastRecommendationId)} disabled={busy} onSend={(text) => void send(text)} />}
           <form onSubmit={submit} className="flex items-center gap-2">
             <input
               value={input}

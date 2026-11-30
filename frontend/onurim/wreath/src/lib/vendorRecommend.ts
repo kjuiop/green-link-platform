@@ -1,13 +1,16 @@
 import { eventKindLabel } from '@/lib/event'
 import { formatPrice, formatScheduledAt } from '@/lib/format'
+import type { ChooseTarget } from '@/lib/preferenceParser'
 import type {
   AlternativePick,
   EventInfo,
   EventKind,
   Preference,
   PreferenceKey,
+  Product,
   ProductCategory,
   Vendor,
+  VendorChatMessage,
 } from '@/types/wreath'
 
 export type CategoryFilter = ProductCategory | 'ALL'
@@ -23,6 +26,9 @@ const PRIORITY_LABEL: Record<PreferenceKey, string> = {
   URGENT: '긴급 준비',
 }
 
+const CHOOSE_CHIP = '이걸로 할게요'
+const NEXT_CHIP = '다른 곳도 보여줘'
+
 const SUGGESTIONS: { key: PreferenceKey; text: string }[] = [
   { key: 'PRICE', text: '가장 저렴한 곳으로 골라줘' },
   { key: 'ON_TIME', text: '배송 이행률이 높은 곳으로 골라줘' },
@@ -32,7 +38,10 @@ const SUGGESTIONS: { key: PreferenceKey; text: string }[] = [
 ]
 
 export const GUIDE_TEXT =
-  '아직 그 말은 고르는 기준으로 바꾸기 어려워요. 가격, 정시 배송, 품질(리본·상품 정확도), 응답 속도, 긴급 준비로 골라드릴 수 있어요. 예산(예: 10만원 이내), 상품 종류(예: 쌀화환), 지역 변경(예: 송파구로 바꿔줘)도 말씀해 주세요.'
+  '아직 그 말은 고르는 기준으로 바꾸기 어려워요. 가격, 정시 배송, 품질(리본·상품 정확도), 응답 속도, 긴급 준비로 골라드릴 수 있어요. 예산(예: 10만원 이내), 상품 종류(예: 쌀화환), 지역 변경(예: 송파구로 바꿔줘)도 말씀해 주세요. 추천을 받은 뒤에는 "이걸로 할게요", "다른 곳도 보여줘"라고 말씀하셔도 돼요.'
+export const NO_MORE_TEXT = '이 조건에서는 더 보여드릴 곳이 없어요. 예산이나 상품 종류를 바꿔 보시겠어요?'
+export const NO_RECOMMENDATION_TEXT = '먼저 추천을 받아 보세요. 조건을 말씀해 주시면 꽃집을 골라드릴게요.'
+export const NO_ALTERNATIVE_TEXT = '그 선택지는 이번 추천에 없어요. 위에 보이는 꽃집 중에서 골라 주세요.'
 
 export function isRated(vendor: Vendor): boolean {
   return vendor.stats.totalDeliveries >= MIN_RATED_DELIVERIES
@@ -243,7 +252,8 @@ function findAlternatives(top: Vendor, pool: Vendor[], preference: Preference, t
 }
 
 export function recommend(args: { vendors: Vendor[]; preference: Preference; event: EventInfo; now: number }): Recommendation {
-  const { vendors, preference, event, now } = args
+  const { preference, event, now } = args
+  const vendors = args.vendors.filter((v) => !preference.excluded?.includes(v.id))
   const category = preference.category
   const priorities = effectivePriorities(preference)
 
@@ -303,10 +313,35 @@ export function recapLine(event: EventInfo): string {
   return `${head} ${[when, where].filter(Boolean).join(' ')} 건으로 이해했어요.`
 }
 
-export function suggestionChips(preference: Preference): string[] {
-  const chips = SUGGESTIONS.filter((s) => !preference.priorities.includes(s.key)).map((s) => s.text)
+const ALTERNATIVE_TAG: Record<Exclude<ChooseTarget, 'TOP'>, string> = {
+  CHEAPER: '더 저렴하게',
+  FASTER: '더 빨리 수락',
+  QUICKER: '더 급하게',
+}
+
+export function findChosenVendor(
+  message: VendorChatMessage,
+  target: ChooseTarget,
+  vendors: Vendor[],
+): Vendor | undefined {
+  const vendorId =
+    target === 'TOP' ? message.topId : message.alternatives?.find((a) => a.tag === ALTERNATIVE_TAG[target])?.vendorId
+  return vendors.find((v) => v.id === vendorId)
+}
+
+export function pickCheapestProduct(vendor: Vendor, category: CategoryFilter): Product | undefined {
+  return vendor.products
+    .filter((p) => category === 'ALL' || p.category === category)
+    .reduce<Product | undefined>((best, p) => (!best || p.price < best.price ? p : best), undefined)
+}
+
+export function suggestionChips(preference: Preference, hasRecommendation: boolean): string[] {
+  const chips = hasRecommendation ? [CHOOSE_CHIP, NEXT_CHIP] : []
+  chips.push(...SUGGESTIONS.filter((s) => !preference.priorities.includes(s.key)).map((s) => s.text))
   if (preference.budget !== null) chips.push('예산을 올려서 보여줘')
-  if (preference.priorities.length > 0 || preference.budget !== null) chips.push('처음부터 다시 골라줘')
+  if (preference.priorities.length > 0 || preference.budget !== null || preference.excluded?.length) {
+    chips.push('처음부터 다시 골라줘')
+  }
   return chips
 }
 

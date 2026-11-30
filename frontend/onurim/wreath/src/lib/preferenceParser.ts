@@ -6,8 +6,12 @@ export interface PreferenceIntent {
   category?: ProductCategory | 'ALL'
   region?: Region
   reset?: boolean
+  next?: boolean
+  choose?: ChooseTarget
   unrecognized: boolean
 }
+
+export type ChooseTarget = 'TOP' | 'CHEAPER' | 'FASTER' | 'QUICKER'
 
 const PRIORITY_RULES: { key: PreferenceKey; pattern: RegExp }[] = [
   { key: 'PRICE', pattern: /최저가|싸|저렴|가격|값/ },
@@ -28,6 +32,13 @@ const CATEGORY_RULES: { value: ProductCategory | 'ALL'; pattern: RegExp }[] = [
 const RESET_PATTERN = /처음부터|다시\s*시작|초기화/
 const REGION_CHANGE_PATTERN = /바꿔|변경|말고|로\s*해/
 const BUDGET_PATTERN = /(\d+(?:\.\d+)?)\s*만(?!\s*원?\s*(?:이상|부터|넘))\s*원?/
+const NEXT_PATTERN = /다른\s*(?:곳|꽃집|데|업체)|또\s*없|다음\s*(?:곳|꽃집)|더\s*보여|딴\s*곳/
+const CHOOSE_PATTERN = /할게|할래|이걸로|여기로|이\s*곳으로/
+const CHOOSE_TARGETS: { target: Exclude<ChooseTarget, 'TOP'>; pattern: RegExp }[] = [
+  { target: 'CHEAPER', pattern: /더\s*(?:저렴|싼|싸)/ },
+  { target: 'FASTER', pattern: /더\s*빠른|더\s*빨리\s*수락/ },
+  { target: 'QUICKER', pattern: /더\s*급|급한\s*곳/ },
+]
 const BUDGET_UP_PATTERN = /예산.*(올려|늘려|더)/
 
 export function parsePreference(text: string, regions: RegionOption[]): PreferenceIntent {
@@ -38,6 +49,10 @@ export function parsePreference(text: string, regions: RegionOption[]): Preferen
   if (RESET_PATTERN.test(input)) {
     return { ...intent, reset: true }
   }
+
+  const chooseVerb = CHOOSE_PATTERN.test(input)
+  const chooseTarget = chooseVerb ? CHOOSE_TARGETS.find((t) => t.pattern.test(input))?.target : undefined
+  if (chooseTarget) return { ...intent, choose: chooseTarget }
 
   const found: { key: PreferenceKey; index: number }[] = []
   for (const rule of PRIORITY_RULES) {
@@ -67,16 +82,31 @@ export function parsePreference(text: string, regions: RegionOption[]): Preferen
     }
   }
 
-  intent.unrecognized =
-    intent.priorities.length === 0 &&
-    intent.budget === undefined &&
-    intent.category === undefined &&
-    intent.region === undefined
+  const hasCondition =
+    intent.priorities.length > 0 ||
+    intent.budget !== undefined ||
+    intent.category !== undefined ||
+    intent.region !== undefined
+  if (!hasCondition) {
+    if (chooseVerb) return { ...intent, choose: 'TOP' }
+    if (NEXT_PATTERN.test(input)) return { ...intent, next: true }
+  }
+
+  intent.unrecognized = !hasCondition
   return intent
 }
 
-export function applyIntent(prev: Preference, intent: PreferenceIntent, defaultCategory: Preference['category']): Preference {
+export function applyIntent(
+  prev: Preference,
+  intent: PreferenceIntent,
+  defaultCategory: Preference['category'],
+  lastTopId?: string,
+): Preference {
   if (intent.reset) return { priorities: [], budget: null, category: defaultCategory }
+  if (intent.next) {
+    const excluded = prev.excluded ?? []
+    return lastTopId && !excluded.includes(lastTopId) ? { ...prev, excluded: [...excluded, lastTopId] } : prev
+  }
   const priorities = [...intent.priorities, ...prev.priorities.filter((p) => !intent.priorities.includes(p))]
   return {
     priorities,
