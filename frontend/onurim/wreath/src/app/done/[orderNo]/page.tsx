@@ -3,6 +3,7 @@
 import { use, useEffect } from 'react'
 import Link from 'next/link'
 import { CircleCheck, Loader2 } from 'lucide-react'
+import { BottomBar } from '@/components/BottomBar'
 import { OrderSummary } from '@/components/OrderSummary'
 import { resetDraft, useHydrated, useOrders } from '@/lib/draft/draftStore'
 
@@ -36,20 +37,20 @@ export default function DonePage({ params }: { params: Promise<{ orderNo: string
 
   return (
     <>
-      <main className="flex-1 space-y-5 px-5 py-8">
+      <main className="flex-1 space-y-5 px-5 py-8 lg:space-y-8 lg:py-14">
         <div className="flex flex-col items-center gap-2 text-center">
-          <CircleCheck className="size-12 text-brand-600" aria-hidden />
-          <h1 className="text-xl font-bold">주문이 접수됐어요</h1>
-          <p className="text-sm text-gray-500">
+          <CircleCheck className="size-12 text-brand-600 lg:size-16" aria-hidden />
+          <h1 className="text-xl font-bold lg:text-3xl">주문이 접수됐어요</h1>
+          <p className="text-sm text-gray-500 lg:text-base">
             꽃집이 확인하면 연락드려요. 배송이 끝나면 사진을 보내드려요.
           </p>
         </div>
         <OrderSummary order={order} />
-        <p className="text-xs text-gray-500">
+        <p className="text-xs text-gray-500 lg:text-sm">
           주문번호와 휴대폰 번호로 언제든 주문 조회에서 확인할 수 있어요. (데모: 이 브라우저 탭에서만 유지돼요)
         </p>
       </main>
-      <div className="sticky bottom-0 flex gap-2 border-t border-gray-100 bg-white p-4">
+      <BottomBar className="flex gap-2">
         <Link
           href="/lookup"
           className="flex-1 rounded-xl border border-gray-300 py-3.5 text-center text-base font-semibold text-gray-700"
@@ -59,7 +60,7 @@ export default function DonePage({ params }: { params: Promise<{ orderNo: string
         <Link href="/" className="flex-1 rounded-xl bg-brand-600 py-3.5 text-center text-base font-semibold text-white">
           처음으로
         </Link>
-      </div>
+      </BottomBar>
     </>
   )
 }

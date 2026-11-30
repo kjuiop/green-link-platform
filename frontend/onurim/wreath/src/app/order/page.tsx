@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
+import { BottomBar } from '@/components/BottomBar'
 import { StepHeader } from '@/components/Header'
 import { Field, inputClass } from '@/components/Field'
 import { DraftGate, type ReadyDraft } from '@/components/DraftGate'
@@ -58,8 +59,8 @@ function OrderFormView({ draft }: { draft: ReadyDraft }) {
   return (
     <>
       <StepHeader title="주문서 작성" backHref="/vendors" step={3} />
-      <main className="flex-1 space-y-6 px-5 py-6">
-        <section className="rounded-2xl bg-white p-4 text-sm">
+      <main className="flex-1 space-y-6 px-5 py-6 lg:space-y-7 lg:py-8">
+        <section className="rounded-2xl bg-white p-4 text-sm lg:p-5 lg:text-base">
           <p className="font-bold">{vendor.name}</p>
           <p className="mt-1">
             {product.name} · <span className="font-semibold text-brand-700">{formatPrice(product.price)}</span>
@@ -83,7 +84,7 @@ function OrderFormView({ draft }: { draft: ReadyDraft }) {
                 key={preset}
                 type="button"
                 onClick={() => update({ ribbonRight: preset })}
-                className="rounded-full bg-gray-100 px-3 py-1.5 text-xs font-medium text-gray-700"
+                className="rounded-full bg-gray-100 px-3 py-1.5 text-xs font-medium text-gray-700 lg:text-sm"
               >
                 {preset}
               </button>
@@ -134,7 +135,7 @@ function OrderFormView({ draft }: { draft: ReadyDraft }) {
           />
         </Field>
 
-        <p className="text-xs text-gray-500">로그인 없이 주문할 수 있어요. 결제 연동 전 데모라 실제 결제는 일어나지 않아요.</p>
+        <p className="text-xs text-gray-500 lg:text-sm">로그인 없이 주문할 수 있어요. 결제 연동 전 데모라 실제 결제는 일어나지 않아요.</p>
         {failed && (
           <p role="alert" className="text-sm text-red-600">
             주문을 접수하지 못했어요. 잠시 후 다시 시도해 주세요.
@@ -142,7 +143,7 @@ function OrderFormView({ draft }: { draft: ReadyDraft }) {
         )}
       </main>
 
-      <div className="sticky bottom-0 border-t border-gray-100 bg-white p-4">
+      <BottomBar>
         <button
           type="button"
           onClick={submit}
@@ -152,7 +153,7 @@ function OrderFormView({ draft }: { draft: ReadyDraft }) {
           {submitting && <Loader2 className="size-5 animate-spin" aria-hidden />}
           {formatPrice(product.price)} 주문하기
         </button>
-      </div>
+      </BottomBar>
     </>
   )
 }
