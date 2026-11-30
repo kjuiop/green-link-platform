@@ -10,10 +10,11 @@ import { Field, inputClass } from '@/components/Field'
 import { DraftGate, type ReadyDraft } from '@/components/DraftGate'
 import { createOrder } from '@/lib/api/wreathApi'
 import { authStore, updateMember, useMember } from '@/lib/auth/authStore'
+import { draftStore, useDraft } from '@/lib/draft/draftStore'
 import { RIBBON_PRESETS } from '@/lib/ribbonPresets'
 import { eventKindLabel } from '@/lib/event'
 import { formatPhoneInput, formatPrice, formatScheduledAt, isValidPhone } from '@/lib/format'
-import type { Member, OrderForm } from '@/types/wreath'
+import type { Member, OrderForm, SenderInfo } from '@/types/wreath'
 
 const EMPTY_FORM: OrderForm = { ribbonLeft: '', ribbonRight: '', senderName: '', senderPhone: '', memo: '' }
 
@@ -27,16 +28,21 @@ function validate(form: OrderForm): FormErrors {
   return errors
 }
 
-function memberForm(member: Member | null): OrderForm {
-  if (!member) return EMPTY_FORM
-  return { ...EMPTY_FORM, ribbonLeft: member.ribbonLeft, senderName: member.name, senderPhone: member.phone ?? '' }
+function initialForm(member: Member | null, sender: SenderInfo | null | undefined): OrderForm {
+  return {
+    ...EMPTY_FORM,
+    ribbonLeft: member?.ribbonLeft ?? '',
+    senderName: sender?.name || member?.name || '',
+    senderPhone: sender?.phone || member?.phone || '',
+  }
 }
 
 function OrderFormView({ draft }: { draft: ReadyDraft }) {
   const router = useRouter()
   const { event, vendor, product } = draft
   const member = useMember()
-  const [form, setForm] = useState<OrderForm>(() => memberForm(authStore.getSnapshot()))
+  const [form, setForm] = useState<OrderForm>(() => initialForm(authStore.getSnapshot(), draftStore.getSnapshot().sender))
+  const hasChatSender = !!useDraft().sender?.name
   const [submitted, setSubmitted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -95,7 +101,7 @@ function OrderFormView({ draft }: { draft: ReadyDraft }) {
             {member.nickname}님 계정 정보로 채웠어요. 필요하면 바로 고칠 수 있어요.
           </p>
         ) : (
-          <LoginPrompt onLoggedIn={fillFromMember} />
+          !hasChatSender && <LoginPrompt onLoggedIn={fillFromMember} />
         )}
 
         <Field label="리본 문구 (오른쪽)" error={submitted ? errors.ribbonRight : ''} hint="화환 리본에 크게 들어가는 문구예요.">
