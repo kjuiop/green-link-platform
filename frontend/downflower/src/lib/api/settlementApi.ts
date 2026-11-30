@@ -14,6 +14,10 @@ export interface SettlementSummary {
   companyType: string
   count: number
   orderAmountTotal: number
+  orderingDiscountTotal: number
+  orderingSettlementTotal: number
+  vendorGrossTotal: number
+  vendorFeeTotal: number
   vendorAmountTotal: number
   completed: boolean
   completedAt: string | null
@@ -42,17 +46,6 @@ export function totalAmountOf(o: Pick<SettlementOrder, 'orderAmount' | 'extraCos
   return o.orderAmount + (o.extraCost ?? 0) + (o.adjustAmount ?? 0)
 }
 
-export async function fetchAdminSettlements(
-  fromDate: string,
-  toDate: string,
-  type: SettlementType
-): Promise<SettlementSummary[]> {
-  const params = new URLSearchParams({ fromDate, toDate, type })
-  const res = await fetchWithAuth(`/api/admin/settlements?${params}`, { headers: authHeaders() })
-  if (!res.ok) throw new Error('정산 목록 조회에 실패했습니다.')
-  return res.json()
-}
-
 export async function fetchAdminSettlementDetail(
   companyId: number,
   fromDate: string,
@@ -65,32 +58,67 @@ export async function fetchAdminSettlementDetail(
   return res.json()
 }
 
-export async function completeSettlement(
+const SETTINGS_BASE = '/api/admin/settings/settlements'
+
+export async function fetchSettingsSettlements(
+  fromDate: string,
+  toDate: string,
+  type: SettlementType
+): Promise<SettlementSummary[]> {
+  const params = new URLSearchParams({ fromDate, toDate, type })
+  const res = await fetchWithAuth(`${SETTINGS_BASE}?${params}`, { headers: authHeaders() })
+  if (!res.ok) throw new Error('정산 목록 조회에 실패했습니다.')
+  return res.json()
+}
+
+export async function fetchSettingsSettlementDetail(
+  companyId: number,
+  fromDate: string,
+  toDate: string,
+  type: SettlementType
+): Promise<SettlementOrder[]> {
+  const params = new URLSearchParams({ fromDate, toDate, type })
+  const res = await fetchWithAuth(`${SETTINGS_BASE}/${companyId}?${params}`, { headers: authHeaders() })
+  if (!res.ok) throw new Error('정산 상세 조회에 실패했습니다.')
+  return res.json()
+}
+
+export async function completeSettingsSettlement(
   companyId: number,
   fromDate: string,
   toDate: string,
   type: SettlementType
 ): Promise<void> {
   const params = new URLSearchParams({ fromDate, toDate, type })
-  const res = await fetchWithAuth(`/api/admin/settlements/${companyId}/complete?${params}`, {
+  const res = await fetchWithAuth(`${SETTINGS_BASE}/${companyId}/complete?${params}`, {
     method: 'POST',
     headers: authHeaders(),
   })
   if (!res.ok) throw new Error('정산완료 처리에 실패했습니다.')
 }
 
-export async function cancelSettlement(
+export async function cancelSettingsSettlement(
   companyId: number,
   fromDate: string,
   toDate: string,
   type: SettlementType
 ): Promise<void> {
   const params = new URLSearchParams({ fromDate, toDate, type })
-  const res = await fetchWithAuth(`/api/admin/settlements/${companyId}/complete?${params}`, {
+  const res = await fetchWithAuth(`${SETTINGS_BASE}/${companyId}/complete?${params}`, {
     method: 'DELETE',
     headers: authHeaders(),
   })
   if (!res.ok) throw new Error('정산완료 취소에 실패했습니다.')
+}
+
+export function getSettingsSettlementExcelUrl(
+  companyId: number,
+  fromDate: string,
+  toDate: string,
+  type: SettlementType
+): string {
+  const params = new URLSearchParams({ fromDate, toDate, type, companyId: String(companyId) })
+  return `${SETTINGS_BASE}/excel?${params}`
 }
 
 export function getSettlementExcelUrl(

@@ -8,8 +8,8 @@ import { Badge } from '@/components/ui/badge'
 import { ChevronLeft, Download } from 'lucide-react'
 import { AccountInfoBanner } from '@/components/settlement/AccountInfoBanner'
 import {
-  fetchAdminSettlementDetail,
-  getSettlementExcelUrl,
+  fetchSettingsSettlementDetail,
+  getSettingsSettlementExcelUrl,
   SettlementOrder,
   SettlementType,
   totalAmountOf,
@@ -37,7 +37,7 @@ export default function SettlementDetailPage() {
   useEffect(() => {
     if (!companyId || !from || !to) return
     setLoading(true)
-    fetchAdminSettlementDetail(companyId, from, to, type)
+    fetchSettingsSettlementDetail(companyId, from, to, type)
       .then(setOrders)
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false))
@@ -49,10 +49,12 @@ export default function SettlementDetailPage() {
   const totalOrderAmount = totalBaseAmount + totalExtraCost + totalAdjustAmount
   const isVendor = type === 'VENDOR'
   const totalFee = orders.reduce((s, o) => s + (o.vendorFee ?? 0), 0)
+  const totalDiscount = orders.reduce((s, o) => s + (o.orderingDiscountAmount ?? 0), 0)
+  const colCount = isVendor ? 12 : 13
   const totalSettlement = orders.reduce((s, o) => s + o.settlementAmount, 0)
 
   async function downloadExcel() {
-    const url = getSettlementExcelUrl(companyId, from, to, type)
+    const url = getSettingsSettlementExcelUrl(companyId, from, to, type)
     const token = typeof window !== 'undefined' ? localStorage.getItem('accessToken') : null
     const res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
     if (!res.ok) return
@@ -122,6 +124,22 @@ export default function SettlementDetailPage() {
             </div>
           </>
         )}
+        {!isVendor && (
+          <>
+            <div className="border-l pl-8">
+              <p className="text-xs text-gray-500">수수료 합계</p>
+              <p className="mt-1 text-xl font-bold text-gray-800">{formatKRW(totalFee)}</p>
+            </div>
+            <div className="border-l pl-8">
+              <p className="text-xs text-gray-500">수수료 감면 합계</p>
+              <p className="mt-1 text-xl font-bold text-gray-800">{totalDiscount > 0 ? '-' : ''}{formatKRW(totalDiscount)}</p>
+            </div>
+            <div className="border-l pl-8">
+              <p className="text-xs text-blue-600">정산금액 합계</p>
+              <p className="mt-1 text-xl font-bold text-blue-700">{formatKRW(totalSettlement)}</p>
+            </div>
+          </>
+        )}
       </div>
 
       {error && <p className="text-sm text-red-500">{error}</p>}
@@ -141,18 +159,19 @@ export default function SettlementDetailPage() {
               <TableHead className="text-right">추가비용</TableHead>
               <TableHead className="text-right">조정금액</TableHead>
               <TableHead className="text-right">{isVendor ? '수주금액(합계)' : '발주금액(합계)'}</TableHead>
-              {isVendor && <TableHead className="text-right">수수료</TableHead>}
-              {isVendor && <TableHead className="text-right">정산금액</TableHead>}
+              <TableHead className="text-right">수수료</TableHead>
+              {!isVendor && <TableHead className="text-right">수수료 감면</TableHead>}
+              <TableHead className="text-right">정산금액</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {loading ? (
               <TableRow>
-                <TableCell colSpan={isVendor ? 12 : 10} className="py-10 text-center text-sm text-gray-400">불러오는 중...</TableCell>
+                <TableCell colSpan={colCount} className="py-10 text-center text-sm text-gray-400">불러오는 중...</TableCell>
               </TableRow>
             ) : orders.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={isVendor ? 12 : 10} className="py-10 text-center text-sm text-gray-400">
+                <TableCell colSpan={colCount} className="py-10 text-center text-sm text-gray-400">
                   해당 기간에 배송완료된 주문이 없습니다.
                 </TableCell>
               </TableRow>
@@ -177,12 +196,15 @@ export default function SettlementDetailPage() {
                   <TableCell className="text-right text-sm text-gray-500">{o.extraCost ? formatKRW(o.extraCost) : '-'}</TableCell>
                   <TableCell className="text-right text-sm text-gray-500">{o.adjustAmount ? `${o.adjustAmount > 0 ? '+' : ''}${formatKRW(o.adjustAmount)}` : '-'}</TableCell>
                   <TableCell className="text-right text-sm font-medium text-blue-700">{formatKRW(totalAmountOf(o))}</TableCell>
-                  {isVendor && (
-                    <TableCell className="text-right text-sm text-gray-500">{o.vendorFee ? `-${formatKRW(o.vendorFee)}` : '-'}</TableCell>
+                  <TableCell className="text-right text-sm text-gray-500">
+                    {o.vendorFee ? `${isVendor ? '-' : ''}${formatKRW(o.vendorFee)}` : '-'}
+                  </TableCell>
+                  {!isVendor && (
+                    <TableCell className="text-right text-sm text-gray-500">
+                      {o.orderingDiscountAmount ? `-${formatKRW(o.orderingDiscountAmount)}` : '-'}
+                    </TableCell>
                   )}
-                  {isVendor && (
-                    <TableCell className="text-right text-sm font-medium text-blue-700">{formatKRW(o.settlementAmount)}</TableCell>
-                  )}
+                  <TableCell className="text-right text-sm font-medium text-blue-700">{formatKRW(o.settlementAmount)}</TableCell>
                 </TableRow>
               ))
             )}
@@ -195,8 +217,9 @@ export default function SettlementDetailPage() {
           <span className="text-gray-600">추가비용: <strong>{formatKRW(totalExtraCost)}</strong></span>
           <span className="text-gray-600">조정금액: <strong>{formatKRW(totalAdjustAmount)}</strong></span>
           <span className="text-blue-700">{isVendor ? '수주금액' : '발주금액'} 합계: <strong>{formatKRW(totalOrderAmount)}</strong></span>
-          {isVendor && <span className="text-gray-600">수수료: <strong>{totalFee > 0 ? '-' : ''}{formatKRW(totalFee)}</strong></span>}
-          {isVendor && <span className="text-blue-700">정산금액 합계: <strong>{formatKRW(totalSettlement)}</strong></span>}
+          <span className="text-gray-600">수수료: <strong>{isVendor && totalFee > 0 ? '-' : ''}{formatKRW(totalFee)}</strong></span>
+          {!isVendor && <span className="text-gray-600">수수료 감면: <strong>{totalDiscount > 0 ? '-' : ''}{formatKRW(totalDiscount)}</strong></span>}
+          <span className="text-blue-700">정산금액 합계: <strong>{formatKRW(totalSettlement)}</strong></span>
           </div>
         )}
       </div>

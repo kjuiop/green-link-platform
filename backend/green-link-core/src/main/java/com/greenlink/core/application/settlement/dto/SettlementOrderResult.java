@@ -35,6 +35,14 @@ public record SettlementOrderResult(
     }
 
     public static SettlementOrderResult forOrdering(SettlementQueryPort.OrderSettlementRaw r, String counterpartName, Company orderingCompany) {
+        return ordering(r, counterpartName, orderingCompany, false);
+    }
+
+    public static SettlementOrderResult forOrderingForAdmin(SettlementQueryPort.OrderSettlementRaw r, String counterpartName, Company orderingCompany) {
+        return ordering(r, counterpartName, orderingCompany, true);
+    }
+
+    private static SettlementOrderResult ordering(SettlementQueryPort.OrderSettlementRaw r, String counterpartName, Company orderingCompany, boolean exposeVendorFee) {
         long total = r.orderAmount() + (r.extraCost() != null ? r.extraCost() : 0L) + r.adjustAmount();
         long vendorFee = r.vendorFee() != null ? r.vendorFee() : 0L;
         long discount = orderingCompany.calcOrderingDiscount(vendorFee);
@@ -42,7 +50,7 @@ public record SettlementOrderResult(
                 r.orderId(), r.orderNumber(), counterpartName,
                 r.productName(), r.placeName(), r.ordererName(), r.completedAt(),
                 r.orderAmount(), r.extraCost(),
-                orderingCompany.getOrderingFeeDiscountType().name(), discount, total - discount, null, r.adjustAmount(),
+                orderingCompany.getOrderingFeeDiscountType().name(), discount, total - discount, exposeVendorFee ? r.vendorFee() : null, r.adjustAmount(),
                 total - discount);
     }
 }
