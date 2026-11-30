@@ -1,12 +1,12 @@
 import Link from 'next/link'
-import { ChevronLeft, Flower2 } from 'lucide-react'
+import { ChevronLeft } from 'lucide-react'
+import { Wordmark } from '@/components/Wordmark'
 
 export function HomeHeader() {
   return (
     <header className="flex items-center justify-between px-5 py-4 lg:hidden">
-      <Link href="/" className="flex items-center gap-2 text-lg font-bold text-brand-700">
-        <Flower2 className="size-6" aria-hidden />
-        온우림 화환
+      <Link href="/">
+        <Wordmark />
       </Link>
       <Link href="/lookup" className="text-sm font-medium text-gray-600">
         주문 조회

@@ -2,7 +2,8 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { Flower2, MapPin, Plus, Search } from 'lucide-react'
+import { MapPin, Plus, Search } from 'lucide-react'
+import { Wordmark } from '@/components/Wordmark'
 import { resetDraft } from '@/lib/draft/draftStore'
 
 const NAV = [
@@ -23,9 +24,8 @@ export function Sidebar() {
 
   return (
     <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col gap-1 border-r border-gray-200 bg-gray-50 p-3 lg:flex">
-      <Link href="/" className="mb-3 flex items-center gap-2 px-3 py-3 text-lg font-bold text-brand-700">
-        <Flower2 className="size-6" aria-hidden />
-        온우림 화환
+      <Link href="/" className="mb-3 px-3 py-3">
+        <Wordmark className="text-xl" />
       </Link>
       <button type="button" onClick={newOrder} className={`${itemClass} font-semibold`}>
         <Plus className="size-4" aria-hidden />새 주문

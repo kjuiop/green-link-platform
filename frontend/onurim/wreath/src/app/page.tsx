@@ -66,27 +66,21 @@ export default function HomePage() {
           </p>
         )}
 
-        <div className="mt-6 space-y-3 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0">
+        <div className="mt-6 flex flex-wrap gap-2 lg:justify-center">
           <button
             type="button"
             onClick={startManual}
-            className="flex w-full items-center gap-3 rounded-2xl border border-gray-200 px-4 py-4 text-left"
+            className="flex items-center gap-2 rounded-full border border-gray-200 px-4 py-2 text-sm text-gray-700"
           >
-            <PencilLine className="size-5 text-brand-600" aria-hidden />
-            <span>
-              <span className="block text-sm font-semibold">장소와 일시 직접 입력</span>
-              <span className="block text-xs text-gray-500">장례식장·예식장 정보를 직접 적어요</span>
-            </span>
+            <PencilLine className="size-4 text-gray-500" aria-hidden />
+            장소와 일시 직접 입력
           </button>
           <Link
             href="/region"
-            className="flex w-full items-center gap-3 rounded-2xl border border-gray-200 px-4 py-4 text-left"
+            className="flex items-center gap-2 rounded-full border border-gray-200 px-4 py-2 text-sm text-gray-700"
           >
-            <MapPin className="size-5 text-brand-600" aria-hidden />
-            <span>
-              <span className="block text-sm font-semibold">지역으로 꽃집 찾기</span>
-              <span className="block text-xs text-gray-500">시/도, 시/군/구를 골라 꽃집을 바로 봐요</span>
-            </span>
+            <MapPin className="size-4 text-gray-500" aria-hidden />
+            지역으로 꽃집 찾기
           </Link>
         </div>
       </main>

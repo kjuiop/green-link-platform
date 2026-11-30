@@ -63,7 +63,7 @@ function OrderFormView({ draft }: { draft: ReadyDraft }) {
         <section className="rounded-2xl bg-white p-4 text-sm lg:p-5 lg:text-base">
           <p className="font-bold">{vendor.name}</p>
           <p className="mt-1">
-            {product.name} · <span className="font-semibold text-brand-700">{formatPrice(product.price)}</span>
+            {product.name} · <span className="font-semibold text-gray-900">{formatPrice(product.price)}</span>
           </p>
           <p className="mt-2 text-gray-500">
             {eventKindLabel(event.kind)} · {event.venueName || `${event.sido} ${event.sigungu}`}

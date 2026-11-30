@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Sparkles } from 'lucide-react'
+import { Info } from 'lucide-react'
 import { BottomBar } from '@/components/BottomBar'
 import { StepHeader } from '@/components/Header'
 import { Chips, Field, inputClass } from '@/components/Field'
@@ -42,8 +42,8 @@ function ConfirmForm({ initial }: { initial: EventInfo }) {
       <StepHeader title="행사 정보 확인" backHref="/" step={1} />
       <main className="flex-1 space-y-5 px-5 py-6 lg:space-y-7 lg:py-8">
         {initial.source === 'PASTE' ? (
-          <div className="flex items-start gap-2 rounded-2xl bg-brand-50 p-4 text-sm text-brand-700 lg:text-base">
-            <Sparkles className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <div className="flex items-start gap-2 rounded-2xl bg-gray-50 p-4 text-sm text-gray-700 lg:text-base">
+            <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
             <p>
               붙여넣은 내용에서 읽어 온 정보예요.
               {initial.missingFields.length > 0 && ' 노란색으로 표시된 항목은 직접 채워 주세요.'}

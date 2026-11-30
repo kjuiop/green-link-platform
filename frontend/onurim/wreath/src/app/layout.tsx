@@ -1,9 +1,10 @@
 import type { Metadata, Viewport } from 'next'
+import { BRAND_NAME } from '@/lib/brand'
 import { Sidebar } from '@/components/layout/Sidebar'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: '온우림 화환',
+  title: BRAND_NAME,
   description: '부고·청첩장 링크만 붙여넣으면 근처 꽃집으로 화환을 보내드려요',
 }
 

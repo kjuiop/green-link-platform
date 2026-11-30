@@ -92,7 +92,7 @@ export function VendorCard({ vendor, products, selectedProductId, onSelect, tag,
     <section className="rounded-2xl border border-gray-200 bg-white p-4">
       {tag && (
         <p className="mb-2">
-          <span className="inline-block rounded-full bg-brand-600 px-2.5 py-1 text-xs font-semibold text-white">{tag}</span>
+          <span className="inline-block rounded-full bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700">{tag}</span>
         </p>
       )}
 
@@ -105,7 +105,7 @@ export function VendorCard({ vendor, products, selectedProductId, onSelect, tag,
           </p>
         </div>
         <p className="shrink-0 text-sm text-gray-500">
-          <span className="font-semibold text-brand-700">{formatPrice(vendor.minPrice)}</span>부터
+          <span className="font-semibold text-gray-900">{formatPrice(vendor.minPrice)}</span>부터
         </p>
       </div>
 
@@ -132,7 +132,7 @@ export function VendorCard({ vendor, products, selectedProductId, onSelect, tag,
             const selected = product.id === selectedProductId
             return (
               <li key={product.id} className="flex items-center gap-3 py-3">
-                <div className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-500">
+                <div className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-gray-100 text-gray-400">
                   <Flower2 className="size-6" aria-hidden />
                 </div>
                 <div className="min-w-0 flex-1">
@@ -144,7 +144,7 @@ export function VendorCard({ vendor, products, selectedProductId, onSelect, tag,
                   onClick={() => onSelect(vendor, product)}
                   aria-pressed={selected}
                   className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold ${
-                    selected ? 'bg-brand-600 text-white' : 'border border-brand-600 text-brand-700'
+                    selected ? 'bg-brand-600 text-white' : 'border border-gray-300 text-gray-700'
                   }`}
                 >
                   {selected ? '선택됨' : '선택'}

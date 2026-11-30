@@ -120,7 +120,7 @@ export function ScheduleAnswer({ candidates, onPickCandidate, onSubmit }: Schedu
               key={candidate.value}
               type="button"
               onClick={() => onPickCandidate(candidate)}
-              className="rounded-full border border-brand-600 bg-white px-3.5 py-2 text-sm font-medium text-brand-700"
+              className="rounded-full border border-gray-300 bg-white px-3.5 py-2 text-sm font-medium text-gray-700"
             >
               {candidate.label}
             </button>
