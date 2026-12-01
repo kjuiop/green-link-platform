@@ -3,7 +3,6 @@ package com.greenlink.admin.adapter.out.persistence.companyfeature;
 import com.greenlink.core.domain.companyfeature.model.CompanyFeature;
 import com.greenlink.core.domain.companyfeature.model.CompanyFeatureSetting;
 import com.greenlink.core.domain.companyfeature.port.CompanyFeatureRepository;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -38,13 +37,6 @@ public class CompanyFeatureRepositoryAdapter implements CompanyFeatureRepository
             entity.changeEnabled(enabled);
             return jpaRepository.save(entity).toDomain();
         }
-        try {
-            return jpaRepository.saveAndFlush(CompanyFeatureJpaEntity.of(companyId, feature, enabled)).toDomain();
-        } catch (DataIntegrityViolationException e) {
-            CompanyFeatureJpaEntity existing = jpaRepository.findByCompanyIdAndFeature(companyId, feature)
-                    .orElseThrow(() -> e);
-            existing.changeEnabled(enabled);
-            return jpaRepository.save(existing).toDomain();
-        }
+        return jpaRepository.save(CompanyFeatureJpaEntity.of(companyId, feature, enabled)).toDomain();
     }
 }
