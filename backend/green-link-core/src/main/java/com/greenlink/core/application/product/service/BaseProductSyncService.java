@@ -9,7 +9,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 public class BaseProductSyncService implements SyncBaseProductsUseCase {
@@ -27,12 +30,19 @@ public class BaseProductSyncService implements SyncBaseProductsUseCase {
     @Transactional
     public void syncBaseProducts(Long companyId) {
         Set<Long> copied = new HashSet<>(productRepository.findBaseProductIdsByCompanyId(companyId));
-        List<Product> missing = baseProductRepository.findAll().stream()
+        Map<Long, Product> deletedCopies = productRepository.findDeletedBaseCopiesByCompanyId(companyId).stream()
+                .collect(Collectors.toMap(Product::getBaseProductId, Function.identity()));
+        List<Product> toSave = baseProductRepository.findAll().stream()
                 .filter(b -> !copied.contains(b.getId()))
-                .map(b -> Product.copyOf(companyId, b))
+                .map(b -> {
+                    Product deleted = deletedCopies.get(b.getId());
+                    if (deleted == null) return Product.copyOf(companyId, b);
+                    deleted.restore();
+                    return deleted;
+                })
                 .toList();
-        if (!missing.isEmpty()) {
-            productRepository.saveAll(missing);
+        if (!toSave.isEmpty()) {
+            productRepository.saveAll(toSave);
         }
     }
 }

@@ -77,8 +77,8 @@ class ShopCatalogServiceTest {
         given(vendorResolver.findAvailable(List.of(1L)))
                 .willReturn(List.of(available(vendor(1L, "가게A", 3000), "서울특별시", "전체")));
         given(productRepository.findAllEnabledByCompanyId(1L)).willReturn(List.of(
-                Product.of(10L, 1L, 5L, "근조화환", 50000, "메모", null, 2, true, ProductCategory.MEMORIAL),
-                Product.of(11L, 1L, null, "분류없음", 20000, null, null, 1, true, null)));
+                Product.of(10L, 1L, 5L, "근조화환", 50000, "메모", null, 2, true, ProductCategory.MEMORIAL, false, null),
+                Product.of(11L, 1L, null, "분류없음", 20000, null, null, 1, true, null, false, null)));
 
         List<ShopProductResult> result = service.getProducts(1L);
 

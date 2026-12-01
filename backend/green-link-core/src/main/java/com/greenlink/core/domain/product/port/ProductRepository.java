@@ -16,8 +16,7 @@ public interface ProductRepository {
     List<Product> findAllByBaseProductId(Long baseProductId);
     List<Product> findAllEnabledByCompanyId(Long companyId);
     List<Long> findBaseProductIdsByCompanyId(Long companyId);
-    void delete(Long id);
-    void deleteAllByBaseProductId(Long baseProductId);
+    List<Product> findDeletedBaseCopiesByCompanyId(Long companyId);
     List<VendorMatch> findVendorMatches(ProductCategory category, Long baseProductId, String keyword);
 
     record VendorMatch(Long companyId, long productCount, long minPrice) {}

@@ -3,6 +3,7 @@ package com.greenlink.core.domain.product.model;
 import com.greenlink.core.global.exception.BusinessException;
 import com.greenlink.core.global.exception.product.ProductErrorCode;
 
+import java.time.LocalDateTime;
 import java.util.Objects;
 
 public class Product {
@@ -17,6 +18,8 @@ public class Product {
     private int sortOrder;
     private boolean enabled;
     private ProductCategory category;
+    private boolean deleted;
+    private LocalDateTime deletedAt;
 
     private Product() {}
 
@@ -52,7 +55,7 @@ public class Product {
 
     public static Product of(Long id, Long companyId, Long baseProductId, String name, long price,
                              String memo, String createdAt, int sortOrder, boolean enabled,
-                             ProductCategory category) {
+                             ProductCategory category, boolean deleted, LocalDateTime deletedAt) {
         Product p = new Product();
         p.id = id;
         p.companyId = companyId;
@@ -64,6 +67,8 @@ public class Product {
         p.sortOrder = sortOrder;
         p.enabled = enabled;
         p.category = category;
+        p.deleted = deleted;
+        p.deletedAt = deletedAt;
         return p;
     }
 
@@ -95,6 +100,17 @@ public class Product {
         this.category = base.getCategory();
     }
 
+    public void softDelete(LocalDateTime now) {
+        if (deleted) return;
+        this.deleted = true;
+        this.deletedAt = now;
+    }
+
+    public void restore() {
+        this.deleted = false;
+        this.deletedAt = null;
+    }
+
     public void requireOwn() {
         if (isBaseCopy()) throw new BusinessException(ProductErrorCode.PRODUCT_BASE_COPY_READONLY);
     }
@@ -117,4 +133,6 @@ public class Product {
     public int getSortOrder() { return sortOrder; }
     public boolean isEnabled() { return enabled; }
     public ProductCategory getCategory() { return category; }
+    public boolean isDeleted() { return deleted; }
+    public LocalDateTime getDeletedAt() { return deletedAt; }
 }

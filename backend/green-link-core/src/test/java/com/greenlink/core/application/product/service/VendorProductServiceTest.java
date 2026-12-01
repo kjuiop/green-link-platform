@@ -19,6 +19,7 @@ import com.greenlink.core.global.exception.BusinessException;
 import com.greenlink.core.global.exception.product.ProductErrorCode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -45,11 +46,11 @@ class VendorProductServiceTest {
     @InjectMocks VendorProductService service;
 
     private Product own(Long id, Long companyId) {
-        return Product.of(id, companyId, null, "자체상품", 30000, null, null, 0, true, ProductCategory.MEMORIAL);
+        return Product.of(id, companyId, null, "자체상품", 30000, null, null, 0, true, ProductCategory.MEMORIAL, false, null);
     }
 
     private Product copy(Long id, Long companyId, Long baseId) {
-        return Product.of(id, companyId, baseId, "기본상품", 50000, null, null, 0, true, ProductCategory.MEMORIAL);
+        return Product.of(id, companyId, baseId, "기본상품", 50000, null, null, 0, true, ProductCategory.MEMORIAL, false, null);
     }
 
     @Test
@@ -82,7 +83,7 @@ class VendorProductServiceTest {
         assertThatThrownBy(() -> service.deleteProduct(10L, 1L))
                 .isInstanceOfSatisfying(BusinessException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo(ProductErrorCode.PRODUCT_BASE_COPY_READONLY));
-        verify(productRepository, never()).delete(any());
+        verify(productRepository, never()).save(any());
     }
 
     @Test
@@ -91,7 +92,10 @@ class VendorProductServiceTest {
 
         service.deleteProduct(10L, 2L);
 
-        verify(productRepository).delete(2L);
+        ArgumentCaptor<Product> captor = ArgumentCaptor.forClass(Product.class);
+        verify(productRepository).save(captor.capture());
+        assertThat(captor.getValue().isDeleted()).isTrue();
+        assertThat(captor.getValue().getDeletedAt()).isNotNull();
     }
 
     @Test
@@ -99,7 +103,7 @@ class VendorProductServiceTest {
         given(productRepository.findByIdAndCompanyId(1L, 10L)).willReturn(Optional.of(copy(1L, 10L, 5L)));
         given(productRepository.save(any(Product.class))).willAnswer(inv -> inv.getArgument(0));
         given(baseProductRepository.findById(5L))
-                .willReturn(Optional.of(BaseProduct.of(5L, "기본상품", 50000, null, null, 0, ProductCategory.MEMORIAL)));
+                .willReturn(Optional.of(BaseProduct.of(5L, "기본상품", 50000, null, null, 0, ProductCategory.MEMORIAL, false, null)));
 
         VendorProductResult result = service.changeSetting(10L, 1L, 42000, false);
 
@@ -122,7 +126,7 @@ class VendorProductServiceTest {
         given(productRepository.search(10L, null, false, pageable))
                 .willReturn(new PageImpl<>(List.of(copy(1L, 10L, 5L), own(2L, 10L)), pageable, 2));
         given(baseProductRepository.findAllByIdIn(any()))
-                .willReturn(List.of(BaseProduct.of(5L, "기본상품", 55000, null, null, 0, ProductCategory.MEMORIAL)));
+                .willReturn(List.of(BaseProduct.of(5L, "기본상품", 55000, null, null, 0, ProductCategory.MEMORIAL, false, null)));
 
         var page = service.getProducts(10L, null, pageable);
 

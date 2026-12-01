@@ -16,6 +16,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
@@ -73,11 +74,14 @@ public class BaseProductService implements ManageBaseProductsUseCase {
     @Override
     @Transactional
     public void deleteBaseProduct(Long id) {
-        if (baseProductRepository.findById(id).isEmpty()) {
-            throw new BusinessException(ProductErrorCode.BASE_PRODUCT_NOT_FOUND);
-        }
-        productRepository.deleteAllByBaseProductId(id);
-        baseProductRepository.delete(id);
+        BaseProduct base = baseProductRepository.findById(id)
+                .orElseThrow(() -> new BusinessException(ProductErrorCode.BASE_PRODUCT_NOT_FOUND));
+        LocalDateTime now = LocalDateTime.now();
+        List<Product> copies = productRepository.findAllByBaseProductId(id);
+        copies.forEach(c -> c.softDelete(now));
+        productRepository.saveAll(copies);
+        base.softDelete(now);
+        baseProductRepository.save(base);
     }
 
     private BaseProductResult toResult(BaseProduct p) {

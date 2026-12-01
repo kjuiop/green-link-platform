@@ -55,7 +55,7 @@ public class ProductRepositoryAdapter implements ProductRepository {
 
     @Override
     public List<Product> findAllEnabledByCompanyId(Long companyId) {
-        return jpaRepository.findAllByCompanyIdAndEnabledTrueOrderBySortOrderAscIdAsc(companyId).stream()
+        return jpaRepository.findAllEnabledByCompanyId(companyId).stream()
                 .map(ProductJpaEntity::toDomain).toList();
     }
 
@@ -65,19 +65,15 @@ public class ProductRepositoryAdapter implements ProductRepository {
     }
 
     @Override
-    public void delete(Long id) {
-        jpaRepository.deleteById(id);
-    }
-
-    @Override
-    public void deleteAllByBaseProductId(Long baseProductId) {
-        jpaRepository.deleteAllByBaseProductId(baseProductId);
+    public List<Product> findDeletedBaseCopiesByCompanyId(Long companyId) {
+        return jpaRepository.findDeletedBaseCopiesByCompanyId(companyId).stream().map(ProductJpaEntity::toDomain).toList();
     }
 
     @Override
     public List<VendorMatch> findVendorMatches(ProductCategory category, Long baseProductId, String keyword) {
         BooleanBuilder where = new BooleanBuilder();
         where.and(productJpaEntity.enabled.isTrue());
+        where.and(productJpaEntity.isDeleted.isFalse());
         where.and(productJpaEntity.companyId.isNotNull());
         if (category != null) where.and(productJpaEntity.category.eq(category));
         if (baseProductId != null) where.and(productJpaEntity.baseProductId.eq(baseProductId));

@@ -43,7 +43,7 @@ class OrderItemPricerTest {
     }
 
     private Product product(Long id, long price, boolean enabled) {
-        return Product.of(id, COMPANY_ID, null, "상품" + id, price, null, null, 0, enabled, ProductCategory.MEMORIAL);
+        return Product.of(id, COMPANY_ID, null, "상품" + id, price, null, null, 0, enabled, ProductCategory.MEMORIAL, false, null);
     }
 
     @Test
