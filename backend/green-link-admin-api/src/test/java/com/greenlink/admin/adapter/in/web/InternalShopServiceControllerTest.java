@@ -34,7 +34,7 @@ class InternalShopServiceControllerTest {
     private static final String BODY = """
             {"externalRef":"shop-1","orderingCompanyId":7,"vendorCompanyId":1,
              "items":[{"productId":10,"quantity":2}],"expectedTotalAmount":106000,
-             "sido":"서울특별시","sigungu":"강남구","deliveryDate":"2026-12-24","address":"서울 강남구 1",
+             "sido":"서울특별시","sigungu":"강남구","deliveryDate":"2026-12-24","deliveryTimeType":"3시간이내","address":"서울 강남구 1",
              "ordererName":"주문자","ordererPhone":"010-1111-1111",
              "recipientName":"받는분","recipientPhone":"010-2222-2222","sendPhotoToOrderer":true}
             """;
@@ -103,6 +103,35 @@ class InternalShopServiceControllerTest {
                 .andExpect(status().isBadRequest());
 
         verify(placeOrder, never()).place(any());
+    }
+
+    private void assertBadRequest(String body) throws Exception {
+        mvc("s3cret").perform(post("/internal/shop/orders").header("X-Internal-Secret", "s3cret")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest());
+
+        verify(placeOrder, never()).place(any());
+    }
+
+    @Test
+    void deliveryTimeType이_없으면_400이다() throws Exception {
+        assertBadRequest(BODY.replace("\"deliveryTimeType\":\"3시간이내\",", ""));
+    }
+
+    @Test
+    void 컬럼_길이를_넘는_주소는_400이다() throws Exception {
+        assertBadRequest(BODY.replace("서울 강남구 1", "가".repeat(256)));
+    }
+
+    @Test
+    void 수량이_상한을_넘으면_400이다() throws Exception {
+        assertBadRequest(BODY.replace("\"quantity\":2", "\"quantity\":1000"));
+    }
+
+    @Test
+    void 주문_항목이_상한을_넘으면_400이다() throws Exception {
+        String items = String.join(",", java.util.Collections.nCopies(21, "{\"productId\":10,\"quantity\":1}"));
+        assertBadRequest(BODY.replace("{\"productId\":10,\"quantity\":2}", items));
     }
 
     @Test

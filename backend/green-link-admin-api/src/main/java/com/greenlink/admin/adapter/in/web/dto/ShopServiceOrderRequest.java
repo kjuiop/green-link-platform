@@ -2,6 +2,7 @@ package com.greenlink.admin.adapter.in.web.dto;
 
 import com.greenlink.core.application.shopservice.dto.PlaceShopOrderCommand;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -14,33 +15,33 @@ public record ShopServiceOrderRequest(
         @NotBlank @Size(max = 100) String externalRef,
         @NotNull Long orderingCompanyId,
         @NotNull Long vendorCompanyId,
-        @NotEmpty @Valid List<Item> items,
+        @NotEmpty @Size(max = 20) @Valid List<Item> items,
         @Min(0) Long expectedTotalAmount,
-        @NotBlank String sido,
-        @NotBlank String sigungu,
-        @NotBlank String deliveryDate,
-        String deliveryTimeType,
-        String deliveryTimeHour,
-        String deliveryTimeMinute,
-        String deliveryTimeCustom,
-        @NotBlank String address,
-        String addressDetail,
-        String eventType,
-        String placeName,
-        String roomName,
-        String eventInfo,
-        String ribbonLeft,
-        String ribbonRight,
-        String ribbonExtras,
-        @NotBlank String ordererName,
-        @NotBlank String ordererPhone,
-        @NotBlank String recipientName,
-        @NotBlank String recipientPhone,
+        @NotBlank @Size(max = 50) String sido,
+        @NotBlank @Size(max = 50) String sigungu,
+        @NotBlank @Size(max = 16) String deliveryDate,
+        @NotBlank @Size(max = 20) String deliveryTimeType,
+        @Size(max = 5) String deliveryTimeHour,
+        @Size(max = 5) String deliveryTimeMinute,
+        @Size(max = 100) String deliveryTimeCustom,
+        @NotBlank @Size(max = 255) String address,
+        @Size(max = 255) String addressDetail,
+        @Size(max = 20) String eventType,
+        @Size(max = 100) String placeName,
+        @Size(max = 100) String roomName,
+        @Size(max = 255) String eventInfo,
+        @Size(max = 100) String ribbonLeft,
+        @Size(max = 100) String ribbonRight,
+        @Size(max = 2000) String ribbonExtras,
+        @NotBlank @Size(max = 50) String ordererName,
+        @NotBlank @Size(max = 20) String ordererPhone,
+        @NotBlank @Size(max = 50) String recipientName,
+        @NotBlank @Size(max = 20) String recipientPhone,
         Boolean sendPhotoToOrderer,
         Boolean sendPhotoToRecipient,
-        String vendorMemo
+        @Size(max = 500) String vendorMemo
 ) {
-    public record Item(@NotNull Long productId, @Min(1) int quantity) {}
+    public record Item(@NotNull Long productId, @Min(1) @Max(999) int quantity) {}
 
     public PlaceShopOrderCommand toCommand() {
         return new PlaceShopOrderCommand(
