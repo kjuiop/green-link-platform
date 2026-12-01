@@ -14,5 +14,4 @@ public interface BaseProductRepository {
     Page<BaseProduct> findAll(Pageable pageable);
     List<BaseProduct> findAll();
     List<BaseProduct> findAllByIdIn(Collection<Long> ids);
-    void delete(Long id);
 }

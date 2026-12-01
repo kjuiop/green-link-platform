@@ -1,5 +1,7 @@
 package com.greenlink.core.domain.product.model;
 
+import java.time.LocalDateTime;
+
 public class BaseProduct {
 
     private Long id;
@@ -9,6 +11,8 @@ public class BaseProduct {
     private String createdAt;
     private int sortOrder;
     private ProductCategory category;
+    private boolean deleted;
+    private LocalDateTime deletedAt;
 
     private BaseProduct() {}
 
@@ -25,7 +29,7 @@ public class BaseProduct {
     }
 
     public static BaseProduct of(Long id, String name, long price, String memo, String createdAt, int sortOrder,
-                                 ProductCategory category) {
+                                 ProductCategory category, boolean deleted, LocalDateTime deletedAt) {
         BaseProduct p = new BaseProduct();
         p.id = id;
         p.name = name;
@@ -34,6 +38,8 @@ public class BaseProduct {
         p.createdAt = createdAt;
         p.sortOrder = sortOrder;
         p.category = category;
+        p.deleted = deleted;
+        p.deletedAt = deletedAt;
         return p;
     }
 
@@ -45,6 +51,12 @@ public class BaseProduct {
         this.memo = memo;
         this.sortOrder = sortOrder;
         this.category = category;
+    }
+
+    public void softDelete(LocalDateTime now) {
+        if (deleted) return;
+        this.deleted = true;
+        this.deletedAt = now;
     }
 
     private static void requireCategory(ProductCategory category) {
@@ -62,4 +74,6 @@ public class BaseProduct {
     public String getCreatedAt() { return createdAt; }
     public int getSortOrder() { return sortOrder; }
     public ProductCategory getCategory() { return category; }
+    public boolean isDeleted() { return deleted; }
+    public LocalDateTime getDeletedAt() { return deletedAt; }
 }

@@ -20,6 +20,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -87,7 +88,8 @@ public class VendorProductService implements ManageVendorProductsUseCase, Search
     public void deleteProduct(Long companyId, Long productId) {
         Product product = find(companyId, productId);
         product.requireOwn();
-        productRepository.delete(product.getId());
+        product.softDelete(LocalDateTime.now());
+        productRepository.save(product);
     }
 
     @Override

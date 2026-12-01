@@ -3,7 +3,6 @@ package com.greenlink.admin.adapter.out.persistence.product;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -12,24 +11,30 @@ import java.util.Optional;
 
 public interface ProductJpaRepository extends JpaRepository<ProductJpaEntity, Long> {
 
-    Optional<ProductJpaEntity> findByIdAndCompanyId(Long id, Long companyId);
+    @Query("select p from ProductJpaEntity p where p.id = :id and p.companyId = :companyId and p.isDeleted = false")
+    Optional<ProductJpaEntity> findByIdAndCompanyId(@Param("id") Long id, @Param("companyId") Long companyId);
 
+    // 삭제된 복사본도 포함한다: 기본상품 수정이 삭제된 복사본에도 반영되어야 복구 시 값이 어긋나지 않는다.
     List<ProductJpaEntity> findAllByBaseProductId(Long baseProductId);
 
-    List<ProductJpaEntity> findAllByCompanyIdAndEnabledTrueOrderBySortOrderAscIdAsc(Long companyId);
+    @Query("select p from ProductJpaEntity p where p.companyId = :companyId and p.enabled = true and p.isDeleted = false "
+            + "order by p.sortOrder asc, p.id asc")
+    List<ProductJpaEntity> findAllEnabledByCompanyId(@Param("companyId") Long companyId);
 
     @Query("select p from ProductJpaEntity p where p.companyId = :companyId "
             + "and (:keyword is null or p.name like concat('%', :keyword, '%')) "
+            + "and p.isDeleted = false "
             + "and (:enabledOnly = false or p.enabled = true)")
     Page<ProductJpaEntity> search(@Param("companyId") Long companyId,
                                   @Param("keyword") String keyword,
                                   @Param("enabledOnly") boolean enabledOnly,
                                   Pageable pageable);
 
-    @Query("select p.baseProductId from ProductJpaEntity p where p.companyId = :companyId and p.baseProductId is not null")
+    @Query("select p.baseProductId from ProductJpaEntity p "
+            + "where p.companyId = :companyId and p.baseProductId is not null and p.isDeleted = false")
     List<Long> findBaseProductIdsByCompanyId(@Param("companyId") Long companyId);
 
-    @Modifying
-    @Query("delete from ProductJpaEntity p where p.baseProductId = :baseProductId")
-    void deleteAllByBaseProductId(@Param("baseProductId") Long baseProductId);
+    @Query("select p from ProductJpaEntity p "
+            + "where p.companyId = :companyId and p.baseProductId is not null and p.isDeleted = true")
+    List<ProductJpaEntity> findDeletedBaseCopiesByCompanyId(@Param("companyId") Long companyId);
 }

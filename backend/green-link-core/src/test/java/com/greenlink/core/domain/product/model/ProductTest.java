@@ -4,13 +4,15 @@ import com.greenlink.core.global.exception.BusinessException;
 import com.greenlink.core.global.exception.product.ProductErrorCode;
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalDateTime;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ProductTest {
 
     private BaseProduct base(long price) {
-        return BaseProduct.of(1L, "근조화환 3단", price, "메모", null, 1, ProductCategory.MEMORIAL);
+        return BaseProduct.of(1L, "근조화환 3단", price, "메모", null, 1, ProductCategory.MEMORIAL, false, null);
     }
 
     @Test
@@ -61,7 +63,7 @@ class ProductTest {
         Product copy = Product.copyOf(10L, base(50000));
         copy.changeSetting(45000, true);
 
-        copy.applyBaseUpdate(BaseProduct.of(1L, "새이름", 99000, "새메모", null, 7, ProductCategory.MEMORIAL));
+        copy.applyBaseUpdate(BaseProduct.of(1L, "새이름", 99000, "새메모", null, 7, ProductCategory.MEMORIAL, false, null));
 
         assertThat(copy.getName()).isEqualTo("새이름");
         assertThat(copy.getMemo()).isEqualTo("새메모");
@@ -96,8 +98,43 @@ class ProductTest {
     void 기본_상품_종류가_바뀌면_복사본에도_반영된다() {
         Product copy = Product.copyOf(10L, base(50000));
 
-        copy.applyBaseUpdate(BaseProduct.of(1L, "근조화환 3단", 50000, "메모", null, 1, ProductCategory.ANNIVERSARY));
+        copy.applyBaseUpdate(BaseProduct.of(1L, "근조화환 3단", 50000, "메모", null, 1, ProductCategory.ANNIVERSARY, false, null));
 
         assertThat(copy.getCategory()).isEqualTo(ProductCategory.ANNIVERSARY);
+    }
+
+    @Test
+    void 소프트_삭제는_삭제여부와_삭제시각을_함께_기록한다() {
+        Product product = Product.createOwn(10L, "상품", 1000, null, 0, ProductCategory.MEMORIAL);
+        LocalDateTime now = LocalDateTime.of(2026, 12, 1, 9, 0);
+
+        product.softDelete(now);
+
+        assertThat(product.isDeleted()).isTrue();
+        assertThat(product.getDeletedAt()).isEqualTo(now);
+    }
+
+    @Test
+    void 이미_삭제된_상품을_다시_삭제해도_삭제시각은_유지된다() {
+        Product product = Product.createOwn(10L, "상품", 1000, null, 0, ProductCategory.MEMORIAL);
+        LocalDateTime first = LocalDateTime.of(2026, 12, 1, 9, 0);
+        product.softDelete(first);
+
+        product.softDelete(first.plusDays(1));
+
+        assertThat(product.getDeletedAt()).isEqualTo(first);
+    }
+
+    @Test
+    void 복구하면_삭제여부와_삭제시각이_초기화되고_값은_유지된다() {
+        Product product = Product.createOwn(10L, "상품", 1000, null, 0, ProductCategory.MEMORIAL);
+        product.softDelete(LocalDateTime.of(2026, 12, 1, 9, 0));
+
+        product.restore();
+
+        assertThat(product.isDeleted()).isFalse();
+        assertThat(product.getDeletedAt()).isNull();
+        assertThat(product.getName()).isEqualTo("상품");
+        assertThat(product.getPrice()).isEqualTo(1000);
     }
 }
