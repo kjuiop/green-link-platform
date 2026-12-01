@@ -2,6 +2,7 @@ package com.greenlink.shop.adapter.in.web;
 
 import com.greenlink.shop.adapter.in.web.dto.BrandRequest;
 import com.greenlink.shop.adapter.in.web.dto.BrandResponse;
+import com.greenlink.shop.adapter.in.web.dto.BrandSlugRequest;
 import com.greenlink.shop.security.ShopPrincipal;
 import com.greenlink.shopcore.application.brand.usecase.BrandManagementUseCase;
 import jakarta.validation.Valid;
@@ -47,6 +48,12 @@ public class BrandController {
     public BrandResponse rename(@PathVariable Long id, @Valid @RequestBody BrandRequest request,
                                 @AuthenticationPrincipal ShopPrincipal principal) {
         return BrandResponse.from(brandUseCase.rename(principal.toActor(), id, request.name()));
+    }
+
+    @PatchMapping("/{id}/slug")
+    public BrandResponse updateSlug(@PathVariable Long id, @Valid @RequestBody BrandSlugRequest request,
+                                    @AuthenticationPrincipal ShopPrincipal principal) {
+        return BrandResponse.from(brandUseCase.updateSlug(principal.toActor(), id, request.slug()));
     }
 
     @DeleteMapping("/{id}")

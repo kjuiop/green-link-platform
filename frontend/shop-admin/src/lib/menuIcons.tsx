@@ -1,5 +1,6 @@
 import { createElement } from 'react'
 import {
+  Boxes,
   Building2,
   LayoutDashboard,
   Link2,
@@ -17,6 +18,7 @@ export const ICON_MAP: Record<string, LucideIcon> = {
   dashboard: LayoutDashboard,
   orders: ShoppingCart,
   products: Package,
+  'onurim-products': Boxes,
   shop: Store,
   settings: Settings,
   brands: Tag,
