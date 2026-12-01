@@ -51,7 +51,7 @@ class ShopOrderWriterTest {
 
     @BeforeEach
     void setUp() {
-        writer = new ShopOrderWriter(new ShopOrderingCompanyAllowlist("7"), vendorResolver, orderItemPricer,
+        writer = new ShopOrderWriter(new ShopOrderingCompanyAllowlist((companyId, feature) -> Long.valueOf(7L).equals(companyId)), vendorResolver, orderItemPricer,
                 createOrderUseCase, linkRepository);
         vendorCompany = Company.of(VENDOR_COMPANY, null, "가게", "대표", "02", null, "서울", "", CompanyType.VENDOR,
                 CompanyStatus.ACTIVE, true, null, null, null, null, null, BusinessStatus.OPEN, 3000);

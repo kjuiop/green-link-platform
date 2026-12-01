@@ -384,6 +384,7 @@ public class VendorService implements GetVendorsUseCase, GetVendorUseCase,
         }
         return new VendorResult(
             admin.getId(),
+            company != null ? company.getId() : null,
             company != null ? company.getCompanyName() : null,
             company != null ? company.getBusinessNo() : null,
             company != null ? company.getFaxNumber() : null,

@@ -52,6 +52,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/admin/onurim-applications", "/api/admin/onurim-applications/**").hasRole("SUPER_ADMIN")
                 .requestMatchers("/api/admin/customer-orders", "/api/admin/customer-orders/**").hasAnyRole("SUPER_ADMIN", "ORDERING")
                 .requestMatchers("/api/admin/settings/settlements", "/api/admin/settings/settlements/**").hasRole("SUPER_ADMIN")
+                .requestMatchers("/api/admin/companies", "/api/admin/companies/**").hasRole("SUPER_ADMIN")
                 .requestMatchers("/api/admin/**").hasAnyRole("SUPER_ADMIN", "ORDERING")
                 .requestMatchers("/api/member/**").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/menus/by-role").authenticated()

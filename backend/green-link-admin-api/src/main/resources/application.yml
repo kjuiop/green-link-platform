@@ -59,9 +59,6 @@ shop:
   internal:
     # shop-api가 온우림 계정 검증을 호출할 때 쓰는 공유 시크릿. 비우면 내부 엔드포인트 비활성
     secret: ${SHOP_INTERNAL_SECRET:}
-  service:
-    # shop이 대리 발주할 수 있는 발주사 id(콤마 구분). 비우면 서비스 API 발주가 모두 거절됨
-    allowed-ordering-company-ids: ${SHOP_SERVICE_ALLOWED_ORDERING_COMPANY_IDS:}
 
 app:
   portal-base-url: ${PORTAL_BASE_URL:https://green-link-platform.vercel.app}

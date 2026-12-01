@@ -36,7 +36,7 @@ class ShopOrderStatusServiceTest {
     @BeforeEach
     void setUp() {
         service = new ShopOrderStatusService(linkRepository, orderRepository, companyRepository,
-                new ShopOrderingCompanyAllowlist("7"));
+                new ShopOrderingCompanyAllowlist((companyId, feature) -> Long.valueOf(7L).equals(companyId)));
     }
 
     @Test
