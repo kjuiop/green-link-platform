@@ -212,6 +212,16 @@ class BrandSaleSettingManagementServiceTest {
         assertBulkInvalid(percent(3L, null, "1001", false));
         assertBulkInvalid(new BulkMarginCommand(3L, null, null, new BigDecimal("10"), false));
         assertBulkInvalid(new BulkMarginCommand(3L, null, Mode.FIXED, null, false));
+        assertBulkInvalid(new BulkMarginCommand(3L, null, Mode.FIXED, new BigDecimal("1000000001"), false));
+        assertBulkInvalid(new BulkMarginCommand(3L, null, Mode.FIXED, new BigDecimal("99999999999999999999"), false));
+    }
+
+    @Test
+    void 계산_결과가_판매금액_상한을_넘으면_거부된다() {
+        given(repository.findAllByBrandId(1L)).willReturn(List.of(setting(1, 3, "A", 53000, null, false, false, true)));
+
+        assertBulkInvalid(new BulkMarginCommand(3L, null, Mode.FIXED, new BigDecimal("999990000"), false));
+        verify(repository, never()).saveAll(anyCollection());
     }
 
     private void assertBulkInvalid(BulkMarginCommand command) {

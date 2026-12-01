@@ -31,6 +31,7 @@ public class BrandSaleSettingManagementService implements BrandSaleSettingManage
 
     private static final BigDecimal MAX_PERCENT = BigDecimal.valueOf(1000);
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
+    private static final long MAX_SALE_PRICE = 1_000_000_000L;
 
     private static final Comparator<BrandSaleSetting> LIST_ORDER = Comparator
         .comparing((BrandSaleSetting s) -> s.getVendorName() == null ? "" : s.getVendorName())
@@ -119,6 +120,9 @@ public class BrandSaleSettingManagementService implements BrandSaleSettingManage
         List<BulkMarginPreview.Item> items = new ArrayList<>();
         for (BrandSaleSetting s : targets) {
             long newPrice = computePrice(s.getOnurimPrice(), command);
+            if (newPrice > MAX_SALE_PRICE) {
+                throw new ShopBusinessException(ShopErrorCode.SALE_SETTING_BULK_INVALID);
+            }
             newPrices.put(s.getId(), newPrice);
             items.add(new BulkMarginPreview.Item(s.getId(), s.getName(), s.getOnurimPrice(), s.getSalePrice(), newPrice));
         }
@@ -141,6 +145,7 @@ public class BrandSaleSettingManagementService implements BrandSaleSettingManage
         boolean byIds = command.saleSettingIds() != null && !command.saleSettingIds().isEmpty();
         if (byVendor == byIds || command.mode() == null || command.value() == null
             || command.value().signum() <= 0
+            || command.value().compareTo(BigDecimal.valueOf(MAX_SALE_PRICE)) > 0
             || (command.mode() == BulkMarginCommand.Mode.PERCENT && command.value().compareTo(MAX_PERCENT) > 0)) {
             throw new ShopBusinessException(ShopErrorCode.SALE_SETTING_BULK_INVALID);
         }
