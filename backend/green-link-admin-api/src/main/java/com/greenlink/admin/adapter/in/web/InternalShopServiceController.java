@@ -2,10 +2,13 @@ package com.greenlink.admin.adapter.in.web;
 
 import com.greenlink.admin.adapter.in.web.dto.ShopServiceOrderRequest;
 import com.greenlink.admin.security.InternalSecretVerifier;
+import com.greenlink.core.application.shopservice.dto.ShopCatalogProductPage;
+import com.greenlink.core.application.shopservice.dto.ShopCatalogVendorResult;
 import com.greenlink.core.application.shopservice.dto.ShopOrderResult;
 import com.greenlink.core.application.shopservice.dto.ShopOrderStatusResult;
 import com.greenlink.core.application.shopservice.dto.ShopProductResult;
 import com.greenlink.core.application.shopservice.dto.ShopVendorResult;
+import com.greenlink.core.application.shopservice.usecase.GetShopCatalogSnapshotUseCase;
 import com.greenlink.core.application.shopservice.usecase.GetShopCatalogUseCase;
 import com.greenlink.core.application.shopservice.usecase.GetShopOrderStatusUseCase;
 import com.greenlink.core.application.shopservice.usecase.PlaceShopOrderUseCase;
@@ -23,15 +26,18 @@ public class InternalShopServiceController {
 
     private final InternalSecretVerifier secretVerifier;
     private final GetShopCatalogUseCase catalogUseCase;
+    private final GetShopCatalogSnapshotUseCase snapshotUseCase;
     private final PlaceShopOrderUseCase placeOrderUseCase;
     private final GetShopOrderStatusUseCase statusUseCase;
 
     public InternalShopServiceController(InternalSecretVerifier secretVerifier,
                                          GetShopCatalogUseCase catalogUseCase,
+                                         GetShopCatalogSnapshotUseCase snapshotUseCase,
                                          PlaceShopOrderUseCase placeOrderUseCase,
                                          GetShopOrderStatusUseCase statusUseCase) {
         this.secretVerifier = secretVerifier;
         this.catalogUseCase = catalogUseCase;
+        this.snapshotUseCase = snapshotUseCase;
         this.placeOrderUseCase = placeOrderUseCase;
         this.statusUseCase = statusUseCase;
     }
@@ -49,6 +55,22 @@ public class InternalShopServiceController {
                                             @PathVariable Long companyId) {
         secretVerifier.require(secret);
         return catalogUseCase.getProducts(companyId);
+    }
+
+    @GetMapping("/catalog/vendors")
+    public List<ShopCatalogVendorResult> catalogVendors(
+            @RequestHeader(value = SECRET_HEADER, required = false) String secret) {
+        secretVerifier.require(secret);
+        return snapshotUseCase.getVendors();
+    }
+
+    @GetMapping("/catalog/products")
+    public ShopCatalogProductPage catalogProducts(
+            @RequestHeader(value = SECRET_HEADER, required = false) String secret,
+            @RequestParam(defaultValue = "0") long afterId,
+            @RequestParam(defaultValue = "200") int size) {
+        secretVerifier.require(secret);
+        return snapshotUseCase.getProducts(afterId, size);
     }
 
     @PostMapping("/orders")
