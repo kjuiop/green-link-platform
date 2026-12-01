@@ -16,6 +16,8 @@ public interface ProductJpaRepository extends JpaRepository<ProductJpaEntity, Lo
 
     List<ProductJpaEntity> findAllByBaseProductId(Long baseProductId);
 
+    List<ProductJpaEntity> findAllByCompanyIdAndEnabledTrueOrderBySortOrderAscIdAsc(Long companyId);
+
     @Query("select p from ProductJpaEntity p where p.companyId = :companyId "
             + "and (:keyword is null or p.name like concat('%', :keyword, '%')) "
             + "and (:enabledOnly = false or p.enabled = true)")

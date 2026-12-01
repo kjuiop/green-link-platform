@@ -54,6 +54,12 @@ public class ProductRepositoryAdapter implements ProductRepository {
     }
 
     @Override
+    public List<Product> findAllEnabledByCompanyId(Long companyId) {
+        return jpaRepository.findAllByCompanyIdAndEnabledTrueOrderBySortOrderAscIdAsc(companyId).stream()
+                .map(ProductJpaEntity::toDomain).toList();
+    }
+
+    @Override
     public List<Long> findBaseProductIdsByCompanyId(Long companyId) {
         return jpaRepository.findBaseProductIdsByCompanyId(companyId);
     }
