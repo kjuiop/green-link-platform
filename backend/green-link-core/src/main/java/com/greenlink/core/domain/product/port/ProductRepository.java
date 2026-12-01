@@ -16,6 +16,8 @@ public interface ProductRepository {
     List<Product> findAllByBaseProductId(Long baseProductId);
     List<Product> findAllEnabledByCompanyId(Long companyId);
     List<Long> findBaseProductIdsByCompanyId(Long companyId);
+    /** shop 동기화 전용. 삭제된 상품도 포함하므로 일반 조회에 쓰지 않는다. */
+    List<Product> findAllOwnedIncludingDeletedAfterId(long afterId, int limit);
     List<Product> findDeletedBaseCopiesByCompanyId(Long companyId);
     List<VendorMatch> findVendorMatches(ProductCategory category, Long baseProductId, String keyword);
 

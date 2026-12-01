@@ -30,6 +30,9 @@ public interface ProductJpaRepository extends JpaRepository<ProductJpaEntity, Lo
                                   @Param("enabledOnly") boolean enabledOnly,
                                   Pageable pageable);
 
+    @Query("select p from ProductJpaEntity p where p.companyId is not null and p.id > :afterId order by p.id asc")
+    List<ProductJpaEntity> findOwnedIncludingDeletedAfterId(@Param("afterId") long afterId, Pageable pageable);
+
     @Query("select p.baseProductId from ProductJpaEntity p "
             + "where p.companyId = :companyId and p.baseProductId is not null and p.isDeleted = false")
     List<Long> findBaseProductIdsByCompanyId(@Param("companyId") Long companyId);

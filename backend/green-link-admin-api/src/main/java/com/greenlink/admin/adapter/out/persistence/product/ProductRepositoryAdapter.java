@@ -7,6 +7,7 @@ import com.querydsl.core.BooleanBuilder;
 import com.querydsl.core.Tuple;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 
@@ -62,6 +63,12 @@ public class ProductRepositoryAdapter implements ProductRepository {
     @Override
     public List<Long> findBaseProductIdsByCompanyId(Long companyId) {
         return jpaRepository.findBaseProductIdsByCompanyId(companyId);
+    }
+
+    @Override
+    public List<Product> findAllOwnedIncludingDeletedAfterId(long afterId, int limit) {
+        return jpaRepository.findOwnedIncludingDeletedAfterId(afterId, PageRequest.of(0, limit))
+                .stream().map(ProductJpaEntity::toDomain).toList();
     }
 
     @Override

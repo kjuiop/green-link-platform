@@ -3,8 +3,11 @@ package com.greenlink.admin.adapter.in.web;
 import com.greenlink.admin.global.exception.GlobalExceptionHandler;
 import com.greenlink.admin.security.InternalSecretVerifier;
 import com.greenlink.core.application.shopservice.dto.PlaceShopOrderCommand;
+import com.greenlink.core.application.shopservice.dto.ShopCatalogProductPage;
+import com.greenlink.core.application.shopservice.dto.ShopCatalogVendorResult;
 import com.greenlink.core.application.shopservice.dto.ShopOrderResult;
 import com.greenlink.core.application.shopservice.dto.ShopProductResult;
+import com.greenlink.core.application.shopservice.usecase.GetShopCatalogSnapshotUseCase;
 import com.greenlink.core.application.shopservice.usecase.GetShopCatalogUseCase;
 import com.greenlink.core.application.shopservice.usecase.GetShopOrderStatusUseCase;
 import com.greenlink.core.application.shopservice.usecase.PlaceShopOrderUseCase;
@@ -40,12 +43,13 @@ class InternalShopServiceControllerTest {
             """;
 
     private final GetShopCatalogUseCase catalog = mock(GetShopCatalogUseCase.class);
+    private final GetShopCatalogSnapshotUseCase snapshot = mock(GetShopCatalogSnapshotUseCase.class);
     private final PlaceShopOrderUseCase placeOrder = mock(PlaceShopOrderUseCase.class);
     private final GetShopOrderStatusUseCase status = mock(GetShopOrderStatusUseCase.class);
 
     private MockMvc mvc(String secret) {
         return MockMvcBuilders.standaloneSetup(
-                        new InternalShopServiceController(new InternalSecretVerifier(secret), catalog, placeOrder, status))
+                        new InternalShopServiceController(new InternalSecretVerifier(secret), catalog, snapshot, placeOrder, status))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }
@@ -63,6 +67,53 @@ class InternalShopServiceControllerTest {
     void 시크릿이_틀리면_403이다() throws Exception {
         mvc("s3cret").perform(get("/internal/shop/orders/shop-1").header("X-Internal-Secret", "bad"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void 카탈로그_스냅샷은_시크릿이_없으면_403이고_유스케이스를_호출하지_않는다() throws Exception {
+        mvc("s3cret").perform(get("/internal/shop/catalog/products")).andExpect(status().isForbidden());
+        mvc("s3cret").perform(get("/internal/shop/catalog/vendors").header("X-Internal-Secret", "bad"))
+                .andExpect(status().isForbidden());
+
+        verify(snapshot, never()).getProducts(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyInt());
+        verify(snapshot, never()).getVendors();
+    }
+
+    @Test
+    void 카탈로그_상품_스냅샷은_파라미터를_전달하고_수수료_필드를_노출하지_않는다() throws Exception {
+        given(snapshot.getProducts(5L, 2)).willReturn(new ShopCatalogProductPage(
+                List.of(new ShopCatalogProductPage.Item(10L, 1L, "근조화환", 53000, true, false, true, "MEMORIAL", 1, "메모")), 10L));
+
+        mvc("s3cret").perform(get("/internal/shop/catalog/products?afterId=5&size=2").header("X-Internal-Secret", "s3cret"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].productId").value(10))
+                .andExpect(jsonPath("$.items[0].price").value(53000))
+                .andExpect(jsonPath("$.items[0].deleted").value(false))
+                .andExpect(jsonPath("$.items[0].vendorFee").doesNotExist())
+                .andExpect(jsonPath("$.items[0].fee").doesNotExist())
+                .andExpect(jsonPath("$.nextAfterId").value(10));
+    }
+
+    @Test
+    void 카탈로그_상품_스냅샷의_기본_파라미터는_afterId_0_size_200이다() throws Exception {
+        given(snapshot.getProducts(0L, 200)).willReturn(new ShopCatalogProductPage(List.of(), null));
+
+        mvc("s3cret").perform(get("/internal/shop/catalog/products").header("X-Internal-Secret", "s3cret"))
+                .andExpect(status().isOk());
+
+        verify(snapshot).getProducts(0L, 200);
+    }
+
+    @Test
+    void 카탈로그_수주사_스냅샷을_돌려준다() throws Exception {
+        given(snapshot.getVendors()).willReturn(List.of(new ShopCatalogVendorResult(1L, "가게A", false,
+                List.of(new ShopCatalogVendorResult.Region("서울특별시", "전체")))));
+
+        mvc("s3cret").perform(get("/internal/shop/catalog/vendors").header("X-Internal-Secret", "s3cret"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].companyId").value(1))
+                .andExpect(jsonPath("$[0].available").value(false))
+                .andExpect(jsonPath("$[0].regions[0].sido").value("서울특별시"));
     }
 
     @Test
