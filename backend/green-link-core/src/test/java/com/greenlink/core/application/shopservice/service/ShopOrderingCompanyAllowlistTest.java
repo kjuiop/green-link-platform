@@ -1,28 +1,43 @@
 package com.greenlink.core.application.shopservice.service;
 
+import com.greenlink.core.application.companyfeature.usecase.CheckCompanyFeatureUseCase;
+import com.greenlink.core.domain.companyfeature.model.CompanyFeature;
 import com.greenlink.core.global.exception.BusinessException;
+import com.greenlink.core.global.exception.shopservice.ShopServiceErrorCode;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
 
 class ShopOrderingCompanyAllowlistTest {
 
+    private final CheckCompanyFeatureUseCase features = mock(CheckCompanyFeatureUseCase.class);
+    private final ShopOrderingCompanyAllowlist allowlist = new ShopOrderingCompanyAllowlist(features);
+
     @Test
-    void 콤마로_구분한_id만_허용한다() {
-        ShopOrderingCompanyAllowlist allowlist = new ShopOrderingCompanyAllowlist(" 7, 9 ");
+    void SHOP_ORDER_기능이_켜진_회사만_허용한다() {
+        given(features.isEnabled(7L, CompanyFeature.SHOP_ORDER)).willReturn(true);
+        given(features.isEnabled(8L, CompanyFeature.SHOP_ORDER)).willReturn(false);
 
         assertThat(allowlist.contains(7L)).isTrue();
-        assertThat(allowlist.contains(9L)).isTrue();
         assertThat(allowlist.contains(8L)).isFalse();
-        assertThat(allowlist.contains(null)).isFalse();
+        allowlist.require(7L);
     }
 
     @Test
-    void 설정이_비어_있으면_모두_거절한다() {
-        ShopOrderingCompanyAllowlist allowlist = new ShopOrderingCompanyAllowlist("");
+    void 기능이_꺼진_회사는_SHOPSVC_001로_거절한다() {
+        given(features.isEnabled(8L, CompanyFeature.SHOP_ORDER)).willReturn(false);
 
-        assertThat(allowlist.contains(1L)).isFalse();
-        assertThatThrownBy(() -> allowlist.require(1L)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> allowlist.require(8L))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ShopServiceErrorCode.ORDERING_COMPANY_NOT_ALLOWED));
+    }
+
+    @Test
+    void 회사_id가_null이면_거절한다() {
+        assertThat(allowlist.contains(null)).isFalse();
+        assertThatThrownBy(() -> allowlist.require(null)).isInstanceOf(BusinessException.class);
     }
 }

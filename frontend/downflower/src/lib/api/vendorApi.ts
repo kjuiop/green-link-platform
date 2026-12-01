@@ -4,6 +4,7 @@ import { authHeaders, authBearerHeader, fetchWithAuth } from './fetchWithAuth'
 
 type BackendVendor = {
   id: number
+  companyId?: number
   companyName: string
   businessNo?: string
   faxNumber?: string
@@ -64,6 +65,7 @@ type UpdateVendorPayload = {
 function toFrontend(v: BackendVendor): Vendor {
   return {
     id: String(v.id),
+    companyId: v.companyId ?? undefined,
     name: v.companyName,
     businessNumber: v.businessNo ?? undefined,
     faxNumber: v.faxNumber ?? undefined,

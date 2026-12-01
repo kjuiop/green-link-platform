@@ -50,7 +50,7 @@ class VendorSignupWithDocumentsServiceTest {
     }
 
     private VendorResult vendor(String businessRegUrl, String bankBookUrl) {
-        return new VendorResult(10L, "테스트꽃집", "123-45-67890", null, null, "홍길동", "010-1234-5678",
+        return new VendorResult(10L, 5L, "테스트꽃집", "123-45-67890", null, null, "홍길동", "010-1234-5678",
                 null, null, null, "vendor01", "PENDING", null, "VENDOR", List.of(), List.of(),
                 businessRegUrl, bankBookUrl, null, null, null, null);
     }

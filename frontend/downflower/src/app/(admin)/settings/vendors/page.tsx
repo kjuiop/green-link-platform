@@ -11,6 +11,7 @@ import { Vendor, VendorStatus, CompanyType, BusinessStatus, RegionDto } from '@/
 import RegionSelector from '@/components/vendor/RegionSelector'
 import { PageResult } from '@/types/page'
 import { fetchVendorsPaged, createVendor, updateVendor, updateVendorStatus, deleteVendor, uploadVendorDocument, changeVendorPassword } from '@/lib/api/vendorApi'
+import { fetchCompanyFeatures, updateCompanyFeature, type CompanyFeature } from '@/lib/api/companyFeatureApi'
 import { Search } from 'lucide-react'
 
 const PAGE_SIZE = 20
@@ -87,6 +88,9 @@ export default function VendorsPage() {
   const [businessRegUrl, setBusinessRegUrl] = useState<string | null>(null)
   const [bankBookUrl, setBankBookUrl] = useState<string | null>(null)
   const [docUploading, setDocUploading] = useState<'businessReg' | 'bankBook' | null>(null)
+  const [features, setFeatures] = useState<CompanyFeature[]>([])
+  const [featuresError, setFeaturesError] = useState('')
+  const [featureSaving, setFeatureSaving] = useState<string | null>(null)
 
   const load = useCallback((status: FilterStatus, p: number) => {
     setLoading(true)
@@ -207,7 +211,28 @@ export default function VendorsPage() {
     setNewPassword('')
     setBusinessRegUrl(vendor.businessRegUrl ?? null)
     setBankBookUrl(vendor.bankBookUrl ?? null)
+    setFeatures([])
+    setFeaturesError('')
+    if (vendor.companyId != null) {
+      fetchCompanyFeatures(vendor.companyId)
+        .then(setFeatures)
+        .catch((e) => setFeaturesError(e instanceof Error ? e.message : '기능 허용 정보를 불러오지 못했습니다.'))
+    }
     setModalOpen(true)
+  }
+
+  const toggleFeature = async (feature: CompanyFeature) => {
+    if (!editTarget || editTarget.companyId == null) return
+    setFeatureSaving(feature.code)
+    setFeaturesError('')
+    try {
+      const updated = await updateCompanyFeature(editTarget.companyId, feature.code, !feature.enabled)
+      setFeatures((prev) => prev.map((f) => (f.code === updated.code ? updated : f)))
+    } catch (e) {
+      setFeaturesError(e instanceof Error ? e.message : '기능 허용 변경에 실패했습니다.')
+    } finally {
+      setFeatureSaving(null)
+    }
   }
 
   const handleDocUpload = async (type: 'businessReg' | 'bankBook', file: File) => {
@@ -688,6 +713,31 @@ export default function VendorsPage() {
                       <option value="OPEN">영업중</option>
                       <option value="CLOSED">휴무중</option>
                     </select>
+                  </div>
+                  <div className="col-span-1 space-y-2 sm:col-span-2">
+                    <p className="text-sm font-medium text-gray-700">기능 허용</p>
+                    <p className="text-xs text-gray-500">토글은 저장 버튼과 별개로 즉시 반영됩니다.</p>
+                    {features.map((f) => (
+                      <label
+                        key={f.code}
+                        className={`flex items-center justify-between rounded-md border px-3 py-2 text-sm ${
+                          f.available ? '' : 'bg-gray-50 text-gray-400'
+                        }`}
+                      >
+                        <span>
+                          {f.label}
+                          {!f.available && <span className="ml-2 text-xs">(이 회사 유형에서는 사용할 수 없음)</span>}
+                        </span>
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 accent-green-700"
+                          checked={f.enabled}
+                          disabled={featureSaving === f.code || (!f.available && !f.enabled)}
+                          onChange={() => toggleFeature(f)}
+                        />
+                      </label>
+                    ))}
+                    {featuresError && <p className="text-xs text-red-600">{featuresError}</p>}
                   </div>
                 </>
               )}
