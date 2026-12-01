@@ -10,5 +10,8 @@ public interface ShopBrandRepository {
     List<ShopBrand> findAll();
     List<ShopBrand> findAllByCompanyId(Long companyId);
     boolean existsByCompanyIdAndName(Long companyId, String name);
+    boolean existsBySlug(String slug);
+    Optional<ShopBrand> findBySlug(String slug);
+    List<ShopBrand> findAllWithSlug();
     ShopBrand save(ShopBrand brand);
 }

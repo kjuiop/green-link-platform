@@ -63,4 +63,48 @@ class ShopBrandTest {
         assertThat(brand.getDeletedAt()).isEqualTo(T0);
         assertThat(brand.getName()).isEqualTo("브랜드");
     }
+
+    private void assertInvalidSlug(String slug) {
+        assertThatThrownBy(() -> ShopBrand.normalizeSlug(slug)).isInstanceOfSatisfying(ShopBusinessException.class,
+            e -> assertThat(e.getErrorCode()).isEqualTo(ShopErrorCode.BRAND_SLUG_INVALID));
+    }
+
+    @Test
+    void 슬러그는_trim과_소문자로_정규화된다() {
+        assertThat(ShopBrand.normalizeSlug("  AI-Flower ")).isEqualTo("ai-flower");
+        assertThat(ShopBrand.normalizeSlug("abc")).isEqualTo("abc");
+        assertThat(ShopBrand.normalizeSlug("a".repeat(50))).hasSize(50);
+    }
+
+    @Test
+    void 슬러그_형식이_틀리면_거부된다() {
+        assertInvalidSlug(null);
+        assertInvalidSlug("  ");
+        assertInvalidSlug("ab");
+        assertInvalidSlug("a".repeat(51));
+        assertInvalidSlug("-abc");
+        assertInvalidSlug("abc-");
+        assertInvalidSlug("ab--cd");
+        assertInvalidSlug("ab_cd");
+        assertInvalidSlug("한글슬러그");
+        assertInvalidSlug("ab cd");
+    }
+
+    @Test
+    void 브랜드를_삭제하면_슬러그가_비워져_재사용할_수_있다() {
+        ShopBrand brand = ShopBrand.of(1L, 7L, "브랜드", "ai-flower", null);
+
+        brand.delete(T0);
+
+        assertThat(brand.getSlug()).isNull();
+    }
+
+    @Test
+    void 슬러그를_변경하면_정규화된_값이_저장된다() {
+        ShopBrand brand = ShopBrand.of(1L, 7L, "브랜드", null);
+
+        brand.changeSlug("My-Shop");
+
+        assertThat(brand.getSlug()).isEqualTo("my-shop");
+    }
 }

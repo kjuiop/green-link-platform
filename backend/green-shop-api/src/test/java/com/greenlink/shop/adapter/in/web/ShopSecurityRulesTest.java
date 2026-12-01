@@ -25,6 +25,13 @@ import com.greenlink.shopcore.application.onurim.dto.OnurimApplicationStatus;
 import com.greenlink.shopcore.application.onurim.dto.OnurimApplicationView;
 import com.greenlink.shopcore.application.onurim.dto.OnurimCompanyType;
 import com.greenlink.shopcore.application.onurim.usecase.OnurimApplicationUseCase;
+import com.greenlink.shopcore.application.salesetting.dto.SaleSettingFilter;
+import com.greenlink.shopcore.application.salesetting.dto.SaleSettingPage;
+import com.greenlink.shopcore.application.salesetting.dto.SyncResult;
+import com.greenlink.shopcore.application.salesetting.usecase.BrandSaleSettingManagementUseCase;
+import com.greenlink.shopcore.application.salesetting.usecase.BrandSaleSettingQueryUseCase;
+import com.greenlink.shopcore.application.salesetting.usecase.BrandSaleSettingSyncUseCase;
+import com.greenlink.shopcore.domain.salesetting.model.BrandSaleSetting;
 import com.greenlink.shopcore.domain.auth.AccessRequestType;
 import com.greenlink.shopcore.domain.auth.AccessStatus;
 import com.greenlink.shopcore.domain.auth.ShopRole;
@@ -78,7 +85,8 @@ class ShopSecurityRulesTest {
     @EnableWebMvc
     @Import({SecurityConfig.class, ShopJwtProvider.class, GlobalExceptionHandler.class,
         ShopAuthController.class, ShopSignupController.class, ShopPasswordSetupController.class, ClientIpResolver.class, AccessRequestController.class, MemberController.class, BrandController.class, MenuController.class, OnurimApplicationController.class,
-        MenuManagementController.class, CompanyOverviewController.class})
+        MenuManagementController.class, CompanyOverviewController.class,
+        BrandSaleSettingController.class, ShopCustomerProductController.class})
     static class TestConfig {
         @Bean ShopLoginUseCase shopLoginUseCase() { return mock(ShopLoginUseCase.class); }
         @Bean RefreshTokenUseCase refreshTokenUseCase() { return mock(RefreshTokenUseCase.class); }
@@ -91,6 +99,9 @@ class ShopSecurityRulesTest {
         @Bean ShopSignupUseCase shopSignupUseCase() { return mock(ShopSignupUseCase.class); }
         @Bean ShopPasswordSetupUseCase shopPasswordSetupUseCase() { return mock(ShopPasswordSetupUseCase.class); }
         @Bean OnurimApplicationUseCase onurimApplicationUseCase() { return mock(OnurimApplicationUseCase.class); }
+        @Bean BrandSaleSettingManagementUseCase saleSettingManagementUseCase() { return mock(BrandSaleSettingManagementUseCase.class); }
+        @Bean BrandSaleSettingSyncUseCase saleSettingSyncUseCase() { return mock(BrandSaleSettingSyncUseCase.class); }
+        @Bean BrandSaleSettingQueryUseCase saleSettingQueryUseCase() { return mock(BrandSaleSettingQueryUseCase.class); }
     }
 
     @Autowired WebApplicationContext context;
@@ -107,6 +118,9 @@ class ShopSecurityRulesTest {
     @Autowired ShopSignupUseCase signupUseCase;
     @Autowired ShopPasswordSetupUseCase passwordSetupUseCase;
     @Autowired OnurimApplicationUseCase onurimUseCase;
+    @Autowired BrandSaleSettingManagementUseCase saleSettingManagementUseCase;
+    @Autowired BrandSaleSettingSyncUseCase saleSettingSyncUseCase;
+    @Autowired BrandSaleSettingQueryUseCase saleSettingQueryUseCase;
 
     MockMvc mvc;
 
@@ -114,7 +128,8 @@ class ShopSecurityRulesTest {
     void setUp() {
         mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(springSecurityFilterChain).build();
         org.mockito.Mockito.reset(signupUseCase, managementUseCase, brandUseCase, passwordSetupUseCase, onurimUseCase,
-            menuManagementUseCase, companyOverviewUseCase);
+            menuManagementUseCase, companyOverviewUseCase, saleSettingManagementUseCase, saleSettingSyncUseCase,
+            saleSettingQueryUseCase);
         when(menusUseCase.getMenus(any())).thenReturn(List.of());
         when(managementUseCase.list(any(), any(), any())).thenReturn(List.of());
         when(brandUseCase.list(any(), any())).thenReturn(List.of());
@@ -638,5 +653,92 @@ class ShopSecurityRulesTest {
     void 슈퍼관리자는_업체_계정_목록을_조회할_수_있다() throws Exception {
         mvc.perform(get("/api/admin/companies").header("Authorization", superAdmin())).andExpect(status().isOk());
         verify(companyOverviewUseCase).list(new ManagementActor(1L, null, ShopRole.SUPER_ADMIN));
+    }
+
+    private static BrandSaleSetting saleSetting(long id, Long salePrice, boolean display) {
+        return BrandSaleSetting.of(id, 1L, 100 + id, 3L, salePrice, display, "가게A", "근조화환", "MEMORIAL", 1,
+            "내부 메모", 50000, true, false, true, true, java.time.LocalDateTime.of(2026, 12, 1, 10, 0));
+    }
+
+    @Test
+    void 고객_상품_목록은_토큰_없이_조회되고_온우림_내부_정보는_숨긴다() throws Exception {
+        when(saleSettingQueryUseCase.listForCustomer("ai-flower")).thenReturn(List.of(saleSetting(1, 60000L, true)));
+
+        mvc.perform(get("/api/shop/brands/ai-flower/products"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].name").value("근조화환"))
+            .andExpect(jsonPath("$[0].salePrice").value(60000))
+            .andExpect(jsonPath("$[0].vendorName").value("가게A"))
+            .andExpect(jsonPath("$[0].memo").doesNotExist())
+            .andExpect(jsonPath("$[0].onurimPrice").doesNotExist())
+            .andExpect(jsonPath("$[0].displayYn").doesNotExist());
+    }
+
+    @Test
+    void 알_수_없는_슬러그는_404이고_다른_고객_경로는_열려있지_않다() throws Exception {
+        when(saleSettingQueryUseCase.listForCustomer("nope"))
+            .thenThrow(new ShopBusinessException(ShopErrorCode.BRAND_NOT_FOUND));
+
+        mvc.perform(get("/api/shop/brands/nope/products")).andExpect(status().isNotFound());
+        mvc.perform(post("/api/shop/brands/ai-flower/products")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/shop/brands/ai-flower/orders")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 온우림_상품_관리_API는_인증이_필요하다() throws Exception {
+        mvc.perform(get("/api/brands/1/onurim-products")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/brands/1/onurim-products/vendors")).andExpect(status().isUnauthorized());
+        mvc.perform(patch("/api/brands/1/onurim-products/5").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"salePrice\":1000,\"displayYn\":false}")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/brands/1/onurim-products/refresh")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/brands/1/onurim-products/bulk-margin/apply")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/brands/1/onurim-products").header("Authorization", limited()))
+            .andExpect(status().isForbidden());
+        verifyNoInteractions(saleSettingManagementUseCase, saleSettingSyncUseCase);
+    }
+
+    @Test
+    void 온우림_상품_목록은_필터를_넘기고_관리자_정보를_담은_actor로_호출한다() throws Exception {
+        when(saleSettingManagementUseCase.list(any(), anyLong(), any()))
+            .thenReturn(new SaleSettingPage(List.of(saleSetting(1, null, false)), 1, 0, 50));
+
+        mvc.perform(get("/api/brands/1/onurim-products?vendorCompanyId=3&status=NO_SALE_PRICE&keyword=근조")
+                .header("Authorization", partnerAdmin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.items[0].onurimPrice").value(50000));
+
+        verify(saleSettingManagementUseCase).list(new ManagementActor(5L, 7L, ShopRole.PARTNER_ADMIN), 1L,
+            new SaleSettingFilter(3L, SaleSettingFilter.Status.NO_SALE_PRICE, "근조", 0, 50));
+    }
+
+    @Test
+    void 판매금액이_0이하거나_너무_크면_400이고_서비스를_호출하지_않는다() throws Exception {
+        for (String body : new String[] {"{\"salePrice\":0,\"displayYn\":false}",
+            "{\"salePrice\":-1,\"displayYn\":false}", "{\"salePrice\":2000000000,\"displayYn\":false}"}) {
+            mvc.perform(patch("/api/brands/1/onurim-products/5").header("Authorization", partnerAdmin())
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isBadRequest());
+        }
+        verify(saleSettingManagementUseCase, never()).updateSale(any(), anyLong(), anyLong(), any(), anyBoolean());
+    }
+
+    @Test
+    void 새로고침은_동기화를_호출하고_결과_건수를_돌려준다() throws Exception {
+        when(saleSettingSyncUseCase.syncBrand(any(), anyLong())).thenReturn(new SyncResult(2, 1, 0, 0, 0));
+
+        mvc.perform(post("/api/brands/1/onurim-products/refresh").header("Authorization", partnerAdmin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.created").value(2));
+
+        verify(saleSettingSyncUseCase).syncBrand(new ManagementActor(5L, 7L, ShopRole.PARTNER_ADMIN), 1L);
+    }
+
+    @Test
+    void 동기화가_이미_진행_중이면_409다() throws Exception {
+        when(saleSettingSyncUseCase.syncBrand(any(), anyLong()))
+            .thenThrow(new ShopBusinessException(ShopErrorCode.SALE_SETTING_SYNC_RUNNING));
+
+        mvc.perform(post("/api/brands/1/onurim-products/refresh").header("Authorization", partnerAdmin()))
+            .andExpect(status().isConflict());
     }
 }

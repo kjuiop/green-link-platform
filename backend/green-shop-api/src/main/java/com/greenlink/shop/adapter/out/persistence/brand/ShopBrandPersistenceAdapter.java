@@ -41,6 +41,23 @@ class ShopBrandPersistenceAdapter implements ShopBrandRepository {
     }
 
     @Override
+    public boolean existsBySlug(String slug) {
+        return jpaRepository.existsBySlug(slug);
+    }
+
+    @Override
+    public Optional<ShopBrand> findBySlug(String slug) {
+        return jpaRepository.findBySlugAndDeletedAtIsNull(slug).map(ShopBrandJpaEntity::toDomain);
+    }
+
+    @Override
+    public List<ShopBrand> findAllWithSlug() {
+        return jpaRepository.findBySlugIsNotNullAndDeletedAtIsNullOrderByIdAsc().stream()
+            .map(ShopBrandJpaEntity::toDomain)
+            .toList();
+    }
+
+    @Override
     public ShopBrand save(ShopBrand brand) {
         return jpaRepository.save(ShopBrandJpaEntity.from(brand)).toDomain();
     }

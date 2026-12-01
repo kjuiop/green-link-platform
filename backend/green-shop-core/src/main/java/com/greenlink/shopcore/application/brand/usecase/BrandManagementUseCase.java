@@ -9,5 +9,6 @@ public interface BrandManagementUseCase {
     List<ShopBrand> list(ManagementActor actor, Long companyId);
     ShopBrand create(ManagementActor actor, Long companyId, String name);
     ShopBrand rename(ManagementActor actor, Long brandId, String name);
+    ShopBrand updateSlug(ManagementActor actor, Long brandId, String slug);
     void delete(ManagementActor actor, Long brandId);
 }

@@ -10,4 +10,7 @@ interface ShopBrandJpaRepository extends JpaRepository<ShopBrandJpaEntity, Long>
     List<ShopBrandJpaEntity> findByDeletedAtIsNullOrderByIdAsc();
     List<ShopBrandJpaEntity> findByCompanyIdAndDeletedAtIsNullOrderByIdAsc(Long companyId);
     boolean existsByCompanyIdAndNameAndDeletedAtIsNull(Long companyId, String name);
+    boolean existsBySlug(String slug);
+    Optional<ShopBrandJpaEntity> findBySlugAndDeletedAtIsNull(String slug);
+    List<ShopBrandJpaEntity> findBySlugIsNotNullAndDeletedAtIsNullOrderByIdAsc();
 }
