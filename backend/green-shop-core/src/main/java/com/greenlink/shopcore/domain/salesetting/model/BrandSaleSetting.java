@@ -13,6 +13,8 @@ import java.util.Objects;
 public class BrandSaleSetting {
 
     private Long id;
+    /** 낙관적 락 버전. 읽은 시점 값을 저장 시 그대로 돌려줘 동시 수정을 감지한다. */
+    private Long version;
     private Long brandId;
     private Long onurimProductId;
     private Long vendorCompanyId;
@@ -49,7 +51,19 @@ public class BrandSaleSetting {
                                       String category, int sortOrder, String memo, long onurimPrice,
                                       boolean onurimEnabled, boolean onurimDeleted, boolean vendorAvailable,
                                       boolean sellable, LocalDateTime lastSyncedAt) {
+        return of(id, brandId, onurimProductId, vendorCompanyId, salePrice, displayYn, vendorName, name,
+            category, sortOrder, memo, onurimPrice, onurimEnabled, onurimDeleted, vendorAvailable, sellable,
+            lastSyncedAt, null);
+    }
+
+    @SuppressWarnings("java:S107")
+    public static BrandSaleSetting of(Long id, Long brandId, Long onurimProductId, Long vendorCompanyId,
+                                      Long salePrice, boolean displayYn, String vendorName, String name,
+                                      String category, int sortOrder, String memo, long onurimPrice,
+                                      boolean onurimEnabled, boolean onurimDeleted, boolean vendorAvailable,
+                                      boolean sellable, LocalDateTime lastSyncedAt, Long version) {
         BrandSaleSetting s = new BrandSaleSetting();
+        s.version = version;
         s.id = id;
         s.brandId = brandId;
         s.onurimProductId = onurimProductId;
@@ -135,6 +149,7 @@ public class BrandSaleSetting {
     }
 
     public Long getId() { return id; }
+    public Long getVersion() { return version; }
     public Long getBrandId() { return brandId; }
     public Long getOnurimProductId() { return onurimProductId; }
     public Long getVendorCompanyId() { return vendorCompanyId; }

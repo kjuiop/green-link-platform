@@ -9,6 +9,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import jakarta.persistence.Version;
 
 import java.time.LocalDateTime;
 
@@ -74,6 +75,10 @@ public class ShopBrandSaleSettingJpaEntity {
     @Column(name = "last_synced_at")
     private LocalDateTime lastSyncedAt;
 
+    @Version
+    @Column(nullable = false, columnDefinition = "BIGINT DEFAULT 0")
+    private Long version;
+
     protected ShopBrandSaleSettingJpaEntity() {}
 
     static ShopBrandSaleSettingJpaEntity from(BrandSaleSetting s) {
@@ -95,12 +100,13 @@ public class ShopBrandSaleSettingJpaEntity {
         e.vendorAvailable = s.isVendorAvailable();
         e.sellable = s.isSellable();
         e.lastSyncedAt = s.getLastSyncedAt();
+        e.version = s.getVersion();
         return e;
     }
 
     BrandSaleSetting toDomain() {
         return BrandSaleSetting.of(id, brandId, onurimProductId, vendorCompanyId, salePrice, displayYn,
             vendorName, name, category, sortOrder, memo, onurimPrice, onurimEnabled, onurimDeleted,
-            vendorAvailable, sellable, lastSyncedAt);
+            vendorAvailable, sellable, lastSyncedAt, version);
     }
 }

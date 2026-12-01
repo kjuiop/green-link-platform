@@ -7,6 +7,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
@@ -24,6 +25,14 @@ public class GlobalExceptionHandler {
         var errorCode = e.getErrorCode();
         return ResponseEntity
             .status(HttpStatus.valueOf(errorCode.getStatus()))
+            .body(new ErrorResponse(errorCode.getCode(), errorCode.getMessage()));
+    }
+
+    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+    public ResponseEntity<ErrorResponse> handleOptimisticLock(ObjectOptimisticLockingFailureException e) {
+        log.warn("Optimistic lock conflict: {}", e.getMessage());
+        var errorCode = ShopErrorCode.SALE_SETTING_CONFLICT;
+        return ResponseEntity.status(HttpStatus.valueOf(errorCode.getStatus()))
             .body(new ErrorResponse(errorCode.getCode(), errorCode.getMessage()));
     }
 

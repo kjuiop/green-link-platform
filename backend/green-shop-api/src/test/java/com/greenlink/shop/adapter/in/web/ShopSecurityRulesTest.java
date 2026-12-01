@@ -741,4 +741,16 @@ class ShopSecurityRulesTest {
         mvc.perform(post("/api/brands/1/onurim-products/refresh").header("Authorization", partnerAdmin()))
             .andExpect(status().isConflict());
     }
+
+    @Test
+    void 판매금액_저장이_동시_수정과_충돌하면_409와_안내_코드를_돌려준다() throws Exception {
+        when(saleSettingManagementUseCase.updateSale(any(), anyLong(), anyLong(), any(), anyBoolean()))
+            .thenThrow(new org.springframework.orm.ObjectOptimisticLockingFailureException(
+                BrandSaleSetting.class, 5L));
+
+        mvc.perform(patch("/api/brands/1/onurim-products/5").header("Authorization", partnerAdmin())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"salePrice\":1000,\"displayYn\":false}"))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("SHOP_SALE_007"));
+    }
 }

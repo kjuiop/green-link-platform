@@ -144,4 +144,21 @@ class BrandSaleSettingTest {
         s.changeSale(70000L, false);
         assertThat(s.isExposedToCustomer()).isFalse();
     }
+
+    @Test
+    void 읽어온_버전은_판매설정_변경과_스냅샷_반영_후에도_그대로_유지된다() {
+        BrandSaleSetting s = BrandSaleSetting.of(1L, 1L, 10L, 3L, 70000L, true, "가게A", "근조화환", "MEMORIAL", 1,
+            "메모", 53000, true, false, true, true, T0, 4L);
+
+        s.changeSale(80000L, true);
+        s.applySnapshot(snapshot(60000, true, false, true), T1);
+        s.markMissing(T1);
+
+        assertThat(s.getVersion()).isEqualTo(4L);
+    }
+
+    @Test
+    void 새로_만든_판매설정은_버전이_없다() {
+        assertThat(BrandSaleSetting.create(1L, snapshot(53000, true, false, true), T0).getVersion()).isNull();
+    }
 }
