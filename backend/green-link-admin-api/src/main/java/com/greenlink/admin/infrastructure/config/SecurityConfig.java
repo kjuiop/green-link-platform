@@ -39,6 +39,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/companies/search").permitAll()
                 .requestMatchers("/public/**").permitAll()
                 .requestMatchers("/internal/shop-auth/**").permitAll()
+                .requestMatchers("/internal/shop/**").permitAll()
                 .requestMatchers("/api/vendor/products", "/api/vendor/products/**").hasAnyRole("SUPER_ADMIN", "VENDOR")
                 .requestMatchers("/api/vendor/**").hasRole("VENDOR")
                 .requestMatchers("/api/ordering/**").hasRole("ORDERING")

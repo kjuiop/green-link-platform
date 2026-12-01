@@ -14,6 +14,7 @@ public interface ProductRepository {
     Optional<Product> findByIdAndCompanyId(Long id, Long companyId);
     Page<Product> search(Long companyId, String keyword, boolean enabledOnly, Pageable pageable);
     List<Product> findAllByBaseProductId(Long baseProductId);
+    List<Product> findAllEnabledByCompanyId(Long companyId);
     List<Long> findBaseProductIdsByCompanyId(Long companyId);
     void delete(Long id);
     void deleteAllByBaseProductId(Long baseProductId);

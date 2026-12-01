@@ -1,0 +1,117 @@
+package com.greenlink.admin.adapter.in.web;
+
+import com.greenlink.admin.global.exception.GlobalExceptionHandler;
+import com.greenlink.admin.security.InternalSecretVerifier;
+import com.greenlink.core.application.shopservice.dto.PlaceShopOrderCommand;
+import com.greenlink.core.application.shopservice.dto.ShopOrderResult;
+import com.greenlink.core.application.shopservice.dto.ShopProductResult;
+import com.greenlink.core.application.shopservice.usecase.GetShopCatalogUseCase;
+import com.greenlink.core.application.shopservice.usecase.GetShopOrderStatusUseCase;
+import com.greenlink.core.application.shopservice.usecase.PlaceShopOrderUseCase;
+import com.greenlink.core.global.exception.BusinessException;
+import com.greenlink.core.global.exception.point.PointErrorCode;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+class InternalShopServiceControllerTest {
+
+    private static final String BODY = """
+            {"externalRef":"shop-1","orderingCompanyId":7,"vendorCompanyId":1,
+             "items":[{"productId":10,"quantity":2}],"expectedTotalAmount":106000,
+             "sido":"서울특별시","sigungu":"강남구","deliveryDate":"2026-12-24","address":"서울 강남구 1",
+             "ordererName":"주문자","ordererPhone":"010-1111-1111",
+             "recipientName":"받는분","recipientPhone":"010-2222-2222","sendPhotoToOrderer":true}
+            """;
+
+    private final GetShopCatalogUseCase catalog = mock(GetShopCatalogUseCase.class);
+    private final PlaceShopOrderUseCase placeOrder = mock(PlaceShopOrderUseCase.class);
+    private final GetShopOrderStatusUseCase status = mock(GetShopOrderStatusUseCase.class);
+
+    private MockMvc mvc(String secret) {
+        return MockMvcBuilders.standaloneSetup(
+                        new InternalShopServiceController(new InternalSecretVerifier(secret), catalog, placeOrder, status))
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build();
+    }
+
+    @Test
+    void 시크릿_헤더가_없으면_403이고_유스케이스를_호출하지_않는다() throws Exception {
+        mvc("s3cret").perform(get("/internal/shop/vendors")).andExpect(status().isForbidden());
+        mvc("s3cret").perform(post("/internal/shop/orders").contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isForbidden());
+
+        verify(placeOrder, never()).place(any());
+    }
+
+    @Test
+    void 시크릿이_틀리면_403이다() throws Exception {
+        mvc("s3cret").perform(get("/internal/shop/orders/shop-1").header("X-Internal-Secret", "bad"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void 상품_목록을_돌려준다() throws Exception {
+        given(catalog.getProducts(1L)).willReturn(List.of(new ShopProductResult(10L, "근조화환", 53000, "MEMORIAL", 1, "메모")));
+
+        mvc("s3cret").perform(get("/internal/shop/vendors/1/products").header("X-Internal-Secret", "s3cret"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(10))
+                .andExpect(jsonPath("$[0].price").value(53000))
+                .andExpect(jsonPath("$[0].category").value("MEMORIAL"));
+    }
+
+    @Test
+    void 발주_요청이_명령으로_변환되고_결과를_돌려준다() throws Exception {
+        given(placeOrder.place(any())).willReturn(new ShopOrderResult(500L, "DF-1", "PENDING", 106000, false));
+
+        mvc("s3cret").perform(post("/internal/shop/orders").header("X-Internal-Secret", "s3cret")
+                        .contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.orderId").value(500))
+                .andExpect(jsonPath("$.alreadyExisted").value(false));
+
+        ArgumentCaptor<PlaceShopOrderCommand> cmd = ArgumentCaptor.forClass(PlaceShopOrderCommand.class);
+        verify(placeOrder).place(cmd.capture());
+        assertThat(cmd.getValue().externalRef()).isEqualTo("shop-1");
+        assertThat(cmd.getValue().orderingCompanyId()).isEqualTo(7L);
+        assertThat(cmd.getValue().items()).hasSize(1);
+        assertThat(cmd.getValue().expectedTotalAmount()).isEqualTo(106000L);
+        assertThat(cmd.getValue().sendPhotoToOrderer()).isTrue();
+    }
+
+    @Test
+    void 필수값이_빠진_발주_요청은_400이다() throws Exception {
+        mvc("s3cret").perform(post("/internal/shop/orders").header("X-Internal-Secret", "s3cret")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"externalRef\":\"shop-1\",\"items\":[]}"))
+                .andExpect(status().isBadRequest());
+
+        verify(placeOrder, never()).place(any());
+    }
+
+    @Test
+    void 예치금_부족_오류는_에러_코드와_함께_전달된다() throws Exception {
+        given(placeOrder.place(any())).willThrow(new BusinessException(PointErrorCode.INSUFFICIENT_POINT));
+
+        mvc("s3cret").perform(post("/internal/shop/orders").header("X-Internal-Secret", "s3cret")
+                        .contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("POINT_001"));
+    }
+}
