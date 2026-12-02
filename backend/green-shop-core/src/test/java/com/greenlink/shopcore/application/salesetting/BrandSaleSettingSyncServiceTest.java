@@ -87,7 +87,7 @@ class BrandSaleSettingSyncServiceTest {
     @Test
     void 새_상품은_노출_꺼짐_판매금액_없음으로_생성된다() {
         given(gateway.fetchSnapshot()).willReturn(catalog(product(10, 53000, true, false, true)));
-        given(repository.findAllByBrandId(1L)).willReturn(new java.util.ArrayList<>());
+        given(repository.findAllByBrandId(1L)).willReturn(List.of());
 
         SyncResult result = service.syncBrand(ACTOR, 1L);
 
@@ -102,7 +102,7 @@ class BrandSaleSettingSyncServiceTest {
     @Test
     void 이미_삭제된_새_상품은_만들지_않는다() {
         given(gateway.fetchSnapshot()).willReturn(catalog(product(10, 53000, true, true, true)));
-        given(repository.findAllByBrandId(1L)).willReturn(new java.util.ArrayList<>());
+        given(repository.findAllByBrandId(1L)).willReturn(List.of());
 
         SyncResult result = service.syncBrand(ACTOR, 1L);
 
@@ -114,7 +114,7 @@ class BrandSaleSettingSyncServiceTest {
     void 온우림에서_삭제되면_판매불가가_되고_행과_노출_설정은_유지된다() {
         BrandSaleSetting s = existing(100, 10, 53000, 70000L, true);
         given(gateway.fetchSnapshot()).willReturn(catalog(product(10, 53000, true, true, true)));
-        given(repository.findAllByBrandId(1L)).willReturn(new java.util.ArrayList<>(List.of(s)));
+        given(repository.findAllByBrandId(1L)).willReturn(List.of(s));
 
         SyncResult result = service.syncBrand(ACTOR, 1L);
 
@@ -132,7 +132,7 @@ class BrandSaleSettingSyncServiceTest {
         BrandSaleSetting closed = existing(101, 11, 53000, 70000L, true);
         given(gateway.fetchSnapshot()).willReturn(catalog(
             product(10, 53000, false, false, true), product(11, 53000, true, false, false)));
-        given(repository.findAllByBrandId(1L)).willReturn(new java.util.ArrayList<>(List.of(hidden, closed)));
+        given(repository.findAllByBrandId(1L)).willReturn(List.of(hidden, closed));
 
         SyncResult result = service.syncBrand(ACTOR, 1L);
 
@@ -146,7 +146,7 @@ class BrandSaleSettingSyncServiceTest {
         BrandSaleSetting s = existing(100, 10, 53000, 70000L, true);
         s.applySnapshot(new OnurimProductSnapshot(10L, 3L, "가게A", "상품10", "MEMORIAL", 1, null, 53000, true, true, true), NOW);
         given(gateway.fetchSnapshot()).willReturn(catalog(product(10, 53000, true, false, true)));
-        given(repository.findAllByBrandId(1L)).willReturn(new java.util.ArrayList<>(List.of(s)));
+        given(repository.findAllByBrandId(1L)).willReturn(List.of(s));
 
         SyncResult result = service.syncBrand(ACTOR, 1L);
 
@@ -159,7 +159,7 @@ class BrandSaleSettingSyncServiceTest {
     void 가격이_바뀌면_온우림_가격만_갱신되고_판매금액은_유지된다() {
         BrandSaleSetting s = existing(100, 10, 53000, 70000L, true);
         given(gateway.fetchSnapshot()).willReturn(catalog(product(10, 56000, true, false, true)));
-        given(repository.findAllByBrandId(1L)).willReturn(new java.util.ArrayList<>(List.of(s)));
+        given(repository.findAllByBrandId(1L)).willReturn(List.of(s));
 
         SyncResult result = service.syncBrand(ACTOR, 1L);
 
@@ -173,7 +173,7 @@ class BrandSaleSettingSyncServiceTest {
     void 가격이_판매금액_이상으로_오르면_역마진으로_집계된다() {
         BrandSaleSetting s = existing(100, 10, 53000, 70000L, true);
         given(gateway.fetchSnapshot()).willReturn(catalog(product(10, 70000, true, false, true)));
-        given(repository.findAllByBrandId(1L)).willReturn(new java.util.ArrayList<>(List.of(s)));
+        given(repository.findAllByBrandId(1L)).willReturn(List.of(s));
 
         assertThat(service.syncBrand(ACTOR, 1L).reverseMargin()).isEqualTo(1);
         assertThat(s.getSalePrice()).isEqualTo(70000L);
@@ -183,7 +183,7 @@ class BrandSaleSettingSyncServiceTest {
     void 변경이_없으면_저장하지_않는다() {
         BrandSaleSetting s = existing(100, 10, 53000, null, false);
         given(gateway.fetchSnapshot()).willReturn(catalog(product(10, 53000, true, false, true)));
-        given(repository.findAllByBrandId(1L)).willReturn(new java.util.ArrayList<>(List.of(s)));
+        given(repository.findAllByBrandId(1L)).willReturn(List.of(s));
 
         SyncResult result = service.syncBrand(ACTOR, 1L);
 
@@ -195,7 +195,7 @@ class BrandSaleSettingSyncServiceTest {
     void 카탈로그에_없는_기존_행은_삭제로_처리된다() {
         BrandSaleSetting s = existing(100, 10, 53000, 70000L, true);
         given(gateway.fetchSnapshot()).willReturn(catalog(product(11, 1000, true, false, true)));
-        given(repository.findAllByBrandId(1L)).willReturn(new java.util.ArrayList<>(List.of(s)));
+        given(repository.findAllByBrandId(1L)).willReturn(List.of(s));
 
         SyncResult result = service.syncBrand(ACTOR, 1L);
 
@@ -241,7 +241,7 @@ class BrandSaleSettingSyncServiceTest {
         given(brandRepository.findAllWithSlug()).willReturn(List.of(
             ShopBrand.of(1L, 7L, "A", "brand-a", null), ShopBrand.of(2L, 7L, "B", "brand-b", null)));
         given(repository.findAllByBrandId(1L)).willThrow(new IllegalStateException("db down"));
-        given(repository.findAllByBrandId(2L)).willReturn(new java.util.ArrayList<>());
+        given(repository.findAllByBrandId(2L)).willReturn(List.of());
 
         SyncSummary summary = service.syncAll();
 
@@ -260,7 +260,7 @@ class BrandSaleSettingSyncServiceTest {
             release.await(5, TimeUnit.SECONDS);
             return catalog();
         });
-        given(repository.findAllByBrandId(anyLong())).willReturn(new java.util.ArrayList<>());
+        given(repository.findAllByBrandId(anyLong())).willReturn(List.of());
         ExecutorService pool = Executors.newSingleThreadExecutor();
         try {
             Future<SyncResult> running = pool.submit(() -> service.syncBrand(ACTOR, 1L));
