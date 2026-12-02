@@ -7,7 +7,10 @@ import jakarta.persistence.*;
 import java.time.format.DateTimeFormatter;
 
 @Entity
-@Table(name = "orders")
+@Table(name = "orders", indexes = {
+        @Index(name = "uk_orders_customer_order_id", columnList = "customer_order_id", unique = true),
+        @Index(name = "idx_orders_coupang_order_id", columnList = "coupang_order_id")
+})
 public class OrderJpaEntity extends BaseJpaEntity {
 
     @Id
@@ -147,6 +150,12 @@ public class OrderJpaEntity extends BaseJpaEntity {
     @Column(name = "photo_token", length = 36, unique = true)
     private String photoToken;
 
+    @Column(name = "customer_order_id")
+    private Long customerOrderId;
+
+    @Column(name = "coupang_order_id")
+    private Long coupangOrderId;
+
     protected OrderJpaEntity() {}
 
     public static OrderJpaEntity from(Order order) {
@@ -196,6 +205,8 @@ public class OrderJpaEntity extends BaseJpaEntity {
         e.completedAt = order.getCompletedAt();
         e.isDeleted = order.isDeleted();
         e.photoToken = order.getPhotoToken();
+        e.customerOrderId = order.getCustomerOrderId();
+        e.coupangOrderId = order.getCoupangOrderId();
         return e;
     }
 
@@ -248,6 +259,7 @@ public class OrderJpaEntity extends BaseJpaEntity {
         );
         order.assignVendorFee(vendorFee);
         order.assignAdjustAmount(adjustAmount);
+        order.assignSource(customerOrderId, coupangOrderId);
         return order;
     }
 }

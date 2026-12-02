@@ -79,6 +79,22 @@ export async function fetchCustomerOrderPendingCount(
   return body.count ?? 0
 }
 
+export async function fetchCustomerOrder(id: number): Promise<CustomerOrder> {
+  const res = await fetchWithAuth(`/api/admin/customer-orders/${id}`, { headers: authHeaders() })
+  if (!res.ok) throw new Error(await errorMessage(res, '주문을 불러오지 못했습니다.'))
+  return res.json()
+}
+
+export async function approveCustomerOrder(id: number, body: unknown): Promise<{ id: number; orderNumber: string }> {
+  const res = await fetchWithAuth(`/api/admin/customer-orders/${id}/approve`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) throw new Error(await errorMessage(res, '승인(발주) 처리에 실패했습니다.'))
+  return res.json()
+}
+
 export async function holdCustomerOrder(id: number): Promise<CustomerOrder> {
   const res = await fetchWithAuth(`/api/admin/customer-orders/${id}/hold`, { method: 'POST', headers: authHeaders() })
   if (!res.ok) throw new Error(await errorMessage(res, '보류 처리에 실패했습니다.'))

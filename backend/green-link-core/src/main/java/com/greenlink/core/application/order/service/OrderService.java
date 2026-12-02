@@ -6,6 +6,7 @@ import com.greenlink.core.application.order.dto.DeliveryShareResult;
 import com.greenlink.core.application.order.dto.OrderItemCommand;
 import com.greenlink.core.application.order.dto.OrderItemResult;
 import com.greenlink.core.application.order.dto.OrderResult;
+import com.greenlink.core.application.order.dto.OrderSource;
 import com.greenlink.core.application.order.dto.OrderAmountPreview;
 import com.greenlink.core.application.order.dto.PendingAdjustment;
 import com.greenlink.core.application.order.dto.PreviewOrderAmountCommand;
@@ -123,7 +124,7 @@ public class OrderService implements CreateOrderUseCase, GetOrderUseCase,
 
     @Override
     @Transactional
-    public OrderResult createOrder(CreateOrderCommand cmd) {
+    public OrderResult createOrder(CreateOrderCommand cmd, OrderSource source) {
         String orderNumber = "DF-"
                 + LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"))
                 + "-"
@@ -172,6 +173,9 @@ public class OrderService implements CreateOrderUseCase, GetOrderUseCase,
                 resolveCurrentAdminId()
         );
         order.assignVendorFee(priced.vendorFee());
+        if (source != null) {
+            order.assignSource(source.customerOrderId(), source.coupangOrderId());
+        }
 
         Order saved = orderRepository.save(order);
         orderItemRepository.replaceAll(saved.getId(), items);
