@@ -1,0 +1,30 @@
+package com.greenlink.shop.adapter.in.web.dto;
+
+import com.greenlink.shopcore.domain.order.model.ShopOrder;
+import com.greenlink.shopcore.domain.order.model.ShopOrderItem;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+/** 운영자용 주문 상세. 문의·배송 처리를 위해 연락처와 원가를 포함하고, 회사·수주사 식별자는 내려주지 않는다. */
+public record AdminOrderDetailResponse(Long id, String orderNo, String status, long totalAmount,
+                                       LocalDateTime createdAt, LocalDateTime expiresAt, LocalDateTime deliveryAt,
+                                       String ordererName, String ordererPhone, String receiverName,
+                                       String receiverPhone, String deliveryAddress, String deliveryAddressDetail,
+                                       String ribbonLeft, String ribbonRight, List<Item> items) {
+
+    public record Item(String name, String vendorName, int quantity, long unitPrice, long onurimPrice, long lineAmount) {
+        static Item from(ShopOrderItem i) {
+            return new Item(i.getName(), i.getVendorName(), i.getQuantity(), i.getUnitPrice(), i.getOnurimPrice(),
+                i.getLineAmount());
+        }
+    }
+
+    public static AdminOrderDetailResponse from(ShopOrder o) {
+        var d = o.getDetails();
+        return new AdminOrderDetailResponse(o.getId(), o.getOrderNo(), o.getStatus().name(), o.getTotalAmount(),
+            o.getCreatedAt(), o.getExpiresAt(), d.deliveryAt(), d.ordererName(), d.ordererPhone(), d.receiverName(),
+            d.receiverPhone(), d.deliveryAddress(), d.deliveryAddressDetail(), d.ribbonLeft(), d.ribbonRight(),
+            o.getItems().stream().map(Item::from).toList());
+    }
+}

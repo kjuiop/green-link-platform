@@ -28,7 +28,8 @@ import java.util.List;
     uniqueConstraints = @UniqueConstraint(name = "uk_shop_orders_brand_order_no", columnNames = {"brand_id", "order_no"}),
     indexes = {
         @Index(name = "idx_shop_orders_status_expires", columnList = "status, expires_at"),
-        @Index(name = "idx_shop_orders_company", columnList = "company_id, created_at")
+        @Index(name = "idx_shop_orders_company", columnList = "company_id, created_at"),
+        @Index(name = "idx_shop_orders_brand_created", columnList = "brand_id, created_at")
     })
 public class ShopOrderJpaEntity {
 
