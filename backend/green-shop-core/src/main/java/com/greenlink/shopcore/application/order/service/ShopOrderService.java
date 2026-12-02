@@ -1,0 +1,123 @@
+package com.greenlink.shopcore.application.order.service;
+
+import com.greenlink.shopcore.application.auth.port.SignupRateLimiter;
+import com.greenlink.shopcore.application.auth.port.SignupRateLimiter.Bucket;
+import com.greenlink.shopcore.application.order.dto.PlaceOrderCommand;
+import com.greenlink.shopcore.application.order.usecase.ShopOrderUseCase;
+import com.greenlink.shopcore.domain.brand.model.ShopBrand;
+import com.greenlink.shopcore.domain.brand.port.ShopBrandRepository;
+import com.greenlink.shopcore.domain.order.model.ShopOrder;
+import com.greenlink.shopcore.domain.order.model.ShopOrderItem;
+import com.greenlink.shopcore.domain.order.port.ShopOrderRepository;
+import com.greenlink.shopcore.domain.salesetting.model.BrandSaleSetting;
+import com.greenlink.shopcore.domain.salesetting.port.BrandSaleSettingRepository;
+import com.greenlink.shopcore.global.exception.ShopBusinessException;
+import com.greenlink.shopcore.global.exception.ShopErrorCode;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+@Service
+public class ShopOrderService implements ShopOrderUseCase {
+
+    private static final int ORDER_NO_RETRY = 3;
+
+    private final ShopBrandRepository brandRepository;
+    private final BrandSaleSettingRepository saleSettingRepository;
+    private final ShopOrderRepository orderRepository;
+    private final SignupRateLimiter rateLimiter;
+    private final OrderNoGenerator orderNoGenerator;
+    private final Clock clock;
+    private final long expiryMinutes;
+
+    public ShopOrderService(ShopBrandRepository brandRepository, BrandSaleSettingRepository saleSettingRepository,
+                            ShopOrderRepository orderRepository, SignupRateLimiter rateLimiter,
+                            OrderNoGenerator orderNoGenerator, Clock clock,
+                            @Value("${shop.order.expiry-minutes:30}") long expiryMinutes) {
+        this.brandRepository = brandRepository;
+        this.saleSettingRepository = saleSettingRepository;
+        this.orderRepository = orderRepository;
+        this.rateLimiter = rateLimiter;
+        this.orderNoGenerator = orderNoGenerator;
+        this.clock = clock;
+        this.expiryMinutes = expiryMinutes;
+    }
+
+    @Override
+    @Transactional
+    public ShopOrder place(String slug, PlaceOrderCommand command, String clientKey) {
+        acquire(Bucket.ORDER_CREATE, clientKey);
+        ShopBrand brand = findBrand(slug);
+        List<ShopOrderItem> items = buildItems(brand, command.items());
+        LocalDateTime now = LocalDateTime.now(clock);
+        String orderNo = nextOrderNo(brand.getId(), now);
+        ShopOrder order = ShopOrder.place(brand.getId(), brand.getCompanyId(), orderNo, command.toDetails(),
+            items, now, expiryMinutes);
+        return orderRepository.save(order);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ShopOrder lookup(String slug, String orderNo, String phone, String clientKey) {
+        acquire(Bucket.ORDER_LOOKUP, clientKey);
+        ShopBrand brand = findBrand(slug);
+        String normalizedNo = orderNo == null ? "" : orderNo.trim().toUpperCase(Locale.ROOT);
+        return orderRepository.findByBrandIdAndOrderNo(brand.getId(), normalizedNo)
+            .filter(o -> o.matchesOrdererPhone(phone))
+            .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.ORDER_NOT_FOUND));
+    }
+
+    private List<ShopOrderItem> buildItems(ShopBrand brand, List<PlaceOrderCommand.Line> lines) {
+        if (lines == null || lines.isEmpty() || lines.size() > ShopOrder.MAX_ITEMS) {
+            throw new ShopBusinessException(ShopErrorCode.ORDER_ITEM_INVALID);
+        }
+        Map<Long, Integer> quantities = new LinkedHashMap<>();
+        for (PlaceOrderCommand.Line line : lines) {
+            if (line == null || line.productId() == null || quantities.putIfAbsent(line.productId(), line.quantity()) != null) {
+                throw new ShopBusinessException(ShopErrorCode.ORDER_ITEM_INVALID);
+            }
+        }
+        Map<Long, BrandSaleSetting> settings = new LinkedHashMap<>();
+        saleSettingRepository.findAllByIdInAndBrandId(quantities.keySet(), brand.getId())
+            .forEach(s -> settings.put(s.getId(), s));
+        List<ShopOrderItem> items = new ArrayList<>();
+        for (Map.Entry<Long, Integer> e : quantities.entrySet()) {
+            BrandSaleSetting setting = settings.get(e.getKey());
+            if (setting == null || !setting.isExposedToCustomer()) {
+                throw new ShopBusinessException(ShopErrorCode.ORDER_PRODUCT_NOT_AVAILABLE);
+            }
+            items.add(ShopOrderItem.of(setting, e.getValue()));
+        }
+        return items;
+    }
+
+    private String nextOrderNo(Long brandId, LocalDateTime now) {
+        for (int i = 0; i < ORDER_NO_RETRY; i++) {
+            String candidate = orderNoGenerator.next(now.toLocalDate());
+            if (!orderRepository.existsByBrandIdAndOrderNo(brandId, candidate)) {
+                return candidate;
+            }
+        }
+        throw new IllegalStateException("주문번호를 생성하지 못했습니다.");
+    }
+
+    private ShopBrand findBrand(String slug) {
+        String normalized = slug == null ? "" : slug.trim().toLowerCase(Locale.ROOT);
+        return brandRepository.findBySlug(normalized)
+            .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.BRAND_NOT_FOUND));
+    }
+
+    private void acquire(Bucket bucket, String clientKey) {
+        if (!rateLimiter.tryAcquire(bucket, clientKey)) {
+            throw new ShopBusinessException(ShopErrorCode.ORDER_RATE_LIMITED);
+        }
+    }
+}

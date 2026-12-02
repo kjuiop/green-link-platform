@@ -29,6 +29,7 @@ import com.greenlink.shopcore.application.salesetting.dto.SaleSettingFilter;
 import com.greenlink.shopcore.application.salesetting.dto.SaleSettingPage;
 import com.greenlink.shopcore.application.salesetting.dto.SyncResult;
 import com.greenlink.shopcore.application.salesetting.usecase.BrandSaleSettingManagementUseCase;
+import com.greenlink.shopcore.application.order.usecase.ShopOrderUseCase;
 import com.greenlink.shopcore.application.salesetting.usecase.BrandSaleSettingQueryUseCase;
 import com.greenlink.shopcore.application.salesetting.usecase.BrandSaleSettingSyncUseCase;
 import com.greenlink.shopcore.domain.salesetting.model.BrandSaleSetting;
@@ -59,6 +60,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -86,7 +88,7 @@ class ShopSecurityRulesTest {
     @Import({SecurityConfig.class, ShopJwtProvider.class, GlobalExceptionHandler.class,
         ShopAuthController.class, ShopSignupController.class, ShopPasswordSetupController.class, ClientIpResolver.class, AccessRequestController.class, MemberController.class, BrandController.class, MenuController.class, OnurimApplicationController.class,
         MenuManagementController.class, CompanyOverviewController.class,
-        BrandSaleSettingController.class, ShopCustomerProductController.class})
+        BrandSaleSettingController.class, ShopCustomerProductController.class, ShopCustomerOrderController.class})
     static class TestConfig {
         @Bean ShopLoginUseCase shopLoginUseCase() { return mock(ShopLoginUseCase.class); }
         @Bean RefreshTokenUseCase refreshTokenUseCase() { return mock(RefreshTokenUseCase.class); }
@@ -102,6 +104,7 @@ class ShopSecurityRulesTest {
         @Bean BrandSaleSettingManagementUseCase saleSettingManagementUseCase() { return mock(BrandSaleSettingManagementUseCase.class); }
         @Bean BrandSaleSettingSyncUseCase saleSettingSyncUseCase() { return mock(BrandSaleSettingSyncUseCase.class); }
         @Bean BrandSaleSettingQueryUseCase saleSettingQueryUseCase() { return mock(BrandSaleSettingQueryUseCase.class); }
+        @Bean ShopOrderUseCase shopOrderUseCase() { return mock(ShopOrderUseCase.class); }
     }
 
     @Autowired WebApplicationContext context;
@@ -121,6 +124,7 @@ class ShopSecurityRulesTest {
     @Autowired BrandSaleSettingManagementUseCase saleSettingManagementUseCase;
     @Autowired BrandSaleSettingSyncUseCase saleSettingSyncUseCase;
     @Autowired BrandSaleSettingQueryUseCase saleSettingQueryUseCase;
+    @Autowired ShopOrderUseCase orderUseCase;
 
     MockMvc mvc;
 
@@ -129,7 +133,7 @@ class ShopSecurityRulesTest {
         mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(springSecurityFilterChain).build();
         org.mockito.Mockito.reset(signupUseCase, managementUseCase, brandUseCase, passwordSetupUseCase, onurimUseCase,
             menuManagementUseCase, companyOverviewUseCase, saleSettingManagementUseCase, saleSettingSyncUseCase,
-            saleSettingQueryUseCase);
+            saleSettingQueryUseCase, orderUseCase);
         when(menusUseCase.getMenus(any())).thenReturn(List.of());
         when(managementUseCase.list(any(), any(), any())).thenReturn(List.of());
         when(brandUseCase.list(any(), any())).thenReturn(List.of());
@@ -682,6 +686,70 @@ class ShopSecurityRulesTest {
         mvc.perform(get("/api/shop/brands/nope/products")).andExpect(status().isNotFound());
         mvc.perform(post("/api/shop/brands/ai-flower/products")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/shop/brands/ai-flower/orders")).andExpect(status().isUnauthorized());
+    }
+
+    private static com.greenlink.shopcore.domain.order.model.ShopOrder order() {
+        var now = java.time.LocalDateTime.of(2026, 12, 2, 10, 0);
+        var details = new com.greenlink.shopcore.domain.order.model.ShopOrderDetails("홍길동", "01012345678", "김철수",
+            "01099998888", "서울시 강남구", null, now.plusDays(1), "축 발전", null);
+        return com.greenlink.shopcore.domain.order.model.ShopOrder.place(1L, 7L, "S-20261202-ABC234", details,
+            List.of(com.greenlink.shopcore.domain.order.model.ShopOrderItem.of(saleSetting(1, 60000L, true), 2)), now, 30);
+    }
+
+    private static final String ORDER_BODY = """
+        {"ordererName":"홍길동","ordererPhone":"010-1234-5678","receiverName":"김철수","receiverPhone":"010-9999-8888",
+         "deliveryAddress":"서울시 강남구","deliveryAt":"2026-12-03T10:00:00","items":[{"productId":1,"quantity":2}]}
+        """;
+
+    @Test
+    void 고객_주문_접수는_토큰_없이_가능하고_응답에_내부_정보가_없다() throws Exception {
+        when(orderUseCase.place(eq("ai-flower"), any(), anyString())).thenReturn(order());
+
+        mvc.perform(post("/api/shop/brands/ai-flower/orders").contentType(MediaType.APPLICATION_JSON).content(ORDER_BODY))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.orderNo").value("S-20261202-ABC234"))
+            .andExpect(jsonPath("$.status").value("PAYMENT_PENDING"))
+            .andExpect(jsonPath("$.totalAmount").value(120000))
+            .andExpect(jsonPath("$.items[0].lineAmount").value(120000))
+            .andExpect(jsonPath("$.companyId").doesNotExist())
+            .andExpect(jsonPath("$.ordererPhone").doesNotExist())
+            .andExpect(jsonPath("$.receiverPhone").doesNotExist())
+            .andExpect(jsonPath("$.items[0].onurimPrice").doesNotExist())
+            .andExpect(jsonPath("$.items[0].vendorCompanyId").doesNotExist());
+    }
+
+    @Test
+    void 고객_주문_접수는_본문이_올바르지_않으면_400이다() throws Exception {
+        mvc.perform(post("/api/shop/brands/ai-flower/orders").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"items\":[]}")).andExpect(status().isBadRequest());
+        mvc.perform(post("/api/shop/brands/ai-flower/orders").contentType(MediaType.APPLICATION_JSON)
+            .content(ORDER_BODY.replace("\"quantity\":2", "\"quantity\":100"))).andExpect(status().isBadRequest());
+        verifyNoInteractions(orderUseCase);
+    }
+
+    @Test
+    void 고객_주문_조회는_토큰_없이_가능하고_없으면_404이다() throws Exception {
+        when(orderUseCase.lookup(eq("ai-flower"), eq("S-20261202-ABC234"), eq("01012345678"), anyString())).thenReturn(order());
+        when(orderUseCase.lookup(eq("ai-flower"), eq("S-NONE"), anyString(), anyString()))
+            .thenThrow(new ShopBusinessException(ShopErrorCode.ORDER_NOT_FOUND));
+
+        mvc.perform(post("/api/shop/brands/ai-flower/orders/lookup").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"orderNo\":\"S-20261202-ABC234\",\"phone\":\"01012345678\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.orderNo").value("S-20261202-ABC234"));
+        mvc.perform(post("/api/shop/brands/ai-flower/orders/lookup").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"orderNo\":\"S-NONE\",\"phone\":\"01012345678\"}"))
+            .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void 주문_한도를_넘으면_429이고_다른_주문_경로는_열려있지_않다() throws Exception {
+        when(orderUseCase.place(anyString(), any(), anyString()))
+            .thenThrow(new ShopBusinessException(ShopErrorCode.ORDER_RATE_LIMITED));
+
+        mvc.perform(post("/api/shop/brands/ai-flower/orders").contentType(MediaType.APPLICATION_JSON).content(ORDER_BODY))
+            .andExpect(status().isTooManyRequests());
+        mvc.perform(get("/api/shop/brands/ai-flower/orders/lookup")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/shop/brands/ai-flower/orders/1/cancel")).andExpect(status().isUnauthorized());
     }
 
     @Test

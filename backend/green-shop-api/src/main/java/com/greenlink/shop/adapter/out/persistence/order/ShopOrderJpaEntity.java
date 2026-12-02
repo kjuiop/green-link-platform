@@ -1,0 +1,137 @@
+package com.greenlink.shop.adapter.out.persistence.order;
+
+import com.greenlink.shopcore.domain.order.model.ShopOrder;
+import com.greenlink.shopcore.domain.order.model.ShopOrderDetails;
+import com.greenlink.shopcore.domain.order.model.ShopOrderStatus;
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
+import jakarta.persistence.Version;
+import org.hibernate.annotations.BatchSize;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+
+@Entity
+@Table(name = "shop_orders",
+    uniqueConstraints = @UniqueConstraint(name = "uk_shop_orders_brand_order_no", columnNames = {"brand_id", "order_no"}),
+    indexes = {
+        @Index(name = "idx_shop_orders_status_expires", columnList = "status, expires_at"),
+        @Index(name = "idx_shop_orders_company", columnList = "company_id, created_at")
+    })
+public class ShopOrderJpaEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "order_no", nullable = false, length = 30)
+    private String orderNo;
+
+    @Column(name = "brand_id", nullable = false)
+    private Long brandId;
+
+    @Column(name = "company_id", nullable = false)
+    private Long companyId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private ShopOrderStatus status;
+
+    @Column(name = "orderer_name", nullable = false, length = 50)
+    private String ordererName;
+
+    @Column(name = "orderer_phone", nullable = false, length = 20)
+    private String ordererPhone;
+
+    @Column(name = "receiver_name", nullable = false, length = 50)
+    private String receiverName;
+
+    @Column(name = "receiver_phone", nullable = false, length = 20)
+    private String receiverPhone;
+
+    @Column(name = "delivery_address", nullable = false, length = 200)
+    private String deliveryAddress;
+
+    @Column(name = "delivery_address_detail", length = 200)
+    private String deliveryAddressDetail;
+
+    @Column(name = "delivery_at", nullable = false)
+    private LocalDateTime deliveryAt;
+
+    @Column(name = "ribbon_left", length = 100)
+    private String ribbonLeft;
+
+    @Column(name = "ribbon_right", length = 100)
+    private String ribbonRight;
+
+    @Column(name = "total_amount", nullable = false)
+    private long totalAmount;
+
+    @Column(name = "expires_at", nullable = false)
+    private LocalDateTime expiresAt;
+
+    @Column(name = "created_at", nullable = false)
+    private LocalDateTime createdAt;
+
+    @Version
+    @Column(nullable = false, columnDefinition = "BIGINT DEFAULT 0")
+    private Long version;
+
+    @BatchSize(size = 100)
+    @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    private List<ShopOrderItemJpaEntity> items = new ArrayList<>();
+
+    protected ShopOrderJpaEntity() {}
+
+    static ShopOrderJpaEntity from(ShopOrder o) {
+        ShopOrderJpaEntity e = new ShopOrderJpaEntity();
+        e.id = o.getId();
+        e.version = o.getVersion();
+        e.orderNo = o.getOrderNo();
+        e.brandId = o.getBrandId();
+        e.companyId = o.getCompanyId();
+        e.createdAt = o.getCreatedAt();
+        e.apply(o);
+        return e;
+    }
+
+    /** 기존 행에 도메인 상태를 반영한다. 품목은 접수 이후 바뀌지 않으므로 새 주문일 때만 만든다. */
+    void apply(ShopOrder o) {
+        ShopOrderDetails d = o.getDetails();
+        this.status = o.getStatus();
+        this.ordererName = d.ordererName();
+        this.ordererPhone = d.ordererPhone();
+        this.receiverName = d.receiverName();
+        this.receiverPhone = d.receiverPhone();
+        this.deliveryAddress = d.deliveryAddress();
+        this.deliveryAddressDetail = d.deliveryAddressDetail();
+        this.deliveryAt = d.deliveryAt();
+        this.ribbonLeft = d.ribbonLeft();
+        this.ribbonRight = d.ribbonRight();
+        this.totalAmount = o.getTotalAmount();
+        this.expiresAt = o.getExpiresAt();
+        if (this.id == null && this.items.isEmpty()) {
+            o.getItems().forEach(i -> this.items.add(ShopOrderItemJpaEntity.from(this, i)));
+        }
+    }
+
+    ShopOrder toDomain() {
+        return ShopOrder.restore(id, version, orderNo, brandId, companyId, status,
+            new ShopOrderDetails(ordererName, ordererPhone, receiverName, receiverPhone,
+                deliveryAddress, deliveryAddressDetail, deliveryAt, ribbonLeft, ribbonRight),
+            totalAmount, expiresAt, createdAt,
+            items.stream().map(ShopOrderItemJpaEntity::toDomain).toList());
+    }
+}
