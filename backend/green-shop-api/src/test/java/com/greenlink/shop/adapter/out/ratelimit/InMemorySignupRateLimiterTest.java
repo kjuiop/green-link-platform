@@ -69,4 +69,21 @@ class InMemorySignupRateLimiterTest {
         assertThat(limiter.tryAcquire(Bucket.PASSWORD_SETUP, "1.1.1.1")).isFalse();
         assertThat(limiter.tryAcquire(Bucket.SIGNUP, "1.1.1.1")).isTrue();
     }
+
+    @Test
+    void 주문_접수는_IP당_1시간에_10회까지_허용하고_주문_조회_버킷과_독립이다() {
+        for (int i = 0; i < 10; i++) {
+            assertThat(limiter.tryAcquire(Bucket.ORDER_CREATE, "1.1.1.1")).isTrue();
+        }
+        assertThat(limiter.tryAcquire(Bucket.ORDER_CREATE, "1.1.1.1")).isFalse();
+        assertThat(limiter.tryAcquire(Bucket.ORDER_LOOKUP, "1.1.1.1")).isTrue();
+    }
+
+    @Test
+    void 주문_조회는_IP당_1시간에_30회까지_허용한다() {
+        for (int i = 0; i < 30; i++) {
+            assertThat(limiter.tryAcquire(Bucket.ORDER_LOOKUP, "1.1.1.1")).isTrue();
+        }
+        assertThat(limiter.tryAcquire(Bucket.ORDER_LOOKUP, "1.1.1.1")).isFalse();
+    }
 }
