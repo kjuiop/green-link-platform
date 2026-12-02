@@ -110,7 +110,7 @@ public class BrandSaleSettingSyncService implements BrandSaleSettingSyncUseCase 
         catalog.vendors().forEach(v -> vendorNames.put(v.companyId(), v.name()));
 
         Map<Long, BrandSaleSetting> existing = new HashMap<>();
-        List<BrandSaleSetting> all = repository.findAllByBrandId(brandId);
+        List<BrandSaleSetting> all = new ArrayList<>(repository.findAllByBrandId(brandId));
         all.forEach(s -> existing.put(s.getOnurimProductId(), s));
 
         List<BrandSaleSetting> toSave = new ArrayList<>();
