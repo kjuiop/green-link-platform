@@ -37,6 +37,7 @@ public enum ShopErrorCode implements ErrorCode {
     SALE_SETTING_CATALOG_UNAVAILABLE(503, "SHOP_SALE_005", "온우림 상품 목록을 가져올 수 없습니다. 잠시 후 다시 시도해주세요."),
     SALE_SETTING_BULK_INVALID(400, "SHOP_SALE_006", "일괄 마진 입력값을 확인해주세요. (대상은 수주사 또는 상품 선택 중 하나, 값은 0보다 커야 합니다.)"),
     SALE_SETTING_CONFLICT(409, "SHOP_SALE_007", "다른 변경과 동시에 저장되어 반영하지 못했습니다. 목록을 새로고침한 뒤 다시 시도해주세요."),
+    SALE_SETTING_REVERSE_MARGIN(400, "SHOP_SALE_008", "판매금액이 온우림 가격 이하(역마진)인 상품은 노출할 수 없습니다."),
     SIGNUP_RATE_LIMITED(429, "SHOP_SIGNUP_001", "요청이 너무 많습니다. 잠시 후 다시 시도해주세요."),
     SIGNUP_LOGIN_ID_DUPLICATED(409, "SHOP_SIGNUP_002", "이미 사용 중인 아이디입니다."),
     SIGNUP_BUSINESS_NO_REGISTERED(409, "SHOP_SIGNUP_003", "이미 등록된 사업자번호입니다."),

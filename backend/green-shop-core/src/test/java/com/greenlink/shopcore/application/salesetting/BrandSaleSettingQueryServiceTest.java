@@ -52,6 +52,17 @@ class BrandSaleSettingQueryServiceTest {
     }
 
     @Test
+    void 판매금액이_온우림_가격_이하인_역마진_상품은_나오지_않는다() {
+        brand();
+        given(repository.findExposedByBrandId(1L)).willReturn(List.of(
+            setting(1, 50001L, true, true, "MEMORIAL"),
+            setting(2, 50000L, true, true, "MEMORIAL"),
+            setting(3, 40000L, true, true, "MEMORIAL")));
+
+        assertThat(service.listForCustomer("ai-flower")).extracting(BrandSaleSetting::getId).containsExactly(1L);
+    }
+
+    @Test
     void 슬러그는_공백과_대소문자를_정규화해_조회한다() {
         brand();
         given(repository.findExposedByBrandId(1L)).willReturn(List.of());

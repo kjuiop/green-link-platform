@@ -121,6 +121,9 @@ public class BrandSaleSetting {
         if (newDisplayYn && newSalePrice == null) {
             throw new ShopBusinessException(ShopErrorCode.SALE_SETTING_SALE_PRICE_REQUIRED);
         }
+        if (newDisplayYn && onurimPrice >= newSalePrice) {
+            throw new ShopBusinessException(ShopErrorCode.SALE_SETTING_REVERSE_MARGIN);
+        }
         this.salePrice = newSalePrice;
         this.displayYn = newDisplayYn;
     }
@@ -131,7 +134,7 @@ public class BrandSaleSetting {
     }
 
     public boolean isExposedToCustomer() {
-        return displayYn && sellable && salePrice != null;
+        return displayYn && sellable && salePrice != null && !isReverseMargin();
     }
 
     private void copySnapshot(OnurimProductSnapshot s) {
