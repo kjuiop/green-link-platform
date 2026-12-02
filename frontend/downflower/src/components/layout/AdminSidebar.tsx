@@ -30,7 +30,7 @@ import { fetchMenusByRole } from '@/lib/api/menuApi'
 import { type MenuItem } from '@/types/menu'
 import { fetchMemberSummary } from '@/lib/api/memberApi'
 import { type MemberSummary } from '@/types/member'
-import { fetchCoupangPendingCount } from '@/lib/api/coupangApi'
+import { fetchCustomerOrderPendingCount } from '@/lib/api/customerOrderApi'
 
 const ICON_MAP: Record<string, LucideIcon> = {
   '/dashboard': LayoutDashboard,
@@ -277,7 +277,7 @@ export function AdminSidebar({ mobileOpen, onMobileClose }: AdminSidebarProps) {
 
   useEffect(() => {
     if (!hasCustomerOrderMenu) return
-    const load = () => fetchCoupangPendingCount().then(setCoupangPending).catch(() => {})
+    const load = () => fetchCustomerOrderPendingCount(null, 'COUPANG').then(setCoupangPending).catch(() => {})
     load()
     const timer = setInterval(load, 60000)
     return () => clearInterval(timer)

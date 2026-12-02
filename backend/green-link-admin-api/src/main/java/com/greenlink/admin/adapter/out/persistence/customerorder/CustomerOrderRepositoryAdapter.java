@@ -6,7 +6,7 @@ import com.greenlink.core.domain.customerorder.model.CustomerOrderStatus;
 import com.greenlink.core.domain.customerorder.model.OrderChannel;
 import com.greenlink.core.domain.customerorder.port.CustomerOrderRepository;
 import com.greenlink.core.global.exception.BusinessException;
-import com.greenlink.core.global.exception.coupang.CoupangErrorCode;
+import com.greenlink.core.global.exception.customerorder.CustomerOrderErrorCode;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -58,7 +58,7 @@ public class CustomerOrderRepositoryAdapter implements CustomerOrderRepository {
         CustomerOrderJpaEntity entity = order.getId() == null
                 ? CustomerOrderJpaEntity.from(order)
                 : jpaRepository.findById(order.getId())
-                        .orElseThrow(() -> new BusinessException(CoupangErrorCode.ORDER_NOT_FOUND));
+                        .orElseThrow(() -> new BusinessException(CustomerOrderErrorCode.ORDER_NOT_FOUND));
         entity.applyState(order);
         return jpaRepository.save(entity).toDomain();
     }
@@ -68,6 +68,11 @@ public class CustomerOrderRepositoryAdapter implements CustomerOrderRepository {
         return jpaRepository.findByIdWithDetail(id)
                 .filter(e -> callerCompanyId == null || callerCompanyId.equals(e.getCompanyId()))
                 .map(CustomerOrderJpaEntity::toDomain);
+    }
+
+    @Override
+    public Optional<CustomerOrder> findByIdForUpdate(Long id) {
+        return jpaRepository.findByIdForUpdate(id).map(CustomerOrderJpaEntity::toDomain);
     }
 
     @Override

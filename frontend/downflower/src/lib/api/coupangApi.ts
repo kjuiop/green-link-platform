@@ -1,7 +1,5 @@
 import { authHeaders, fetchWithAuth } from './fetchWithAuth'
 
-export type CoupangOrderStatus = 'PENDING' | 'HELD' | 'APPROVED' | 'CANCELED'
-
 export interface CoupangCredential {
   companyId: number
   vendorCode: string
@@ -36,34 +34,6 @@ export interface CoupangSyncLog {
   success: boolean
   errorMessage: string | null
   createdAt: string
-}
-
-export interface CoupangOrderItem {
-  name: string
-  quantity: number
-  salesPrice: number
-}
-
-export interface CoupangOrder {
-  id: number
-  companyId: number
-  orderId: number
-  shipmentBoxId: number
-  status: CoupangOrderStatus
-  coupangStatus: string | null
-  orderedAt: string | null
-  ordererName: string | null
-  ordererPhone: string | null
-  receiverName: string | null
-  receiverPhone: string | null
-  receiverAddress: string | null
-  receiverAddressDetail: string | null
-  deliveryMessage: string | null
-  items: CoupangOrderItem[]
-  totalPrice: number
-  linkedOrderId: number | null
-  approvedAt: string | null
-  createdAt: string | null
 }
 
 export interface CoupangSyncResult {
@@ -123,36 +93,11 @@ export async function fetchCoupangSyncLogs(companyId?: number | null, limit = 10
   return res.json()
 }
 
-export async function fetchCoupangOrder(id: number): Promise<CoupangOrder> {
-  const res = await fetchWithAuth(`/api/admin/coupang/orders/${id}`, { headers: authHeaders() })
-  if (!res.ok) throw new Error(await errorMessage(res, '쿠팡 주문을 불러오지 못했습니다.'))
-  return res.json()
-}
-
-export async function fetchCoupangPendingCount(companyId?: number | null): Promise<number> {
-  const res = await fetchWithAuth(withCompany('/api/admin/coupang/orders/pending-count', companyId), {
-    headers: authHeaders(),
-  })
-  if (!res.ok) return 0
-  const body = await res.json()
-  return body.count ?? 0
-}
-
 export async function collectCoupangOrders(companyId?: number | null): Promise<CoupangSyncResult> {
   const res = await fetchWithAuth(withCompany('/api/admin/coupang/orders/collect', companyId), {
     method: 'POST',
     headers: authHeaders(),
   })
   if (!res.ok) throw new Error(await errorMessage(res, '쿠팡 주문을 불러오지 못했습니다.'))
-  return res.json()
-}
-
-export async function approveCoupangOrder(id: number, body: unknown): Promise<{ id: number; orderNumber: string }> {
-  const res = await fetchWithAuth(`/api/admin/coupang/orders/${id}/approve`, {
-    method: 'POST',
-    headers: authHeaders(),
-    body: JSON.stringify(body),
-  })
-  if (!res.ok) throw new Error(await errorMessage(res, '승인(발주) 처리에 실패했습니다.'))
   return res.json()
 }
