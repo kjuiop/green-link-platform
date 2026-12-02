@@ -146,6 +146,51 @@ class BrandSaleSettingTest {
     }
 
     @Test
+    void 역마진_가격으로는_노출을_켤_수_없다() {
+        BrandSaleSetting s = BrandSaleSetting.create(1L, snapshot(53000, true, false, true), T0);
+
+        assertCode(() -> s.changeSale(40000L, true), ShopErrorCode.SALE_SETTING_REVERSE_MARGIN);
+        assertCode(() -> s.changeSale(53000L, true), ShopErrorCode.SALE_SETTING_REVERSE_MARGIN);
+        assertThat(s.isDisplayYn()).isFalse();
+        assertThat(s.getSalePrice()).isNull();
+    }
+
+    @Test
+    void 노출을_끈_상태에서는_역마진_가격도_저장할_수_있다() {
+        BrandSaleSetting s = BrandSaleSetting.create(1L, snapshot(53000, true, false, true), T0);
+
+        s.changeSale(40000L, false);
+
+        assertThat(s.getSalePrice()).isEqualTo(40000L);
+        assertThat(s.isDisplayYn()).isFalse();
+    }
+
+    @Test
+    void 원가보다_1원이라도_높으면_노출을_켤_수_있다() {
+        BrandSaleSetting s = BrandSaleSetting.create(1L, snapshot(53000, true, false, true), T0);
+
+        s.changeSale(53001L, true);
+
+        assertThat(s.isExposedToCustomer()).isTrue();
+    }
+
+    @Test
+    void 노출_중에_온우림_원가가_올라_역마진이_되면_고객에게_노출되지_않는다() {
+        BrandSaleSetting s = BrandSaleSetting.create(1L, snapshot(53000, true, false, true), T0);
+        s.changeSale(70000L, true);
+        assertThat(s.isExposedToCustomer()).isTrue();
+
+        s.applySnapshot(snapshot(70000, true, false, true), T1);
+
+        assertThat(s.isDisplayYn()).isTrue();
+        assertThat(s.isReverseMargin()).isTrue();
+        assertThat(s.isExposedToCustomer()).isFalse();
+
+        s.applySnapshot(snapshot(60000, true, false, true), T1.plusMinutes(10));
+        assertThat(s.isExposedToCustomer()).isTrue();
+    }
+
+    @Test
     void 읽어온_버전은_판매설정_변경과_스냅샷_반영_후에도_그대로_유지된다() {
         BrandSaleSetting s = BrandSaleSetting.of(1L, 1L, 10L, 3L, 70000L, true, "가게A", "근조화환", "MEMORIAL", 1,
             "메모", 53000, true, false, true, true, T0, 4L);
