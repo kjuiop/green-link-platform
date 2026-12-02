@@ -64,7 +64,8 @@ public enum ShopErrorCode implements ErrorCode {
     ORDER_VENDOR_MIXED(400, "SHOP_ORDER_004", "한 번에 하나의 업체 상품만 주문할 수 있습니다."),
     ORDER_DELIVERY_AT_INVALID(400, "SHOP_ORDER_005", "배송 일시는 현재 이후로 입력해주세요."),
     ORDER_RATE_LIMITED(429, "SHOP_ORDER_006", "요청이 너무 많습니다. 잠시 후 다시 시도해주세요."),
-    ORDER_NOT_FOUND(404, "SHOP_ORDER_007", "주문을 찾을 수 없습니다. 주문번호와 휴대폰 번호를 확인해주세요.");
+    ORDER_NOT_FOUND(404, "SHOP_ORDER_007", "주문을 찾을 수 없습니다. 주문번호와 휴대폰 번호를 확인해주세요."),
+    ORDER_MANAGE_NOT_FOUND(404, "SHOP_ORDER_008", "주문을 찾을 수 없습니다.");
 
     private final int status;
     private final String code;

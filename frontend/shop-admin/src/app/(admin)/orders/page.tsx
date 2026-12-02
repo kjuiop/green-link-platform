@@ -1,0 +1,386 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { Skeleton } from '@/components/ui/skeleton'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+import { fetchBrands } from '@/lib/api/brandApi'
+import { fetchOrder, fetchOrders } from '@/lib/api/orderApi'
+import { useSession } from '@/lib/useSession'
+import type { Brand } from '@/types/brand'
+import {
+  ORDER_STATUS_LABEL,
+  ORDER_STATUS_OPTIONS,
+  type AdminOrderDetail,
+  type AdminOrderPage,
+  type OrderStatusFilter,
+} from '@/types/order'
+
+const SELECT_CLASS = 'h-8 rounded-md border border-gray-200 bg-white px-2 text-sm'
+const PAGE_SIZE = 20
+
+const won = (n: number) => `${n.toLocaleString('ko-KR')}원`
+
+function dateTime(value: string): string {
+  return value.replace('T', ' ').slice(0, 16)
+}
+
+function phone(value: string): string {
+  const m = value.match(/^(\d{3})(\d{3,4})(\d{4})$/)
+  return m ? `${m[1]}-${m[2]}-${m[3]}` : value
+}
+
+function errorMessage(e: unknown, fallback: string): string {
+  return e instanceof Error ? e.message : fallback
+}
+
+function StatusBadge({ status }: { status: string }) {
+  const s = ORDER_STATUS_LABEL[status]
+  return (
+    <span
+      className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${
+        s?.className ?? 'bg-gray-100 text-gray-700'
+      }`}
+    >
+      {s?.label ?? status}
+    </span>
+  )
+}
+
+function InfoRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex gap-3 py-1.5 text-sm">
+      <dt className="w-20 shrink-0 text-gray-500">{label}</dt>
+      <dd className="min-w-0 flex-1 break-words">{children}</dd>
+    </div>
+  )
+}
+
+export default function OrdersPage() {
+  const { session } = useSession()
+
+  const [brands, setBrands] = useState<Brand[] | null>(null)
+  const [brandsError, setBrandsError] = useState(false)
+  const [brandId, setBrandId] = useState<number | null>(null)
+
+  const [status, setStatus] = useState<OrderStatusFilter>('ALL')
+  const [keywordInput, setKeywordInput] = useState('')
+  const [keyword, setKeyword] = useState('')
+  const [page, setPage] = useState(0)
+
+  const [data, setData] = useState<AdminOrderPage | null>(null)
+  const [loadError, setLoadError] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
+
+  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [detail, setDetail] = useState<AdminOrderDetail | null>(null)
+  const [detailError, setDetailError] = useState('')
+
+  useEffect(() => {
+    if (!session) return
+    let cancelled = false
+    fetchBrands()
+      .then((result) => {
+        if (cancelled) return
+        setBrands(result)
+        setBrandId((current) => current ?? result[0]?.id ?? null)
+      })
+      .catch(() => { if (!cancelled) setBrandsError(true) })
+    return () => { cancelled = true }
+  }, [session])
+
+  useEffect(() => {
+    if (brandId === null) return
+    let cancelled = false
+    fetchOrders(brandId, { status, keyword, page, size: PAGE_SIZE })
+      .then((result) => {
+        if (cancelled) return
+        setData(result)
+        setLoadError('')
+      })
+      .catch((e) => { if (!cancelled) setLoadError(errorMessage(e, '주문 목록을 불러오지 못했습니다.')) })
+    return () => { cancelled = true }
+  }, [brandId, status, keyword, page, reloadKey])
+
+  useEffect(() => {
+    if (brandId === null || selectedId === null) return
+    let cancelled = false
+    fetchOrder(brandId, selectedId)
+      .then((result) => { if (!cancelled) setDetail(result) })
+      .catch((e) => { if (!cancelled) setDetailError(errorMessage(e, '주문 상세를 불러오지 못했습니다.')) })
+    return () => { cancelled = true }
+  }, [brandId, selectedId])
+
+  function resetView() {
+    setData(null)
+    setLoadError('')
+  }
+
+  function closeDetail() {
+    setSelectedId(null)
+    setDetail(null)
+    setDetailError('')
+  }
+
+  function openDetail(id: number) {
+    setDetail(null)
+    setDetailError('')
+    setSelectedId(id)
+  }
+
+  function changeBrand(next: string) {
+    setBrandId(Number(next))
+    setStatus('ALL')
+    setKeywordInput('')
+    setKeyword('')
+    setPage(0)
+    closeDetail()
+    resetView()
+  }
+
+  function changeStatus(next: OrderStatusFilter) {
+    setStatus(next)
+    setPage(0)
+    resetView()
+  }
+
+  function submitKeyword() {
+    setKeyword(keywordInput)
+    setPage(0)
+    resetView()
+  }
+
+  function movePage(delta: number) {
+    setPage((p) => p + delta)
+    resetView()
+  }
+
+  const items = data?.items ?? []
+  const totalPages = data ? Math.max(1, Math.ceil(data.total / data.size)) : 1
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-xl font-bold">주문 관리</h1>
+        {brands && brands.length > 0 && (
+          <select
+            aria-label="브랜드 선택"
+            className={SELECT_CLASS}
+            value={brandId ?? ''}
+            onChange={(e) => changeBrand(e.target.value)}
+          >
+            {brands.map((b) => (
+              <option key={b.id} value={b.id}>{b.name}</option>
+            ))}
+          </select>
+        )}
+      </div>
+
+      {brandsError ? (
+        <p className="py-8 text-center text-sm text-red-500">브랜드 목록을 불러오지 못했습니다.</p>
+      ) : brands === null ? (
+        <Skeleton className="h-24 w-full" />
+      ) : brands.length === 0 ? (
+        <Card>
+          <CardContent>
+            <p className="py-8 text-center text-sm text-gray-400">
+              브랜드가 없습니다. 브랜드 관리에서 브랜드를 먼저 만드세요.
+            </p>
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          <Card>
+            <CardContent className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="상태 필터"
+                  className={SELECT_CLASS}
+                  value={status}
+                  onChange={(e) => changeStatus(e.target.value as OrderStatusFilter)}
+                >
+                  {ORDER_STATUS_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>{o.label}</option>
+                  ))}
+                </select>
+                <Input
+                  className="min-w-40 flex-1 sm:max-w-72"
+                  placeholder="주문번호·주문자명·휴대폰 검색"
+                  aria-label="주문 검색"
+                  value={keywordInput}
+                  onChange={(e) => setKeywordInput(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && submitKeyword()}
+                />
+                <Button size="sm" variant="outline" onClick={submitKeyword}>검색</Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="ml-auto"
+                  onClick={() => { resetView(); setReloadKey((k) => k + 1) }}
+                >
+                  새로고침
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent>
+              {loadError ? (
+                <p className="py-8 text-center text-sm text-red-500">{loadError}</p>
+              ) : data === null ? (
+                <div className="space-y-2">
+                  <Skeleton className="h-10 w-full" />
+                  <Skeleton className="h-10 w-full" />
+                  <Skeleton className="h-10 w-full" />
+                </div>
+              ) : items.length === 0 ? (
+                <p className="py-8 text-center text-sm text-gray-400">
+                  {data.total === 0 && !keyword && status === 'ALL'
+                    ? '접수된 주문이 없습니다.'
+                    : '조건에 맞는 주문이 없습니다.'}
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>주문번호</TableHead>
+                        <TableHead>상태</TableHead>
+                        <TableHead>접수일시</TableHead>
+                        <TableHead>배송일시</TableHead>
+                        <TableHead>주문자</TableHead>
+                        <TableHead>받는 분</TableHead>
+                        <TableHead>상품</TableHead>
+                        <TableHead>수주사</TableHead>
+                        <TableHead className="text-right">금액</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {items.map((o) => (
+                        <TableRow
+                          key={o.id}
+                          className="cursor-pointer hover:bg-gray-50"
+                          tabIndex={0}
+                          onClick={() => openDetail(o.id)}
+                          onKeyDown={(e) => e.key === 'Enter' && openDetail(o.id)}
+                        >
+                          <TableCell className="whitespace-nowrap font-medium">{o.orderNo}</TableCell>
+                          <TableCell><StatusBadge status={o.status} /></TableCell>
+                          <TableCell className="whitespace-nowrap">{dateTime(o.createdAt)}</TableCell>
+                          <TableCell className="whitespace-nowrap">{dateTime(o.deliveryAt)}</TableCell>
+                          <TableCell className="whitespace-nowrap">{o.ordererName}</TableCell>
+                          <TableCell className="whitespace-nowrap">{o.receiverName}</TableCell>
+                          <TableCell>{o.itemSummary}</TableCell>
+                          <TableCell className="whitespace-nowrap">{o.vendorName ?? '-'}</TableCell>
+                          <TableCell className="whitespace-nowrap text-right">{won(o.totalAmount)}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+
+              {data && data.total > 0 && (
+                <div className="mt-3 flex items-center justify-between text-xs text-gray-500">
+                  <span>총 {data.total.toLocaleString('ko-KR')}건</span>
+                  <div className="flex items-center gap-2">
+                    <Button size="sm" variant="outline" disabled={page === 0} onClick={() => movePage(-1)}>
+                      이전
+                    </Button>
+                    <span>{page + 1} / {totalPages}</span>
+                    <Button size="sm" variant="outline" disabled={page + 1 >= totalPages} onClick={() => movePage(1)}>
+                      다음
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </>
+      )}
+
+      <Sheet open={selectedId !== null} onOpenChange={(open) => { if (!open) closeDetail() }}>
+        <SheetContent className="overflow-y-auto data-[side=right]:sm:max-w-lg">
+          <SheetHeader>
+            <SheetTitle>주문 상세</SheetTitle>
+          </SheetHeader>
+          <div className="px-4 pb-6">
+            {detailError ? (
+              <p className="py-8 text-center text-sm text-red-500">{detailError}</p>
+            ) : detail === null ? (
+              <div className="space-y-2">
+                <Skeleton className="h-6 w-1/2" />
+                <Skeleton className="h-24 w-full" />
+                <Skeleton className="h-24 w-full" />
+              </div>
+            ) : (
+              <div className="space-y-5">
+                <div className="flex items-center gap-2">
+                  <span className="text-base font-semibold">{detail.orderNo}</span>
+                  <StatusBadge status={detail.status} />
+                </div>
+
+                <dl className="divide-y divide-gray-100">
+                  <InfoRow label="접수일시">{dateTime(detail.createdAt)}</InfoRow>
+                  <InfoRow label="결제 만료">{dateTime(detail.expiresAt)}</InfoRow>
+                  <InfoRow label="배송일시">{dateTime(detail.deliveryAt)}</InfoRow>
+                  <InfoRow label="주문자">{detail.ordererName} · {phone(detail.ordererPhone)}</InfoRow>
+                  <InfoRow label="받는 분">{detail.receiverName} · {phone(detail.receiverPhone)}</InfoRow>
+                  <InfoRow label="배송지">
+                    {detail.deliveryAddress}
+                    {detail.deliveryAddressDetail ? ` ${detail.deliveryAddressDetail}` : ''}
+                  </InfoRow>
+                  <InfoRow label="리본 왼쪽">{detail.ribbonLeft || '-'}</InfoRow>
+                  <InfoRow label="리본 오른쪽">{detail.ribbonRight || '-'}</InfoRow>
+                </dl>
+
+                <div>
+                  <p className="mb-2 text-sm font-medium">주문 상품</p>
+                  <div className="overflow-x-auto rounded-md border border-gray-100">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>상품</TableHead>
+                          <TableHead className="text-right">수량</TableHead>
+                          <TableHead className="text-right">판매금액</TableHead>
+                          <TableHead className="text-right">온우림 금액</TableHead>
+                          <TableHead className="text-right">합계</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {detail.items.map((it, idx) => (
+                          <TableRow key={idx}>
+                            <TableCell>
+                              <div className="font-medium">{it.name}</div>
+                              {it.vendorName && <div className="text-xs text-gray-400">{it.vendorName}</div>}
+                            </TableCell>
+                            <TableCell className="text-right">{it.quantity}</TableCell>
+                            <TableCell className="whitespace-nowrap text-right">{won(it.unitPrice)}</TableCell>
+                            <TableCell className="whitespace-nowrap text-right">{won(it.onurimPrice)}</TableCell>
+                            <TableCell className="whitespace-nowrap text-right">{won(it.lineAmount)}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                  <p className="mt-2 text-right text-sm font-semibold">총 {won(detail.totalAmount)}</p>
+                </div>
+              </div>
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
+    </div>
+  )
+}
