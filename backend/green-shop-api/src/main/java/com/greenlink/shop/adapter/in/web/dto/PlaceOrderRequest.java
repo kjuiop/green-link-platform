@@ -34,6 +34,6 @@ public record PlaceOrderRequest(
 
     @Override
     public String toString() {
-        return "PlaceOrderRequest[items=" + items.size() + "]";
+        return "PlaceOrderRequest[items=" + (items == null ? 0 : items.size()) + "]";
     }
 }
