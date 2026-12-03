@@ -38,12 +38,12 @@ export function DualList<T extends string>({
 
   return (
     <div className="space-y-2">
-      <label className="text-xs font-medium text-gray-500">{label}</label>
+      <label className="block text-xs font-medium text-gray-500">{label}</label>
       {hint && <p className="text-xs text-gray-400">{hint}</p>}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="flex-1">
           <p className="mb-1 text-center text-xs text-gray-400">비활성</p>
-          <div className="h-24 overflow-y-auto rounded-md border bg-gray-50">
+          <div className="h-28 overflow-y-auto rounded-md border bg-gray-50">
             {inactive.map((item) => (
               <div
                 key={item}
@@ -84,7 +84,7 @@ export function DualList<T extends string>({
 
         <div className="flex-1">
           <p className="mb-1 text-center text-xs text-gray-400">활성</p>
-          <div className="h-24 overflow-y-auto rounded-md border bg-gray-50">
+          <div className="h-28 overflow-y-auto rounded-md border bg-gray-50">
             {active.map((item) => (
               <div
                 key={item}
