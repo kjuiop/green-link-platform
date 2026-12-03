@@ -129,12 +129,13 @@ export function RegionAnswer({ onSubmit }: { onSubmit: (sido: string, sigungu: s
 }
 
 interface ScheduleAnswerProps {
+  eventKind: EventKind
   candidates: ScheduleCandidate[]
   onPickCandidate: (candidate: ScheduleCandidate) => void
   onSubmit: (value: string, typed: string, interpreted: boolean) => void
 }
 
-export function ScheduleAnswer({ candidates, onPickCandidate, onSubmit }: ScheduleAnswerProps) {
+export function ScheduleAnswer({ eventKind, candidates, onPickCandidate, onSubmit }: ScheduleAnswerProps) {
   const [mode, setMode] = useState<'sentence' | 'calendar'>('sentence')
   const [sentence, setSentence] = useState('')
   const [picked, setPicked] = useState('')
@@ -147,7 +148,7 @@ export function ScheduleAnswer({ candidates, onPickCandidate, onSubmit }: Schedu
     setPending(true)
     setFailed(false)
     try {
-      const value = await interpretAnswer('scheduledAt', text)
+      const value = await interpretAnswer('scheduledAt', text, { eventKind, candidates })
       if (value) onSubmit(value, text, true)
       else setFailed(true)
     } finally {
