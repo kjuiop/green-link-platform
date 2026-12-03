@@ -40,6 +40,10 @@ shop:
     default-model: claude-haiku-5-5
     timeout-seconds: 20
     max-output-tokens: 1024
+    # 같은 링크·문구 읽기 결과 재사용(회사별, 메모리). 부고는 2~3일 안에 끝나고 일정 검증이 읽을 때 기준이라 짧게 둔다
+    read-cache:
+      ttl-hours: 12
+      max-entries: 2000
   proxy:
     # shop-admin 앱(Vercel) 서버가 실제 사용자 IP를 X-Shop-Client-Ip 로 전달할 때 쓰는 공유 시크릿. 비우면 비활성
     secret: ${SHOP_PROXY_SECRET:}

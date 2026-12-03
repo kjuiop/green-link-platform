@@ -10,6 +10,7 @@ import com.greenlink.shopcore.application.ai.dto.ReadSource;
 import com.greenlink.shopcore.application.ai.dto.ReadStatus;
 import com.greenlink.shopcore.application.ai.port.AiEventReader;
 import com.greenlink.shopcore.application.ai.port.EventPageReader;
+import com.greenlink.shopcore.application.ai.port.EventReadCache;
 import com.greenlink.shopcore.application.ai.port.SecretCipher;
 import com.greenlink.shopcore.application.ai.service.AiReadService;
 import com.greenlink.shopcore.application.auth.port.SignupRateLimiter;
@@ -32,6 +33,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -63,11 +65,27 @@ class AiReadServiceTest {
     @Mock SignupRateLimiter rateLimiter;
 
     private AiReadService service;
+    private final MapCache cache = new MapCache();
+
+    /** 테스트용 캐시: 만료 없이 저장한다(만료·LRU 는 InMemoryEventReadCacheTest 에서 확인). */
+    private static final class MapCache implements EventReadCache {
+        final Map<String, EventReadResult> map = new HashMap<>();
+
+        @Override
+        public Optional<EventReadResult> get(String key) {
+            return Optional.ofNullable(map.get(key));
+        }
+
+        @Override
+        public void put(String key, EventReadResult result) {
+            map.put(key, result);
+        }
+    }
 
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
-        service = new AiReadService(brandRepository, settingRepository, cipher, reader, pageReader, rateLimiter, clock, DEFAULT_MODEL);
+        service = new AiReadService(brandRepository, settingRepository, cipher, reader, pageReader, rateLimiter, cache, clock, DEFAULT_MODEL);
     }
 
     private void givenBrandAndSetting(boolean enabled, String model) {
@@ -519,5 +537,118 @@ class AiReadServiceTest {
 
         assertCode(org.assertj.core.api.Assertions.catchThrowable(
             () -> service.readEvent(SLUG, "어머니께서 어제 별세하셨습니다", "1.1.1.1")), ShopErrorCode.AI_UNAVAILABLE);
+    }
+
+    // ── #933 같은 링크·문구 결과 재사용 (가상 데이터) ──
+
+    private static final String UNKNOWN_LINK = "https://unknown.example.com/bugo/42";
+    private static final String UNKNOWN_PAGE = "가상장례식장 101호 故 홍길동 발인 2026년 12월 05일 08시 00분";
+
+    @Test
+    void 같은_링크는_앞뒤_말이_달라도_AI와_페이지_fetch를_한_번만_한다() {
+        givenBrandAndSetting(true, null);
+        given(cipher.decrypt("v1:cipher")).willReturn("sk-ant-plain-key-123456");
+        given(pageReader.read(UNKNOWN_LINK)).willReturn(Optional.of(new EventPage(UNKNOWN_PAGE, null)));
+        given(reader.readPage(any(AiCredentials.class), anyString(), anyString(), any(LocalDate.class)))
+            .willReturn(reading("가상장례식장 101호", "2026-12-05T08:00", "故 홍길동", Map.of()));
+
+        EventReadResult first = service.readEvent(SLUG, UNKNOWN_LINK, "1.1.1.1");
+        EventReadResult second = service.readEvent(SLUG, "이거 부고 링크야 " + UNKNOWN_LINK, "2.2.2.2");
+
+        assertThat(second).isEqualTo(first);
+        verify(pageReader).read(UNKNOWN_LINK);
+        verify(reader).readPage(any(AiCredentials.class), anyString(), anyString(), any(LocalDate.class));
+    }
+
+    @Test
+    void 같은_문구는_공백만_달라도_AI를_한_번만_부른다() {
+        givenBrandAndSetting(true, null);
+        givenReading(reading("서울아산병원 장례식장 3호실", "2026-12-05T09:00", "김영희", Map.of()));
+
+        service.readEvent(SLUG, TEXT, "1.1.1.1");
+        EventReadResult second = service.readEvent(SLUG, "  " + TEXT.replace(" ", "  ") + "\n", "2.2.2.2");
+
+        assertThat(second.venueName()).isEqualTo("서울아산병원 장례식장 3호실");
+        verify(reader).read(any(AiCredentials.class), anyString(), any(LocalDate.class));
+    }
+
+    @Test
+    void 다른_회사는_결과를_공유하지_않는다() {
+        givenBrandAndSetting(true, null);
+        givenReading(reading("서울아산병원 장례식장 3호실", "2026-12-05T09:00", "김영희", Map.of()));
+        given(brandRepository.findBySlug("other")).willReturn(Optional.of(ShopBrand.of(2L, 8L, "다른브랜드", "other", null)));
+        given(settingRepository.findByCompanyId(8L)).willReturn(Optional.of(
+            CompanyAiSetting.of(2L, 0L, 8L, AiProvider.ANTHROPIC, "v1:cipher", "abcd", null, true, 1L, NOW)));
+
+        service.readEvent(SLUG, TEXT, "1.1.1.1");
+        service.readEvent("other", TEXT, "1.1.1.1");
+
+        verify(reader, org.mockito.Mockito.times(2)).read(any(AiCredentials.class), anyString(), any(LocalDate.class));
+    }
+
+    @Test
+    void 실패한_읽기는_저장하지_않아_다시_시도하면_새로_읽는다() {
+        givenBrandOnly();
+        given(pageReader.read(UNKNOWN_LINK)).willReturn(Optional.empty());
+
+        assertThat(service.readEvent(SLUG, UNKNOWN_LINK, "1.1.1.1").failureReason()).isEqualTo(ReadFailure.LINK_UNREADABLE);
+        assertThat(service.readEvent(SLUG, "안녕하세요 화환 가격이 궁금합니다", "1.1.1.1").failureReason())
+            .isEqualTo(ReadFailure.NOT_EVENT);
+        service.readEvent(SLUG, UNKNOWN_LINK, "1.1.1.1");
+
+        verify(pageReader, org.mockito.Mockito.times(2)).read(UNKNOWN_LINK);
+        assertThat(cache.map).isEmpty();
+    }
+
+    @Test
+    void AI_예외는_저장하지_않는다() {
+        givenBrandAndSetting(true, null);
+        given(cipher.decrypt("v1:cipher")).willReturn("sk-ant-plain-key-123456");
+        given(reader.read(any(AiCredentials.class), anyString(), any(LocalDate.class)))
+            .willThrow(new ShopBusinessException(ShopErrorCode.AI_UNAVAILABLE));
+
+        assertCode(org.assertj.core.api.Assertions.catchThrowable(() -> service.readEvent(SLUG, TEXT, "1.1.1.1")),
+            ShopErrorCode.AI_UNAVAILABLE);
+        assertThat(cache.map).isEmpty();
+    }
+
+    @Test
+    void 저장된_결과가_있어도_IP_한도는_그대로_적용한다() {
+        givenBrandOnly();
+        service.readEvent(SLUG, FORM_FUNERAL, "1.1.1.1");
+        given(rateLimiter.tryAcquire(Bucket.AI_READ, "9.9.9.9")).willReturn(false);
+
+        assertCode(org.assertj.core.api.Assertions.catchThrowable(() -> service.readEvent(SLUG, FORM_FUNERAL, "9.9.9.9")),
+            ShopErrorCode.AI_RATE_LIMITED);
+        assertThat(cache.map).hasSize(1);
+    }
+
+    @Test
+    void AI_장애나_키_없음으로_규칙_결과를_대신_준_경우는_저장하지_않는다() {
+        givenBrandAndSetting(true, null);
+        given(cipher.decrypt("v1:cipher")).willReturn("sk-ant-plain-key-123456");
+        given(reader.read(any(AiCredentials.class), anyString(), any(LocalDate.class)))
+            .willThrow(new ShopBusinessException(ShopErrorCode.AI_UNAVAILABLE));
+
+        assertThat(service.readEvent(SLUG, "부고\n빈소 : 가상병원 장례식장", "1.1.1.1").status()).isEqualTo(ReadStatus.PARTIAL);
+        assertThat(cache.map).isEmpty();
+    }
+
+    @Test
+    void 키가_없어_규칙_일부로_대신한_결과는_저장하지_않는다() {
+        givenBrandOnly();
+        given(settingRepository.findByCompanyId(7L)).willReturn(Optional.empty());
+
+        assertThat(service.readEvent(SLUG, "부고\n빈소 : 가상병원 장례식장", "1.1.1.1").status()).isEqualTo(ReadStatus.PARTIAL);
+        assertThat(cache.map).isEmpty();
+    }
+
+    @Test
+    void AI가_정상_응답했지만_FAILED여서_규칙_결과를_쓴_경우는_저장한다() {
+        givenBrandAndSetting(true, null);
+        givenReading(new EventReading("OTHER", "", "", "", "", "", List.of(), Map.of()));
+
+        service.readEvent(SLUG, "부고\n빈소 : 가상병원 장례식장", "1.1.1.1");
+        assertThat(cache.map).hasSize(1);
     }
 }
