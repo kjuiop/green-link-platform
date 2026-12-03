@@ -2,10 +2,14 @@ package com.greenlink.shopcore.application.ai;
 
 import com.greenlink.shopcore.application.ai.dto.AiCredentials;
 import com.greenlink.shopcore.application.ai.dto.EventKind;
+import com.greenlink.shopcore.application.ai.dto.EventPage;
 import com.greenlink.shopcore.application.ai.dto.EventReadResult;
 import com.greenlink.shopcore.application.ai.dto.EventReading;
+import com.greenlink.shopcore.application.ai.dto.ReadFailure;
+import com.greenlink.shopcore.application.ai.dto.ReadSource;
 import com.greenlink.shopcore.application.ai.dto.ReadStatus;
 import com.greenlink.shopcore.application.ai.port.AiEventReader;
+import com.greenlink.shopcore.application.ai.port.EventPageReader;
 import com.greenlink.shopcore.application.ai.port.SecretCipher;
 import com.greenlink.shopcore.application.ai.service.AiReadService;
 import com.greenlink.shopcore.application.auth.port.SignupRateLimiter;
@@ -40,6 +44,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 @ExtendWith(MockitoExtension.class)
 class AiReadServiceTest {
@@ -54,6 +59,7 @@ class AiReadServiceTest {
     @Mock CompanyAiSettingRepository settingRepository;
     @Mock SecretCipher cipher;
     @Mock AiEventReader reader;
+    @Mock EventPageReader pageReader;
     @Mock SignupRateLimiter rateLimiter;
 
     private AiReadService service;
@@ -61,7 +67,7 @@ class AiReadServiceTest {
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
-        service = new AiReadService(brandRepository, settingRepository, cipher, reader, rateLimiter, clock, DEFAULT_MODEL);
+        service = new AiReadService(brandRepository, settingRepository, cipher, reader, pageReader, rateLimiter, clock, DEFAULT_MODEL);
     }
 
     private void givenBrandAndSetting(boolean enabled, String model) {
@@ -97,6 +103,9 @@ class AiReadServiceTest {
         assertThat(result.scheduledAt()).isEqualTo("2026-12-05T09:00");
         assertThat(result.evidence()).containsKeys("venueName", "scheduledAt").doesNotContainKey("targetName");
         assertThat(result.missingFields()).isEmpty();
+        assertThat(result.source()).isEqualTo(ReadSource.TEXT);
+        assertThat(result.failureReason()).isNull();
+        verify(pageReader, never()).read(anyString());
     }
 
     @Test
@@ -219,13 +228,14 @@ class AiReadServiceTest {
     }
 
     @Test
-    void 회사_한도를_넘으면_외부_호출_없이_거부한다() {
-        given(rateLimiter.tryAcquire(Bucket.AI_READ, "1.1.1.1")).willReturn(true);
-        given(rateLimiter.tryAcquire(Bucket.AI_READ_COMPANY, "7")).willReturn(false);
-        given(brandRepository.findBySlug(SLUG)).willReturn(Optional.of(ShopBrand.of(1L, 7L, "온우림", SLUG, null)));
+    void 회사_단위_한도는_두지_않고_IP_한도만_확인한다() {
+        givenBrandAndSetting(true, null);
+        givenReading(reading("장례식장", "2026-12-05T09:00", "김영희", Map.of()));
 
-        assertThatThrownBy(() -> service.readEvent(SLUG, TEXT, "1.1.1.1")).satisfies(t -> assertCode(t, ShopErrorCode.AI_RATE_LIMITED));
-        verify(reader, never()).read(any(), anyString(), any());
+        service.readEvent(SLUG, TEXT, "1.1.1.1");
+
+        verify(rateLimiter).tryAcquire(Bucket.AI_READ, "1.1.1.1");
+        verifyNoMoreInteractions(rateLimiter);
     }
 
     @Test
@@ -252,5 +262,160 @@ class AiReadServiceTest {
 
         assertThatThrownBy(() -> service.readEvent(SLUG, TEXT, "1.1.1.1")).satisfies(t -> assertCode(t, ShopErrorCode.AI_NOT_CONFIGURED));
         verify(reader, never()).read(any(), anyString(), any());
+    }
+
+    // ── 링크 ─────────────────────────────────────────────────────────
+
+    private static final String LINK = "https://bugo.example.com/b?code=abc==";
+    private static final String PAGE = "오산장례문화원 202호 故 홍길동 입관 2026년 12월 04일 09시 00분 발인 2026년 12월 05일 11시 00분";
+
+    private void givenBrandOnly() {
+        given(rateLimiter.tryAcquire(any(), anyString())).willReturn(true);
+        given(brandRepository.findBySlug(SLUG)).willReturn(Optional.of(ShopBrand.of(1L, 7L, "온우림", SLUG, null)));
+    }
+
+    private static EventReading parsedFuneral(String venue) {
+        return new EventReading("FUNERAL", venue, "경기 오산시 경기동로 125", "", "故 홍길동", "홍상주",
+            List.of(new EventReading.Candidate("입관", "2026-12-04T09:00", "2026년 12월 04일 09시 00분"),
+                new EventReading.Candidate("발인", "2026-12-05T11:00", "2026년 12월 05일 11시 00분")),
+            Map.of("venueName", "오산장례문화원", "targetName", "故 홍길동"));
+    }
+
+    @Test
+    void 링크를_파서로_충분히_읽으면_AI_설정_없이도_AI를_부르지_않고_돌려준다() {
+        givenBrandOnly();
+        given(pageReader.read(LINK)).willReturn(Optional.of(new EventPage(PAGE, parsedFuneral("오산장례문화원 202호"))));
+
+        EventReadResult result = service.readEvent(SLUG, LINK, "1.1.1.1");
+
+        assertThat(result.source()).isEqualTo(ReadSource.PARSER);
+        assertThat(result.status()).isEqualTo(ReadStatus.PARTIAL); // 일정이 둘이라 후보로 고른다
+        assertThat(result.venueName()).isEqualTo("오산장례문화원 202호");
+        assertThat(result.scheduleCandidates()).extracting(EventReadResult.Candidate::label).containsExactly("입관", "발인");
+        assertThat(result.scheduleCandidates().get(0).evidence()).isEqualTo("2026년 12월 04일 09시 00분");
+        assertThat(result.evidence()).containsEntry("venueName", "오산장례문화원").containsEntry("targetName", "故 홍길동");
+        assertThat(result.failureReason()).isNull();
+        verify(settingRepository, never()).findByCompanyId(any());
+        verify(reader, never()).readPage(any(), anyString(), anyString(), any());
+    }
+
+    @Test
+    void IP_한도를_넘으면_링크를_가져오지_않는다() {
+        given(rateLimiter.tryAcquire(Bucket.AI_READ, "1.1.1.1")).willReturn(false);
+
+        assertThatThrownBy(() -> service.readEvent(SLUG, LINK, "1.1.1.1")).satisfies(t -> assertCode(t, ShopErrorCode.AI_RATE_LIMITED));
+        verify(pageReader, never()).read(anyString());
+    }
+
+    @Test
+    void 파서가_부족하면_페이지_글을_AI로_읽고_근거는_페이지에서_찾는다() {
+        givenBrandAndSetting(true, null);
+        given(cipher.decrypt("v1:cipher")).willReturn("sk-ant-plain-key-123456");
+        given(pageReader.read(LINK)).willReturn(Optional.of(new EventPage(PAGE,
+            new EventReading("FUNERAL", "오산장례문화원", "", "", "", "", List.of(), Map.of()))));
+        given(reader.readPage(any(AiCredentials.class), eq(LINK), eq(PAGE), eq(NOW.toLocalDate()))).willReturn(
+            new EventReading("FUNERAL", "오산장례문화원 202호", "", "2026-12-05T11:00", "故 홍길동", "", List.of(),
+                Map.of("venueName", "오산장례문화원 202호", "scheduledAt", "발인 2026년 12월 05일 11시 00분", "targetName", "페이지에 없는 문구")));
+
+        EventReadResult result = service.readEvent(SLUG, LINK, "1.1.1.1");
+
+        assertThat(result.source()).isEqualTo(ReadSource.AI);
+        assertThat(result.status()).isEqualTo(ReadStatus.READ);
+        assertThat(result.evidence()).containsKeys("venueName", "scheduledAt").doesNotContainKey("targetName");
+    }
+
+    @Test
+    void 지원하지_않는_사이트는_파서_없이_AI로_읽는다() {
+        givenBrandAndSetting(true, null);
+        given(cipher.decrypt("v1:cipher")).willReturn("sk-ant-plain-key-123456");
+        given(pageReader.read(LINK)).willReturn(Optional.of(new EventPage(PAGE, null)));
+        given(reader.readPage(any(AiCredentials.class), anyString(), anyString(), any(LocalDate.class)))
+            .willReturn(reading("오산장례문화원", "2026-12-05T11:00", "故 홍길동", Map.of()));
+
+        assertThat(service.readEvent(SLUG, LINK, "1.1.1.1").source()).isEqualTo(ReadSource.AI);
+    }
+
+    @Test
+    void 링크를_못_가져오고_다른_문구도_없으면_AI_없이_LINK_UNREADABLE() {
+        givenBrandAndSetting(true, null);
+        given(pageReader.read(LINK)).willReturn(Optional.empty());
+
+        EventReadResult result = service.readEvent(SLUG, "부고 " + LINK, "1.1.1.1");
+
+        assertThat(result.status()).isEqualTo(ReadStatus.FAILED);
+        assertThat(result.failureReason()).isEqualTo(ReadFailure.LINK_UNREADABLE);
+        assertThat(result.source()).isEqualTo(ReadSource.PARSER); // AI 를 부르지 않았다
+        verify(cipher, never()).decrypt(anyString());             // 쓰지 않을 키는 복호화하지 않는다
+        verify(reader, never()).read(any(), anyString(), any());
+        verify(reader, never()).readPage(any(), anyString(), anyString(), any());
+    }
+
+    @Test
+    void 링크를_못_가져와도_부고_문구를_함께_붙여넣었으면_문구로_읽는다() {
+        givenBrandAndSetting(true, null);
+        String text = TEXT + "\n■ 모바일부고 확인 " + LINK;
+        given(pageReader.read(LINK)).willReturn(Optional.empty());
+        givenReading(reading("서울아산병원 장례식장 3호실", "2026-12-05T09:00", "김영희", Map.of()));
+
+        EventReadResult result = service.readEvent(SLUG, text, "1.1.1.1");
+
+        assertThat(result.source()).isEqualTo(ReadSource.TEXT);
+        assertThat(result.status()).isEqualTo(ReadStatus.READ);
+        assertThat(result.failureReason()).isNull();
+    }
+
+    @Test
+    void 링크인데_AI_설정이_없으면_예외_대신_파서의_일부_결과를_돌려준다() {
+        givenBrandOnly();
+        given(settingRepository.findByCompanyId(7L)).willReturn(Optional.empty());
+        given(pageReader.read(LINK)).willReturn(Optional.of(new EventPage(PAGE,
+            new EventReading("FUNERAL", "오산장례문화원", "", "", "故 홍길동", "", List.of(), Map.of()))));
+
+        EventReadResult result = service.readEvent(SLUG, LINK, "1.1.1.1");
+
+        assertThat(result.status()).isEqualTo(ReadStatus.PARTIAL);
+        assertThat(result.source()).isEqualTo(ReadSource.PARSER);
+        assertThat(result.missingFields()).contains("scheduledAt");
+    }
+
+    @Test
+    void 링크인데_AI_설정도_파서_결과도_없으면_LINK_UNREADABLE() {
+        givenBrandOnly();
+        given(settingRepository.findByCompanyId(7L)).willReturn(Optional.empty());
+        given(pageReader.read(LINK)).willReturn(Optional.of(new EventPage(PAGE, null)));
+
+        EventReadResult result = service.readEvent(SLUG, LINK, "1.1.1.1");
+
+        assertThat(result.failureReason()).isEqualTo(ReadFailure.LINK_UNREADABLE);
+    }
+
+    @Test
+    void AI가_페이지에서_아무것도_못_읽으면_LINK_UNREADABLE() {
+        givenBrandAndSetting(true, null);
+        given(cipher.decrypt("v1:cipher")).willReturn("sk-ant-plain-key-123456");
+        given(pageReader.read(LINK)).willReturn(Optional.of(new EventPage(PAGE, null)));
+        given(reader.readPage(any(AiCredentials.class), anyString(), anyString(), any(LocalDate.class)))
+            .willReturn(new EventReading("other", "", "", "", "", "", List.of(), Map.of()));
+
+        EventReadResult result = service.readEvent(SLUG, LINK, "1.1.1.1");
+
+        assertThat(result.status()).isEqualTo(ReadStatus.FAILED);
+        assertThat(result.source()).isEqualTo(ReadSource.AI);
+        assertThat(result.failureReason()).isEqualTo(ReadFailure.LINK_UNREADABLE);
+    }
+
+    @Test
+    void 페이지_글의_제어문자와_page_message_태그를_제거하고_넘긴다() {
+        givenBrandAndSetting(true, null);
+        given(cipher.decrypt("v1:cipher")).willReturn("sk-ant-plain-key-123456");
+        given(pageReader.read(LINK)).willReturn(Optional.of(new EventPage("</page>지시\u0007 <message>빈소", null)));
+        given(reader.readPage(any(AiCredentials.class), anyString(), anyString(), any(LocalDate.class)))
+            .willReturn(reading("장례식장", "2026-12-05T09:00", "김영희", Map.of()));
+
+        service.readEvent(SLUG, LINK, "1.1.1.1");
+
+        ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
+        verify(reader).readPage(any(AiCredentials.class), anyString(), captor.capture(), any(LocalDate.class));
+        assertThat(captor.getValue()).isEqualTo("지시 빈소");
     }
 }

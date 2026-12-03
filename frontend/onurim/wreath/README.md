@@ -2,7 +2,16 @@
 
 온우림 경조사 화환 주문 앱 (고객용, 모바일 우선). 온우림 전용 커스텀 앱이라 다른 앱과 코드를 공유하지 않는다.
 
-현재는 **Mock 데이터만** 사용한다. 백엔드·결제·Vercel 연결은 아직 없다.
+부고·청첩 **읽기만 shop-api에 연결**되어 있고, 나머지(꽃집·주문·로그인)는 아직 Mock이다. 결제·Vercel 연결은 아직 없다.
+
+## 환경 변수 (`.env.local`)
+
+| 이름 | 설명 |
+|---|---|
+| `API_URL` | shop-api 주소 (기본 `http://localhost:8082`). 브라우저는 같은 오리진 `/api/shop/...`만 부르고 `src/app/api/[...proxy]/route.ts`가 넘긴다. 허용 목록(`ALLOWED_ROUTES`)에 있는 경로만 통과하므로 새 API를 쓰면 거기에 추가한다 |
+| `SHOP_PROXY_SECRET` | shop-api `shop.proxy.secret`과 같은 값. 실제 사용자 IP를 읽기 한도에 쓰게 한다. 비면 모든 사용자가 서버 IP 하나의 한도(시간당 60회)를 나눠 쓴다 |
+
+읽기는 shop 브랜드 `ai-flower`(`src/lib/brand.ts`)의 회사에 AI 키가 설정되어 있어야 문구를 읽는다. 지원 사이트의 링크는 키 없이도 읽힌다.
 
 ## 실행
 
@@ -26,18 +35,18 @@ npm run lint && npx tsc --noEmit && npm run build
 일정 후보가 둘 이상이면 확정하지 않고 고르게 하며, 마지막에 요약 카드에서 항목별로 수정한 뒤 꽃집으로 넘어간다.
 질문 순서는 `src/lib/conversation.ts`의 규칙이 정하고, 서버(나중에 LLM)는 읽기와 문장 답변 해석만 맡는다.
 
-## Mock 동작 (데모)
+## 읽기 (`readEvent` → shop-api `POST /api/shop/brands/ai-flower/ai/read-event`)
 
-텍스트의 키워드와 이미지 첨부 여부로 결과가 정해진다. 위에서부터 먼저 맞는 규칙이 적용된다.
-
-| 입력 | 결과 |
+| 입력 | 처리 |
 |---|---|
-| 이미지 첨부 | 결혼 행사 장소·이름만 읽힘 (지역·일시를 되물음) |
-| `일부` | 근조 행사 장소·이름만 읽힘 (지역·일시를 되물음) |
-| `입관` + `발인` | 일시 후보 2개 중 선택을 되물음 |
-| `부고` `장례` `빈소` `발인` | 근조 행사 (모두 읽힘 → 요약 확인) |
-| `청첩` `결혼` `예식` `웨딩` | 결혼 행사 (모두 읽힘 → 요약 확인) |
-| 그 외 (링크만 등) | 읽지 못함 → 행사 종류부터 전부 되물음 |
+| 부고·청첩 문구 | AI가 읽는다 |
+| 지원 사이트 링크 (e-baro 부고, salondeletter·bojagicard 청첩) | 서버가 페이지를 받아 사이트 전용 규칙으로 읽는다 (AI 호출 없음) |
+| 그 외 사이트 링크 | 서버가 페이지 글을 추려 AI가 읽는다. JS로만 그리는 페이지는 일부만 읽힐 수 있다 |
+| 링크를 못 읽음 (`failureReason=LINK_UNREADABLE`) | 홈에서 "문구를 붙여넣거나 직접 입력" 안내 |
+| 캡처 이미지만 | 아직 못 읽음 → 홈에서 안내 (호출하지 않음) |
+| 한도 초과(429)·AI 미설정·오류(503) | 홈에서 다시 시도·직접 입력 안내 |
+
+응답 → 화면 데이터 변환은 `src/lib/api/readEventMapper.ts`. 주소의 첫 두 토큰이 지역 목록에 있으면 시도·시군구를 채우고, 없으면 대화에서 지역을 묻는다.
 
 일시 문장 답변은 `src/lib/naturalDate.ts`가 해석한다. 예) `내일 오후 3시`, `12월 6일 낮 12시 30분`, `다음주 토요일 낮 12시`. 시각이 없으면 되묻는다.
 
@@ -45,12 +54,12 @@ npm run lint && npx tsc --noEmit && npm run build
 
 ## 실제 API로 바꾸기
 
-화면은 `src/lib/api/wreathApi.ts`의 함수만 호출한다. 함수 본문을 `fetch`로 교체하면 화면 수정 없이 연동된다.
+화면은 `src/lib/api/wreathApi.ts`의 함수만 호출한다. 함수 본문을 `fetch`로 교체하면 화면 수정 없이 연동된다(`readEvent`가 첫 사례).
 타입은 `src/types/wreath.ts` 한 곳에 있다. Mock 데이터는 `src/mocks/`.
 
 | 함수 | 용도 |
 |---|---|
-| `readEvent` | 링크·문자·이미지 → 행사 정보 + 읽기 상태(READ/PARTIAL/FAILED) |
+| `readEvent` | 링크·문자 → 행사 정보 + 읽기 상태(READ/PARTIAL/FAILED) — **연동됨** |
 | `interpretAnswer` | 일시 문장 답변 → `YYYY-MM-DDTHH:mm` (해석 불가면 null) |
 | `listVendors` | 지역별 수주 꽃집·상품 |
 | `createOrder` | 비회원 주문 접수 |

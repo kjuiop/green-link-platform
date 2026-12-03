@@ -50,17 +50,12 @@ class InMemorySignupRateLimiterTest {
     }
 
     @Test
-    void AI_읽기는_IP당_20회_회사당_300회까지_허용한다() {
-        for (int i = 0; i < 20; i++) {
+    void AI_읽기는_IP당_60회까지_허용한다() {
+        for (int i = 0; i < 60; i++) {
             assertThat(limiter.tryAcquire(Bucket.AI_READ, "1.1.1.1")).isTrue();
         }
         assertThat(limiter.tryAcquire(Bucket.AI_READ, "1.1.1.1")).isFalse();
-
-        for (int i = 0; i < 300; i++) {
-            assertThat(limiter.tryAcquire(Bucket.AI_READ_COMPANY, "7")).isTrue();
-        }
-        assertThat(limiter.tryAcquire(Bucket.AI_READ_COMPANY, "7")).isFalse();
-        assertThat(limiter.tryAcquire(Bucket.AI_READ_COMPANY, "8")).isTrue();
+        assertThat(limiter.tryAcquire(Bucket.AI_READ, "2.2.2.2")).isTrue();
     }
 
     @Test

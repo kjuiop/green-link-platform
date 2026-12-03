@@ -32,9 +32,13 @@ export interface ReadInput {
   imageName: string | null
 }
 
+/** LINK_UNREADABLE: 링크를 가져오지 못했거나 페이지에서 읽을 내용이 없음 → 문구 붙여넣기·직접 입력 안내 */
+export type ReadFailure = 'LINK_UNREADABLE'
+
 export interface ReadResult {
   event: EventInfo
   status: ReadStatus
+  failureReason: ReadFailure | null
 }
 
 export interface Region {
