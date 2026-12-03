@@ -20,6 +20,8 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.function.Supplier;
 
 @RestController
@@ -48,7 +50,7 @@ public class ShopCustomerAiController {
                                        HttpServletRequest http) {
         String userKey = clientIp.userKey(http);
         return recorded(slug, conversationId, userKey, ConversationStage.HOME, ConversationLogKind.READ_EVENT,
-            request.text(), () -> ReadEventResponse.from(
+            request.text(), null, () -> ReadEventResponse.from(
                 aiReadUseCase.readEvent(slug, request.text(), clientIp.resolve(http), userKey)));
     }
 
@@ -59,27 +61,41 @@ public class ShopCustomerAiController {
                                        HttpServletRequest http) {
         String userKey = clientIp.userKey(http);
         ConversationStage stage = request.kind() == InterpretKind.SCHEDULE ? ConversationStage.EVENT : ConversationStage.VENDOR;
-        return recorded(slug, conversationId, userKey, stage, ConversationLogKind.INTERPRET, request.text(),
+        // 일시 해석은 행사 종류·알려진 일정까지 보고 답하므로, 나중에 되짚을 수 있게 맥락도 남긴다
+        Map<String, Object> context = new LinkedHashMap<>();
+        context.put("eventKind", request.eventKind());
+        context.put("knownSchedules", request.knownSchedules());
+        return recorded(slug, conversationId, userKey, stage, ConversationLogKind.INTERPRET, request.text(), context,
             () -> InterpretResponse.from(aiInterpretUseCase.interpret(slug, request.toCommand(), clientIp.resolve(http),
                 userKey)));
     }
 
-    /** 응답(JSON) 또는 실패 코드를 고객 원문과 함께 대화 기록에 남긴다. 기록은 응답을 막지 않는다. */
+    /**
+     * 응답 또는 실패 코드를 고객 원문과 함께 대화 기록에 남긴다. 기록은 응답을 막지 않는다.
+     * detail: 맥락이 없으면 응답 JSON 그대로, 있으면 {"context":..., "response":...}. 실패면 response 대신 {"error": 코드}.
+     */
     private <T> T recorded(String slug, String conversationId, String userKey, ConversationStage stage,
-                           ConversationLogKind kind, String input, Supplier<T> call) {
-        String detail = null;
+                           ConversationLogKind kind, String input, Map<String, Object> context, Supplier<T> call) {
+        Object outcome = null;
         try {
             T response = call.get();
-            detail = toJson(response);
+            outcome = response;
             return response;
         } catch (ShopBusinessException e) {
-            detail = "{\"error\":\"" + e.getErrorCode().getCode() + "\"}";
+            outcome = Map.of("error", e.getErrorCode().getCode());
             throw e;
         } catch (RuntimeException e) {
-            detail = "{\"error\":\"" + e.getClass().getSimpleName() + "\"}";
+            outcome = Map.of("error", e.getClass().getSimpleName());
             throw e;
         } finally {
-            conversationLog.recordAi(slug, conversationId, userKey, stage, kind, input, detail);
+            Object detail = outcome;
+            if (context != null) {
+                Map<String, Object> wrapped = new LinkedHashMap<>();
+                wrapped.put("context", context);
+                wrapped.put("response", outcome);
+                detail = wrapped;
+            }
+            conversationLog.recordAi(slug, conversationId, userKey, stage, kind, input, toJson(detail));
         }
     }
 

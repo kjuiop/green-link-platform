@@ -1048,7 +1048,8 @@ class ShopSecurityRulesTest {
             com.greenlink.shopcore.application.ai.dto.InterpretResult.schedule("2026-12-05T10:00", "모레"));
 
         mvc.perform(post("/api/shop/brands/ai-flower/ai/interpret").header("X-Wreath-Conversation", CONVERSATION)
-            .contentType(MediaType.APPLICATION_JSON).content("{\"kind\":\"SCHEDULE\",\"text\":\"모레요\"}"))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"kind\":\"SCHEDULE\",\"text\":\"모레요\",\"eventKind\":\"FUNERAL\",\"knownSchedules\":[\"발인: 2026-12-06T09:00\"]}"))
             .andExpect(status().isOk());
         mvc.perform(post("/api/shop/brands/ai-flower/ai/interpret").header("X-Wreath-Conversation", CONVERSATION)
             .contentType(MediaType.APPLICATION_JSON).content("{\"kind\":\"PREFERENCE\",\"text\":\"싼 데\"}"))
@@ -1056,7 +1057,9 @@ class ShopSecurityRulesTest {
 
         verify(conversationLogUseCase).recordAi(any(), any(), any(),
             eq(com.greenlink.shopcore.domain.conversation.model.ConversationStage.EVENT),
-            eq(com.greenlink.shopcore.domain.conversation.model.ConversationLogKind.INTERPRET), eq("모레요"), any());
+            eq(com.greenlink.shopcore.domain.conversation.model.ConversationLogKind.INTERPRET), eq("모레요"),
+            argThat(d -> d.startsWith("{\"context\":{\"eventKind\":\"FUNERAL\",\"knownSchedules\":[\"발인: 2026-12-06T09:00\"]}")
+                && d.contains("\"response\":{") && d.contains("\"scheduledAt\":\"2026-12-05T10:00\"")));
         verify(conversationLogUseCase).recordAi(any(), any(), any(),
             eq(com.greenlink.shopcore.domain.conversation.model.ConversationStage.VENDOR),
             eq(com.greenlink.shopcore.domain.conversation.model.ConversationLogKind.INTERPRET), eq("싼 데"), any());
