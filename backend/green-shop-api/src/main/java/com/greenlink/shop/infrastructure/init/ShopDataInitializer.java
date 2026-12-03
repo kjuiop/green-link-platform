@@ -49,7 +49,7 @@ public class ShopDataInitializer implements ApplicationRunner {
         menuRepository.save(ShopMenu.create("주문 관리", "/orders", "orders", 2, all));
         menuRepository.save(ShopMenu.create("상품 관리", "/products", "products", 3, all));
         menuRepository.save(ShopMenu.create("온우림 상품 관리", "/onurim-products", "onurim-products", 4, managers));
-        menuRepository.save(ShopMenu.create("쇼핑몰 설정", "/shop-settings", "shop", 5, managers));
+        menuRepository.save(ShopMenu.create("AI 설정", "/ai-settings", "shop", 5, managers));
         menuRepository.save(ShopMenu.create("브랜드 관리", "/brands", "brands", 6, managers));
         menuRepository.save(ShopMenu.create("관리자 관리", "/admins", "admins", 7, partnerOnly));
         menuRepository.save(ShopMenu.create("온우림 이용 신청", "/onurim", "onurim", 8, partnerOnly));

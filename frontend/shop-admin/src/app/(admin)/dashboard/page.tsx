@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ClipboardList, PackagePlus, Store } from 'lucide-react'
+import { ClipboardList, PackagePlus, Sparkles } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -30,7 +30,7 @@ const STATUS_STYLE: Record<RecentOrderStatus, string> = {
 const QUICK_LINKS = [
   { href: '/orders', label: '주문 관리', desc: '들어온 주문을 확인합니다', icon: ClipboardList },
   { href: '/products', label: '상품 등록', desc: '판매할 상품을 추가합니다', icon: PackagePlus },
-  { href: '/shop-settings', label: '쇼핑몰 설정', desc: '이름·공개 여부를 설정합니다', icon: Store },
+  { href: '/ai-settings', label: 'AI 설정', desc: '부고·청첩 문구 AI 읽기를 설정합니다', icon: Sparkles },
 ]
 
 export default function DashboardPage() {

@@ -85,6 +85,7 @@ class AiSettingServiceTest {
 
         assertThat(summary.configured()).isTrue();
         assertThat(summary.keyLast4()).isEqualTo("1234");
+        assertThat(summary.verification().ok()).isTrue();
         assertThat(summary.toString()).doesNotContain(KEY).doesNotContain("v1:encrypted");
     }
 
@@ -96,6 +97,79 @@ class AiSettingServiceTest {
         assertThatThrownBy(() -> service.put(partner, 7L, KEY, null, true)).satisfies(t -> assertCode(t, ShopErrorCode.AI_KEY_INVALID));
         verify(repository, never()).save(any());
         verify(cipher, never()).encrypt(anyString());
+    }
+
+    @Test
+    void 모델을_찾을_수_없으면_저장하지_않는다() {
+        given(repository.findByCompanyId(7L)).willReturn(Optional.empty());
+        doThrow(new ShopBusinessException(ShopErrorCode.AI_MODEL_INVALID)).when(reader).verify(any(AiCredentials.class));
+
+        assertThatThrownBy(() -> service.put(partner, 7L, KEY, "no-such-model", true)).satisfies(t -> assertCode(t, ShopErrorCode.AI_MODEL_INVALID));
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void 크레딧_부족으로_검증이_실패해도_키는_저장하고_사유를_돌려준다() {
+        given(repository.findByCompanyId(7L)).willReturn(Optional.empty());
+        given(cipher.encrypt(KEY)).willReturn("v1:encrypted");
+        given(repository.save(any(CompanyAiSetting.class))).willAnswer(i -> i.getArgument(0));
+        doThrow(new ShopBusinessException(ShopErrorCode.AI_CREDIT_LOW)).when(reader).verify(any(AiCredentials.class));
+
+        AiSettingSummary summary = service.put(partner, 7L, KEY, null, true);
+
+        verify(repository).save(any(CompanyAiSetting.class));
+        assertThat(summary.configured()).isTrue();
+        assertThat(summary.verification().ok()).isFalse();
+        assertThat(summary.verification().code()).isEqualTo(ShopErrorCode.AI_CREDIT_LOW.getCode());
+    }
+
+    @Test
+    void 일시_오류로_검증이_실패해도_키는_저장한다() {
+        given(repository.findByCompanyId(7L)).willReturn(Optional.empty());
+        given(cipher.encrypt(KEY)).willReturn("v1:encrypted");
+        given(repository.save(any(CompanyAiSetting.class))).willAnswer(i -> i.getArgument(0));
+        doThrow(new ShopBusinessException(ShopErrorCode.AI_UNAVAILABLE)).when(reader).verify(any(AiCredentials.class));
+
+        AiSettingSummary summary = service.put(partner, 7L, KEY, null, true);
+
+        verify(repository).save(any(CompanyAiSetting.class));
+        assertThat(summary.verification().code()).isEqualTo(ShopErrorCode.AI_UNAVAILABLE.getCode());
+    }
+
+    @Test
+    void 저장된_키를_확인하면_복호화한_키로_검증하고_설정은_바꾸지_않는다() {
+        given(repository.findByCompanyId(7L)).willReturn(Optional.of(existing()));
+        given(cipher.decrypt("v1:old")).willReturn(KEY);
+
+        AiSettingSummary summary = service.verify(partner, 7L);
+
+        ArgumentCaptor<AiCredentials> creds = ArgumentCaptor.forClass(AiCredentials.class);
+        verify(reader).verify(creds.capture());
+        assertThat(creds.getValue().apiKey()).isEqualTo(KEY);
+        assertThat(creds.getValue().model()).isEqualTo(DEFAULT_MODEL);
+        assertThat(summary.verification().ok()).isTrue();
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void 저장된_키_확인이_실패하면_사유를_돌려준다() {
+        given(repository.findByCompanyId(7L)).willReturn(Optional.of(existing()));
+        given(cipher.decrypt("v1:old")).willReturn(KEY);
+        doThrow(new ShopBusinessException(ShopErrorCode.AI_KEY_INVALID)).when(reader).verify(any(AiCredentials.class));
+
+        AiSettingSummary summary = service.verify(superAdmin, 7L);
+
+        assertThat(summary.verification().ok()).isFalse();
+        assertThat(summary.verification().code()).isEqualTo(ShopErrorCode.AI_KEY_INVALID.getCode());
+    }
+
+    @Test
+    void 키가_없는_회사의_키_확인과_다른_회사_파트너의_키_확인은_거부한다() {
+        given(repository.findByCompanyId(7L)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.verify(partner, 7L)).satisfies(t -> assertCode(t, ShopErrorCode.AI_KEY_INVALID));
+        assertThatThrownBy(() -> service.verify(partner, 8L)).satisfies(t -> assertCode(t, ShopErrorCode.AI_SETTING_FORBIDDEN));
+        verify(reader, never()).verify(any());
     }
 
     @Test

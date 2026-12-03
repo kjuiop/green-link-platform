@@ -14,6 +14,10 @@ export function saveAiSetting(companyId: number, input: AiSettingInput): Promise
   })
 }
 
+export function verifyAiSetting(companyId: number): Promise<AiSetting> {
+  return apiFetch<AiSetting>(`${base(companyId)}/verify`, { method: 'POST' })
+}
+
 export function deleteAiSetting(companyId: number): Promise<void> {
   return apiFetch<void>(base(companyId), { method: 'DELETE' })
 }
