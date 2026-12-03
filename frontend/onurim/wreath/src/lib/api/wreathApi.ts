@@ -5,6 +5,7 @@ import { MOCK_MEMBER } from '@/mocks/member'
 import { DEMO_SAMPLES } from '@/mocks/samples'
 import { BRAND_SLUG } from '@/lib/brand'
 import { toReadResult, type ReadEventResponse } from './readEventMapper'
+import { toPreferenceIntent, type InterpretResponse } from './interpretMapper'
 import { parseNaturalDate } from '@/lib/naturalDate'
 import { parsePreference, type PreferenceIntent } from '@/lib/preferenceParser'
 import { orderStore } from '@/lib/draft/draftStore'
@@ -13,12 +14,14 @@ import { samePhone } from '@/lib/format'
 import { calcPoints } from '@/lib/points'
 import type {
   CreateOrderInput,
+  EventKind,
   Member,
   Order,
   Product,
   ReadInput,
   ReadResult,
   RegionOption,
+  ScheduleCandidate,
   Vendor,
   VendorSummary,
 } from '@/types/wreath'
@@ -61,14 +64,59 @@ export async function readEvent(input: ReadInput): Promise<ReadResult> {
   return toReadResult((await res.json()) as ReadEventResponse, MOCK_REGIONS)
 }
 
-export async function interpretAnswer(slot: 'scheduledAt', text: string): Promise<string | null> {
-  await delay(500)
-  return slot === 'scheduledAt' ? parseNaturalDate(text) : null
+const MAX_INTERPRET_TEXT = 300
+
+type InterpretBody =
+  | { kind: 'SCHEDULE'; text: string; eventKind: EventKind; knownSchedules: string[] }
+  | { kind: 'PREFERENCE'; text: string }
+
+/**
+ * 규칙이 못 읽은 한 문장을 shop-api 가 AI 로 해석한다. 키 없음·장애·한도·네트워크 오류는 모두 null 을 돌려
+ * 호출부가 지금처럼 되묻기·안내로 이어 가게 한다(고객에게 AI 오류를 따로 보여 주지 않는다).
+ */
+async function postInterpret(body: InterpretBody): Promise<InterpretResponse | null> {
+  if (body.text.length > MAX_INTERPRET_TEXT) return null
+  try {
+    const res = await fetch(`/api/shop/brands/${BRAND_SLUG}/ai/interpret`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    if (!res.ok) return null
+    return (await res.json()) as InterpretResponse
+  } catch {
+    return null
+  }
 }
 
+export interface ScheduleContext {
+  eventKind: EventKind
+  candidates: ScheduleCandidate[]
+}
+
+/** 일시 문장 답변. 규칙(naturalDate)으로 읽으면 AI 를 부르지 않는다. 해석 불가면 null(되묻기). */
+export async function interpretAnswer(slot: 'scheduledAt', text: string, context: ScheduleContext): Promise<string | null> {
+  if (slot !== 'scheduledAt') return null
+  const ruled = parseNaturalDate(text)
+  if (ruled) return ruled
+  const res = await postInterpret({
+    kind: 'SCHEDULE',
+    text,
+    eventKind: context.eventKind,
+    // 서버는 항목마다 100자까지 받는다(넘으면 400 → 해석 없이 되묻기). 값은 yyyy-MM-ddTHH:mm 16자라 라벨을 80자로 자른다.
+    knownSchedules: context.candidates.slice(0, 4).map((c) => `${c.label.slice(0, 80)}: ${c.value.slice(0, 16)}`),
+  })
+  return res?.understood && res.scheduledAt ? res.scheduledAt : null
+}
+
+/** 업체 고르기 문장. 규칙(preferenceParser)으로 읽으면 AI 를 부르지 않는다. 해석 불가면 unrecognized(안내 문구). */
 export async function interpretPreference(text: string): Promise<PreferenceIntent> {
-  await delay(600)
-  return parsePreference(text, MOCK_REGIONS)
+  const ruled = parsePreference(text, MOCK_REGIONS)
+  if (!ruled.unrecognized) return ruled
+  const res = await postInterpret({ kind: 'PREFERENCE', text: text.trim() })
+  if (!res?.understood) return ruled
+  const intent = toPreferenceIntent(res)
+  return intent.unrecognized ? ruled : intent
 }
 
 export async function listVendors(sido: string, sigungu: string): Promise<Vendor[]> {

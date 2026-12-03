@@ -49,7 +49,15 @@ npm run lint && npx tsc --noEmit && npm run build
 
 응답 → 화면 데이터 변환은 `src/lib/api/readEventMapper.ts`. 주소의 첫 두 토큰이 지역 목록에 있으면 시도·시군구를 채우고, 없으면 대화에서 지역을 묻는다.
 
-일시 문장 답변은 `src/lib/naturalDate.ts`가 해석한다. 예) `내일 오후 3시`, `12월 6일 낮 12시 30분`, `다음주 토요일 낮 12시`. 시각이 없으면 되묻는다.
+## 문장 답변 해석 (`interpretAnswer`·`interpretPreference` → 규칙 실패 시만 shop-api `POST /api/shop/brands/ai-flower/ai/interpret`)
+
+| 답변 | 먼저 (AI 호출 없음) | 규칙이 못 읽으면 |
+|---|---|---|
+| 일시 | `src/lib/naturalDate.ts` 예) `내일 오후 3시`, `12월 6일 낮 12시 30분`, `다음주 토요일 낮 12시` | AI(`SCHEDULE`)에 행사 종류·알려진 일정(입관·발인)과 함께 보낸다. 시각이 불분명하면 비워 되묻는다 |
+| 업체 고르기 | `src/lib/preferenceParser.ts` 예) `더 싼 곳`, `쌀화환으로`, `5만원 이하` | AI(`PREFERENCE`)가 우선순위·예산·종류·다른 업체·선택·처음부터로 바꾼다. 지역 바꾸기는 규칙으로만 |
+
+대화 기록은 보내지 않고 한 문장(300자 이내)만 보낸다. AI 키 없음·장애·한도·네트워크 오류는 규칙 결과 그대로 → 지금처럼 되묻기·안내.
+응답 → 화면 값 변환은 `src/lib/api/interpretMapper.ts` (응답 `budget: null` 은 "언급 없음"이라 기존 예산을 지우지 않는다).
 
 주문은 브라우저 `sessionStorage`에만 저장되므로 같은 탭에서만 조회된다.
 
@@ -61,7 +69,8 @@ npm run lint && npx tsc --noEmit && npm run build
 | 함수 | 용도 |
 |---|---|
 | `readEvent` | 링크·문자 → 행사 정보 + 읽기 상태(READ/PARTIAL/FAILED) — **연동됨** |
-| `interpretAnswer` | 일시 문장 답변 → `YYYY-MM-DDTHH:mm` (해석 불가면 null) |
+| `interpretAnswer` | 일시 문장 답변 → `YYYY-MM-DDTHH:mm` (해석 불가면 null) — 규칙 실패 시 **연동됨** |
+| `interpretPreference` | 업체 고르기 문장 → 선호 조건 — 규칙 실패 시 **연동됨** |
 | `listVendors` | 지역별 수주 꽃집·상품 |
 | `createOrder` | 비회원 주문 접수 |
 | `lookupOrder` | 주문번호 + 휴대폰 조회 |

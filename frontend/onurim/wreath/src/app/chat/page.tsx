@@ -213,6 +213,7 @@ function ChatView({ initial }: { initial: EventInfo }) {
         return (
           <ScheduleAnswer
             key={key}
+            eventKind={event.kind}
             candidates={event.scheduleCandidates}
             onPickCandidate={(candidate) =>
               dispatch({
