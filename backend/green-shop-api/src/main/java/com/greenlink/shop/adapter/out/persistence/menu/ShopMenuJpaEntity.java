@@ -33,6 +33,7 @@ public class ShopMenuJpaEntity {
     @Column(name = "parent_id")
     private Long parentId;
 
+    // 그룹은 빈 문자열로 저장한다: #800 DDL의 url NOT NULL이 update로 해제되지 않은 DB가 있다.
     @Column(length = 200)
     private String url;
 
@@ -55,7 +56,7 @@ public class ShopMenuJpaEntity {
         e.id = m.getId();
         e.parentId = m.getParentId();
         e.name = m.getName();
-        e.url = m.getUrl();
+        e.url = m.getUrl() == null ? "" : m.getUrl();
         e.icon = m.getIcon();
         e.sortOrder = m.getSortOrder();
         e.roles = new HashSet<>(m.getRoles());
@@ -64,6 +65,7 @@ public class ShopMenuJpaEntity {
 
     ShopMenu toDomain() {
         Set<ShopRole> copy = roles.isEmpty() ? EnumSet.noneOf(ShopRole.class) : EnumSet.copyOf(roles);
-        return ShopMenu.of(id, parentId, name, url, icon, sortOrder, copy);
+        String domainUrl = url == null || url.isBlank() ? null : url;
+        return ShopMenu.of(id, parentId, name, domainUrl, icon, sortOrder, copy);
     }
 }
