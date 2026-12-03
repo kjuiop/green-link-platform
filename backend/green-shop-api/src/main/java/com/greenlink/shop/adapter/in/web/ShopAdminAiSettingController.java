@@ -10,6 +10,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -36,6 +37,11 @@ public class ShopAdminAiSettingController {
                                  @AuthenticationPrincipal ShopPrincipal principal) {
         return AiSettingResponse.from(
             useCase.put(principal.toActor(), companyId, request.apiKey(), request.model(), request.enabled()));
+    }
+
+    @PostMapping("/verify")
+    public AiSettingResponse verify(@PathVariable Long companyId, @AuthenticationPrincipal ShopPrincipal principal) {
+        return AiSettingResponse.from(useCase.verify(principal.toActor(), companyId));
     }
 
     @DeleteMapping

@@ -2,6 +2,7 @@ package com.greenlink.shopcore.application.ai.service;
 
 import com.greenlink.shopcore.application.ai.dto.AiCredentials;
 import com.greenlink.shopcore.application.ai.dto.AiSettingSummary;
+import com.greenlink.shopcore.application.ai.dto.AiVerification;
 import com.greenlink.shopcore.application.ai.port.AiEventReader;
 import com.greenlink.shopcore.application.ai.port.SecretCipher;
 import com.greenlink.shopcore.application.ai.usecase.AiSettingUseCase;
@@ -66,7 +67,8 @@ public class AiSettingService implements AiSettingUseCase {
         if (!KEY_PATTERN.matcher(key).matches()) {
             throw new ShopBusinessException(ShopErrorCode.AI_KEY_INVALID);
         }
-        reader.verify(new AiCredentials(companyId, AiProvider.ANTHROPIC, key, normalizedModel != null ? normalizedModel : defaultModel));
+        AiVerification verification = verifyKey(
+            new AiCredentials(companyId, AiProvider.ANTHROPIC, key, normalizedModel != null ? normalizedModel : defaultModel));
         String encrypted = cipher.encrypt(key);
         String last4 = key.substring(key.length() - 4);
         CompanyAiSetting saved;
@@ -77,7 +79,42 @@ public class AiSettingService implements AiSettingUseCase {
             existing.replaceKey(encrypted, last4, normalizedModel, enabled, actor.adminId(), now);
             saved = existing;
         }
-        return AiSettingSummary.from(repository.save(saved));
+        return AiSettingSummary.from(repository.save(saved)).withVerification(verification);
+    }
+
+    @Override
+    public AiSettingSummary verify(ManagementActor actor, Long companyId) {
+        authorize(actor, companyId);
+        CompanyAiSetting existing = repository.findByCompanyId(companyId)
+            .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.AI_KEY_INVALID));
+        AiCredentials credentials = new AiCredentials(companyId, existing.getProvider(), cipher.decrypt(existing.getEncryptedKey()),
+            existing.getModel() != null ? existing.getModel() : defaultModel);
+        AiVerification verification;
+        try {
+            reader.verify(credentials);
+            verification = AiVerification.success();
+        } catch (ShopBusinessException e) {
+            verification = AiVerification.failure(failureCode(e));
+        }
+        return AiSettingSummary.from(existing).withVerification(verification);
+    }
+
+    /** 키 자체가 거부됐거나 모델이 없을 때만 예외로 저장을 막고, 크레딧 부족·일시 오류는 결과 값으로 돌려준다. */
+    private AiVerification verifyKey(AiCredentials credentials) {
+        try {
+            reader.verify(credentials);
+            return AiVerification.success();
+        } catch (ShopBusinessException e) {
+            ShopErrorCode code = failureCode(e);
+            if (code == ShopErrorCode.AI_KEY_INVALID || code == ShopErrorCode.AI_MODEL_INVALID) {
+                throw e;
+            }
+            return AiVerification.failure(code);
+        }
+    }
+
+    private static ShopErrorCode failureCode(ShopBusinessException e) {
+        return e.getErrorCode() instanceof ShopErrorCode code ? code : ShopErrorCode.AI_UNAVAILABLE;
     }
 
     @Override

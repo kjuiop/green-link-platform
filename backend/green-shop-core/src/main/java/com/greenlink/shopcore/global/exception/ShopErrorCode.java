@@ -72,7 +72,8 @@ public enum ShopErrorCode implements ErrorCode {
     AI_NOT_CONFIGURED(503, "SHOP_AI_004", "문구 자동 읽기를 사용할 수 없습니다. 직접 입력해주세요."),
     AI_SETTING_FORBIDDEN(403, "SHOP_AI_005", "AI 설정을 관리할 권한이 없습니다."),
     AI_KEY_INVALID(400, "SHOP_AI_006", "API 키를 확인해주세요. (sk-ant- 로 시작하는 Anthropic 키)"),
-    AI_MODEL_INVALID(400, "SHOP_AI_007", "모델 이름을 확인해주세요. (영문·숫자·.·-·_ 100자 이내)");
+    AI_MODEL_INVALID(400, "SHOP_AI_007", "모델 이름을 확인해주세요. (영문·숫자·.·-·_ 100자 이내)"),
+    AI_CREDIT_LOW(503, "SHOP_AI_008", "Anthropic 계정의 크레딧이 부족합니다. Console에서 크레딧을 충전해주세요.");
 
     private final int status;
     private final String code;

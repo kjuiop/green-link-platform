@@ -931,6 +931,8 @@ class ShopSecurityRulesTest {
         mvc.perform(put("/api/companies/7/ai-settings").contentType(MediaType.APPLICATION_JSON)
             .content("{\"enabled\":true}")).andExpect(status().isUnauthorized());
         mvc.perform(delete("/api/companies/7/ai-settings")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/companies/7/ai-settings/verify")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/companies/7/ai-settings/verify").header("Authorization", limited())).andExpect(status().isForbidden());
         mvc.perform(get("/api/companies/7/ai-settings").header("Authorization", limited())).andExpect(status().isForbidden());
         verifyNoInteractions(aiSettingUseCase);
     }
@@ -938,7 +940,7 @@ class ShopSecurityRulesTest {
     @Test
     void AI_설정_응답에는_키_원문이_없고_마지막_4자리만_있다() throws Exception {
         when(aiSettingUseCase.put(any(), eq(7L), eq(AI_KEY), any(), eq(true)))
-            .thenReturn(new AiSettingSummary(true, AiProvider.ANTHROPIC, "1234", null, true, java.time.LocalDateTime.of(2026, 12, 3, 10, 0)));
+            .thenReturn(new AiSettingSummary(true, AiProvider.ANTHROPIC, "1234", null, true, java.time.LocalDateTime.of(2026, 12, 3, 10, 0), null));
 
         mvc.perform(put("/api/companies/7/ai-settings").header("Authorization", partnerAdmin())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"apiKey\":\"" + AI_KEY + "\",\"enabled\":true}"))
@@ -951,6 +953,18 @@ class ShopSecurityRulesTest {
                 .string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString(AI_KEY))));
 
         verify(aiSettingUseCase).put(new ManagementActor(5L, 7L, ShopRole.PARTNER_ADMIN), 7L, AI_KEY, null, true);
+    }
+
+    @Test
+    void AI_설정_키_확인_응답에는_검증_결과가_담긴다() throws Exception {
+        when(aiSettingUseCase.verify(any(), eq(7L)))
+            .thenReturn(new AiSettingSummary(true, AiProvider.ANTHROPIC, "1234", null, true, java.time.LocalDateTime.of(2026, 12, 3, 10, 0),
+                com.greenlink.shopcore.application.ai.dto.AiVerification.failure(ShopErrorCode.AI_CREDIT_LOW)));
+
+        mvc.perform(post("/api/companies/7/ai-settings/verify").header("Authorization", partnerAdmin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.verification.ok").value(false))
+            .andExpect(jsonPath("$.verification.code").value("SHOP_AI_008"));
     }
 
     @Test

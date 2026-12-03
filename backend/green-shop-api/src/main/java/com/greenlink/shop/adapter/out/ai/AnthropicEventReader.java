@@ -86,6 +86,8 @@ class AnthropicEventReader implements AiEventReader {
             throw new ShopBusinessException(switch (status) {
                 case 401, 403 -> ShopErrorCode.AI_KEY_INVALID;
                 case 404 -> ShopErrorCode.AI_MODEL_INVALID;
+                case 429 -> ShopErrorCode.AI_RATE_LIMITED;
+                case 400 -> isCreditLow(e) ? ShopErrorCode.AI_CREDIT_LOW : ShopErrorCode.AI_UNAVAILABLE;
                 default -> ShopErrorCode.AI_UNAVAILABLE;
             });
         } finally {
@@ -107,6 +109,11 @@ class AnthropicEventReader implements AiEventReader {
             }
         }
         throw new ShopBusinessException(ShopErrorCode.AI_UNAVAILABLE);
+    }
+
+    private static boolean isCreditLow(RuntimeException e) {
+        String detail = e.getMessage() + (e instanceof AnthropicServiceException s ? " " + s.body() : "");
+        return detail.toLowerCase().contains("credit balance");
     }
 
     private static int statusOf(RuntimeException e) {
