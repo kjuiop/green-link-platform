@@ -2,10 +2,14 @@ package com.greenlink.shopcore.application.ai.service;
 
 import com.greenlink.shopcore.application.ai.dto.AiCredentials;
 import com.greenlink.shopcore.application.ai.dto.EventKind;
+import com.greenlink.shopcore.application.ai.dto.EventPage;
 import com.greenlink.shopcore.application.ai.dto.EventReadResult;
 import com.greenlink.shopcore.application.ai.dto.EventReading;
+import com.greenlink.shopcore.application.ai.dto.ReadFailure;
+import com.greenlink.shopcore.application.ai.dto.ReadSource;
 import com.greenlink.shopcore.application.ai.dto.ReadStatus;
 import com.greenlink.shopcore.application.ai.port.AiEventReader;
+import com.greenlink.shopcore.application.ai.port.EventPageReader;
 import com.greenlink.shopcore.application.ai.port.SecretCipher;
 import com.greenlink.shopcore.application.ai.usecase.AiReadUseCase;
 import com.greenlink.shopcore.application.auth.port.SignupRateLimiter;
@@ -29,6 +33,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 /** 외부 호출 동안 DB 커넥션을 잡지 않도록 @Transactional 을 두지 않는다. */
@@ -38,6 +43,8 @@ public class AiReadService implements AiReadUseCase {
     private static final Logger log = LoggerFactory.getLogger(AiReadService.class);
 
     static final int MAX_TEXT_LENGTH = 2000;
+    static final int MAX_PAGE_LENGTH = 8000;
+    private static final int MIN_TEXT_BESIDES_LINK = 20;
     private static final int MAX_CANDIDATES = 4;
     private static final int MAX_VENUE = 100;
     private static final int MAX_ADDRESS = 200;
@@ -46,24 +53,27 @@ public class AiReadService implements AiReadUseCase {
     private static final int MAX_EVIDENCE = 200;
     private static final DateTimeFormatter OUTPUT = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm");
     private static final Pattern CONTROL_CHARS = Pattern.compile("[\\p{Cntrl}&&[^\\n\\r\\t]]");
-    private static final Pattern MESSAGE_TAG = Pattern.compile("(?i)</?\\s*message\\s*>");
+    private static final Pattern MESSAGE_TAG = Pattern.compile("(?i)</?\\s*(message|page)\\s*>");
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
 
     private final ShopBrandRepository brandRepository;
     private final CompanyAiSettingRepository settingRepository;
     private final SecretCipher cipher;
     private final AiEventReader reader;
+    private final EventPageReader pageReader;
     private final SignupRateLimiter rateLimiter;
     private final Clock clock;
     private final String defaultModel;
 
     public AiReadService(ShopBrandRepository brandRepository, CompanyAiSettingRepository settingRepository,
-                         SecretCipher cipher, AiEventReader reader, SignupRateLimiter rateLimiter, Clock clock,
+                         SecretCipher cipher, AiEventReader reader, EventPageReader pageReader,
+                         SignupRateLimiter rateLimiter, Clock clock,
                          @Value("${shop.ai.default-model:claude-haiku-4-5-20251001}") String defaultModel) {
         this.brandRepository = brandRepository;
         this.settingRepository = settingRepository;
         this.cipher = cipher;
         this.reader = reader;
+        this.pageReader = pageReader;
         this.rateLimiter = rateLimiter;
         this.clock = clock;
         this.defaultModel = defaultModel;
@@ -76,17 +86,79 @@ public class AiReadService implements AiReadUseCase {
         ShopBrand brand = brandRepository.findBySlug(slug)
             .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.BRAND_NOT_FOUND));
         acquire(Bucket.AI_READ_COMPANY, String.valueOf(brand.getCompanyId()));
-        CompanyAiSetting setting = settingRepository.findByCompanyId(brand.getCompanyId())
-            .filter(CompanyAiSetting::isEnabled)
-            .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.AI_NOT_CONFIGURED));
-        AiCredentials credentials = new AiCredentials(brand.getCompanyId(), setting.getProvider(), cipher.decrypt(setting.getEncryptedKey()),
-            setting.getModel() != null ? setting.getModel() : defaultModel);
 
         LocalDateTime now = LocalDateTime.now(clock);
-        EventReading raw = reader.read(credentials, text, now.toLocalDate());
-        EventReadResult result = normalize(raw, text, now);
-        log.info("ai.read companyId={} status={} textLength={}", brand.getCompanyId(), result.status(), text.length());
+        Optional<String> link = LinkExtractor.first(text);
+        EventReadResult result;
+        if (link.isPresent()) {
+            result = readLink(brand.getCompanyId(), text, link.get(), now);
+        } else {
+            AiCredentials credentials = credentials(brand.getCompanyId())
+                .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.AI_NOT_CONFIGURED));
+            result = normalize(reader.read(credentials, text, now.toLocalDate()), text, now, ReadSource.TEXT);
+        }
+        log.info("ai.read companyId={} source={} status={} failure={} textLength={}", brand.getCompanyId(),
+            result.source(), result.status(), result.failureReason(), text.length());
         return result;
+    }
+
+    /**
+     * 링크: 전용 파서로 충분하면 AI 없이 끝낸다. 부족하면 추린 페이지 글을 AI로 읽는다.
+     * 링크 경로의 실패는 예외 대신 LINK_UNREADABLE 로 돌려 화면이 문구 붙여넣기·직접 입력으로 안내하게 한다.
+     */
+    private EventReadResult readLink(Long companyId, String text, String url, LocalDateTime now) {
+        Optional<EventPage> fetched = pageReader.read(url);
+        String page = fetched.map(p -> sanitizePage(p.text())).orElse("");
+        String grounding = text + "\n" + page;
+
+        EventReadResult parsed = fetched.map(EventPage::parsed)
+            .map(reading -> normalize(reading, grounding, now, ReadSource.PARSER))
+            .orElse(null);
+        if (parsed != null && isEnough(parsed)) {
+            return parsed;
+        }
+
+        Optional<AiCredentials> credentials = credentials(companyId);
+        EventReadResult result;
+        if (credentials.isEmpty()) {
+            result = null;
+        } else if (!page.isEmpty()) {
+            result = normalize(reader.readPage(credentials.get(), text, page, now.toLocalDate()), grounding, now, ReadSource.AI);
+        } else if (hasTextBesides(text, url)) {
+            // 링크는 못 읽었지만 부고 문구를 같이 붙여넣은 경우: 문구만으로 읽는다.
+            result = normalize(reader.read(credentials.get(), text, now.toLocalDate()), text, now, ReadSource.TEXT);
+        } else {
+            result = null;
+        }
+
+        if (result != null && result.status() != ReadStatus.FAILED) {
+            return result;
+        }
+        if (parsed != null && parsed.status() != ReadStatus.FAILED) {
+            return parsed;
+        }
+        return (result != null ? result : failed(ReadSource.AI)).withFailure(ReadFailure.LINK_UNREADABLE);
+    }
+
+    private static boolean hasTextBesides(String text, String url) {
+        return collapse(text.replace(url, "")).length() >= MIN_TEXT_BESIDES_LINK;
+    }
+
+    /** 장소와 일정(단일 일시 또는 후보)이 있으면 대화로 나머지를 채울 수 있어 AI 를 부르지 않는다. */
+    private static boolean isEnough(EventReadResult r) {
+        return !r.venueName().isEmpty() && (!r.scheduledAt().isEmpty() || !r.scheduleCandidates().isEmpty());
+    }
+
+    private Optional<AiCredentials> credentials(Long companyId) {
+        return settingRepository.findByCompanyId(companyId)
+            .filter(CompanyAiSetting::isEnabled)
+            .map(setting -> new AiCredentials(companyId, setting.getProvider(), cipher.decrypt(setting.getEncryptedKey()),
+                setting.getModel() != null ? setting.getModel() : defaultModel));
+    }
+
+    private static EventReadResult failed(ReadSource source) {
+        return new EventReadResult(ReadStatus.FAILED, EventKind.OTHER, "", "", "", "", "", List.of(), Map.of(),
+            List.of("venueName", "address", "scheduledAt", "targetName"), source, null);
     }
 
     private void acquire(Bucket bucket, String key) {
@@ -106,6 +178,14 @@ public class AiReadService implements AiReadUseCase {
         return text;
     }
 
+    private static String sanitizePage(String rawPage) {
+        if (rawPage == null) {
+            return "";
+        }
+        String page = stripMessageTags(CONTROL_CHARS.matcher(rawPage).replaceAll("")).trim();
+        return page.length() > MAX_PAGE_LENGTH ? page.substring(0, MAX_PAGE_LENGTH) : page;
+    }
+
     private static String stripMessageTags(String value) {
         String current = value;
         String stripped = MESSAGE_TAG.matcher(current).replaceAll("");
@@ -116,10 +196,9 @@ public class AiReadService implements AiReadUseCase {
         return stripped;
     }
 
-    EventReadResult normalize(EventReading raw, String text, LocalDateTime now) {
+    EventReadResult normalize(EventReading raw, String text, LocalDateTime now, ReadSource source) {
         if (raw == null) {
-            return new EventReadResult(ReadStatus.FAILED, EventKind.OTHER, "", "", "", "", "", List.of(), Map.of(),
-                List.of("venueName", "address", "scheduledAt", "targetName"));
+            return failed(source);
         }
         String normalizedText = collapse(text);
         EventKind kind = EventKind.parse(raw.kind());
@@ -160,7 +239,8 @@ public class AiReadService implements AiReadUseCase {
             && host.isEmpty() && candidates.isEmpty();
         ReadStatus status = nothing ? ReadStatus.FAILED
             : (!venue.isEmpty() && !scheduledAt.isEmpty()) ? ReadStatus.READ : ReadStatus.PARTIAL;
-        return new EventReadResult(status, kind, venue, address, scheduledAt, target, host, candidates, evidence, missing);
+        return new EventReadResult(status, kind, venue, address, scheduledAt, target, host, candidates, evidence, missing,
+            source, null);
     }
 
     private static void putEvidence(Map<String, String> out, String key, String fieldValue,

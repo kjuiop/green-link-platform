@@ -7,28 +7,42 @@ import { MapPin, PencilLine } from 'lucide-react'
 import { HomeHeader } from '@/components/Header'
 import { PasteBox } from '@/components/PasteBox'
 import { PreviousOrders } from '@/components/PreviousOrders'
-import { readEvent } from '@/lib/api/wreathApi'
+import { ApiError, readEvent } from '@/lib/api/wreathApi'
 import { setDraft } from '@/lib/draft/draftStore'
 import { emptyEvent } from '@/lib/event'
+
+const IMAGE_ONLY_MESSAGE = '캡처 이미지는 아직 읽을 수 없어요. 부고·청첩 문구나 링크를 붙여넣거나 아래 방법으로 직접 알려 주세요.'
+const LINK_UNREADABLE_MESSAGE = '링크를 읽지 못했어요. 부고·청첩 문구를 붙여넣거나 아래 방법으로 직접 알려 주세요.'
+const RATE_LIMITED_MESSAGE = '요청이 많아 잠시 쉬고 있어요. 잠시 후 다시 시도하거나 아래 방법으로 직접 알려 주세요.'
+const FAILED_MESSAGE = '읽는 중 문제가 생겼어요. 잠시 후 다시 시도하거나 아래 방법으로 직접 알려 주세요.'
 
 export default function HomePage() {
   const router = useRouter()
   const [text, setText] = useState('')
   const [imageName, setImageName] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   async function submit() {
     const input = text.trim()
     if ((!input && !imageName) || loading) return
+    if (!input) {
+      setError(IMAGE_ONLY_MESSAGE)
+      return
+    }
     setLoading(true)
-    setFailed(false)
+    setError(null)
     try {
-      const { event } = await readEvent({ text: input, imageName })
+      const { event, failureReason } = await readEvent({ text: input, imageName })
+      if (failureReason === 'LINK_UNREADABLE') {
+        setError(LINK_UNREADABLE_MESSAGE)
+        setLoading(false)
+        return
+      }
       setDraft({ event, vendor: null, product: null, vendorChat: null })
       router.push('/chat')
-    } catch {
-      setFailed(true)
+    } catch (e) {
+      setError(e instanceof ApiError && e.code === 'SHOP_AI_002' ? RATE_LIMITED_MESSAGE : FAILED_MESSAGE)
       setLoading(false)
     }
   }
@@ -49,7 +63,7 @@ export default function HomePage() {
           보내세요?
         </h2>
         <p className="mb-6 mt-2 text-sm text-gray-500 lg:mb-8 lg:text-center lg:text-base">
-          부고나 청첩장을 붙여넣거나 캡처를 올리면 읽어 드리고, 모자란 부분만 여쭤볼게요.
+          부고나 청첩장의 링크·문구를 붙여넣으면 읽어 드리고, 모자란 부분만 여쭤볼게요.
         </p>
 
         <PasteBox
@@ -61,9 +75,9 @@ export default function HomePage() {
           loading={loading}
         />
 
-        {failed && (
+        {error && (
           <p role="alert" className="mt-4 text-sm text-red-600">
-            읽는 중 문제가 생겼어요. 잠시 후 다시 시도하거나 아래 방법으로 직접 알려 주세요.
+            {error}
           </p>
         )}
 

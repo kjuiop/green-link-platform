@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, ImagePlus, Loader2, X } from 'lucide-react'
 import { getDemoSamples } from '@/lib/api/wreathApi'
 
-const MAX_LENGTH = 3000
+// shop-api 읽기 입력 상한과 같다
+const MAX_LENGTH = 2000
 const LOADING_MESSAGES = ['내용을 읽고 있어요…', '장소와 일시를 찾고 있어요…', '거의 다 됐어요…']
 
 function LoadingMessage() {
@@ -47,7 +48,7 @@ export function PasteBox({ value, onChange, imageName, onImageChange, onSubmit, 
           onChange={(e) => onChange(e.target.value.slice(0, MAX_LENGTH))}
           disabled={loading}
           rows={4}
-          placeholder="부고·청첩장 링크나 문자 내용을 붙여넣거나, 캡처 이미지를 첨부하세요"
+          placeholder="부고·청첩장 링크나 문자 내용을 붙여넣으세요"
           aria-label="부고·청첩장 링크 또는 문자 내용"
           className="w-full resize-none bg-transparent text-base outline-none placeholder:text-gray-400"
         />

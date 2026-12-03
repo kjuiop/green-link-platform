@@ -890,12 +890,15 @@ class ShopSecurityRulesTest {
     void 행사_읽기는_토큰없이_POST만_열려있다() throws Exception {
         when(aiReadUseCase.readEvent(eq("ai-flower"), anyString(), anyString())).thenReturn(new EventReadResult(
             ReadStatus.READ, EventKind.FUNERAL, "서울아산병원 장례식장", "", "2026-12-05T09:00", "김영희", "",
-            List.of(), java.util.Map.of(), List.of("address")));
+            List.of(), java.util.Map.of(), List.of("address"),
+            com.greenlink.shopcore.application.ai.dto.ReadSource.TEXT, null));
 
         mvc.perform(post("/api/shop/brands/ai-flower/ai/read-event").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"text\":\"빈소 서울아산병원 장례식장\"}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("READ"))
+            .andExpect(jsonPath("$.source").value("TEXT"))
+            .andExpect(jsonPath("$.failureReason").doesNotExist())
             .andExpect(jsonPath("$.event.venueName").value("서울아산병원 장례식장"))
             .andExpect(jsonPath("$.event.missingFields[0]").value("address"));
         mvc.perform(get("/api/shop/brands/ai-flower/ai/read-event")).andExpect(status().isUnauthorized());
