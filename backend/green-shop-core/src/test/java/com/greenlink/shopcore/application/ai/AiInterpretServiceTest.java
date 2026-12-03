@@ -7,6 +7,7 @@ import com.greenlink.shopcore.application.ai.dto.InterpretResult;
 import com.greenlink.shopcore.application.ai.dto.PreferenceInterpretation;
 import com.greenlink.shopcore.application.ai.dto.ScheduleInterpretation;
 import com.greenlink.shopcore.application.ai.port.AiTextInterpreter;
+import com.greenlink.shopcore.application.ai.port.AiUsageLimiter;
 import com.greenlink.shopcore.application.ai.port.SecretCipher;
 import com.greenlink.shopcore.application.ai.service.AiCredentialProvider;
 import com.greenlink.shopcore.application.ai.service.AiInterpretService;
@@ -52,12 +53,14 @@ class AiInterpretServiceTest {
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 4, 10, 0);
     private static final String SLUG = "ai-flower";
     private static final String IP = "1.1.1.1";
+    private static final String USER = "session:11111111-2222-3333-4444-555555555555";
 
     @Mock ShopBrandRepository brandRepository;
     @Mock CompanyAiSettingRepository settingRepository;
     @Mock SecretCipher cipher;
     @Mock AiTextInterpreter interpreter;
     @Mock SignupRateLimiter rateLimiter;
+    @Mock AiUsageLimiter usageLimiter;
 
     private AiInterpretService service;
 
@@ -65,7 +68,8 @@ class AiInterpretServiceTest {
     void setUp() {
         Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
         service = new AiInterpretService(brandRepository,
-            new AiCredentialProvider(settingRepository, cipher, "claude-haiku-5-5"), interpreter, rateLimiter, clock);
+            new AiCredentialProvider(settingRepository, cipher, "claude-haiku-5-5"), interpreter, rateLimiter, usageLimiter,
+            clock);
     }
 
     private void givenReady() {
@@ -74,6 +78,7 @@ class AiInterpretServiceTest {
         given(settingRepository.findByCompanyId(7L)).willReturn(Optional.of(
             CompanyAiSetting.of(1L, 0L, 7L, AiProvider.ANTHROPIC, "v1:cipher", "abcd", null, true, 1L, NOW)));
         given(cipher.decrypt("v1:cipher")).willReturn("sk-ant-plain-key-123456");
+        given(usageLimiter.tryConsume(USER)).willReturn(true);
     }
 
     private void givenSchedule(String at, String evidence) {
@@ -98,7 +103,7 @@ class AiInterpretServiceTest {
         givenReady();
         givenSchedule("2026-12-06T10:00", "모레 오전 열 시");
 
-        InterpretResult r = service.interpret(SLUG, schedule("모레 오전 열 시까지 부탁해요"), IP);
+        InterpretResult r = service.interpret(SLUG, schedule("모레 오전 열 시까지 부탁해요"), IP, USER);
 
         assertThat(r.kind()).isEqualTo(InterpretKind.SCHEDULE);
         assertThat(r.understood()).isTrue();
@@ -111,7 +116,7 @@ class AiInterpretServiceTest {
         givenReady();
         givenSchedule("2026-12-06T10:00", "원문에 없는 말");
 
-        assertThat(service.interpret(SLUG, schedule("모레 오전 열 시"), IP).evidence()).isEmpty();
+        assertThat(service.interpret(SLUG, schedule("모레 오전 열 시"), IP, USER).evidence()).isEmpty();
     }
 
     @Test
@@ -124,7 +129,7 @@ class AiInterpretServiceTest {
                 new ScheduleInterpretation("", ""));
 
         for (int i = 0; i < 4; i++) {
-            InterpretResult r = service.interpret(SLUG, schedule("모레 아침 일찍"), IP);
+            InterpretResult r = service.interpret(SLUG, schedule("모레 아침 일찍"), IP, USER);
             assertThat(r.understood()).isFalse();
             assertThat(r.scheduledAt()).isEmpty();
             assertThat(r.evidence()).isEmpty();
@@ -138,7 +143,7 @@ class AiInterpretServiceTest {
         List<String> known = Arrays.asList("입관: 2026-12-05T14:00", null, "발인: 2026-12-06T07:00", "가".repeat(150),
             "a", "b");
 
-        service.interpret(SLUG, new InterpretCommand(InterpretKind.SCHEDULE, "발인 전에요", "funeral", known), IP);
+        service.interpret(SLUG, new InterpretCommand(InterpretKind.SCHEDULE, "발인 전에요", "funeral", known), IP, USER);
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<String>> captor = ArgumentCaptor.forClass(List.class);
@@ -154,7 +159,7 @@ class AiInterpretServiceTest {
         given(interpreter.preference(any(AiCredentials.class), anyString())).willReturn(new PreferenceInterpretation(
             List.of("price", "PRICE", "ON_TIME", "BOGUS", "ACCURACY", "URGENT"), 50_000L, "rice_wreath", true, null, "TOP"));
 
-        InterpretResult r = service.interpret(SLUG, preference("싸고 제시간에 오는 쌀화환, 5만원 안쪽"), IP);
+        InterpretResult r = service.interpret(SLUG, preference("싸고 제시간에 오는 쌀화환, 5만원 안쪽"), IP, USER);
 
         assertThat(r.understood()).isTrue();
         assertThat(r.priorities()).containsExactly("PRICE", "ON_TIME", "ACCURACY");
@@ -173,15 +178,15 @@ class AiInterpretServiceTest {
             new PreferenceInterpretation(List.of(), 5L, "SOMETHING", null, null, "BEST"),
             new PreferenceInterpretation(null, 20_000_000L, null, null, null, null));
 
-        assertThat(service.interpret(SLUG, preference("만원 이하"), IP).budget()).isEqualTo(10_000L);
+        assertThat(service.interpret(SLUG, preference("만원 이하"), IP, USER).budget()).isEqualTo(10_000L);
 
-        InterpretResult misread = service.interpret(SLUG, preference("5만"), IP);
+        InterpretResult misread = service.interpret(SLUG, preference("5만"), IP, USER);
         assertThat(misread.budget()).isNull();
         assertThat(misread.category()).isNull();
         assertThat(misread.choose()).isNull();
         assertThat(misread.understood()).isFalse();
 
-        assertThat(service.interpret(SLUG, preference("2천만원"), IP).understood()).isFalse();
+        assertThat(service.interpret(SLUG, preference("2천만원"), IP, USER).understood()).isFalse();
     }
 
     @Test
@@ -190,7 +195,7 @@ class AiInterpretServiceTest {
         given(brandRepository.findBySlug(SLUG)).willReturn(Optional.of(ShopBrand.of(1L, 7L, "AI flower", SLUG, null)));
         given(settingRepository.findByCompanyId(7L)).willReturn(Optional.empty());
 
-        assertCode(catchThrowable(() -> service.interpret(SLUG, schedule("모레 10시"), IP)), ShopErrorCode.AI_NOT_CONFIGURED);
+        assertCode(catchThrowable(() -> service.interpret(SLUG, schedule("모레 10시"), IP, USER)), ShopErrorCode.AI_NOT_CONFIGURED);
         verifyNoInteractions(interpreter, cipher);
     }
 
@@ -198,7 +203,7 @@ class AiInterpretServiceTest {
     void 한도를_넘으면_아무것도_조회하지_않고_AI_RATE_LIMITED() {
         given(rateLimiter.tryAcquire(Bucket.AI_INTERPRET, IP)).willReturn(false);
 
-        assertCode(catchThrowable(() -> service.interpret(SLUG, schedule("모레 10시"), IP)), ShopErrorCode.AI_RATE_LIMITED);
+        assertCode(catchThrowable(() -> service.interpret(SLUG, schedule("모레 10시"), IP, USER)), ShopErrorCode.AI_RATE_LIMITED);
         verifyNoInteractions(brandRepository, settingRepository, interpreter);
     }
 
@@ -206,11 +211,11 @@ class AiInterpretServiceTest {
     void 빈_문장_301자_종류_없음은_AI_INPUT_INVALID() {
         given(rateLimiter.tryAcquire(Bucket.AI_INTERPRET, IP)).willReturn(true);
 
-        assertCode(catchThrowable(() -> service.interpret(SLUG, schedule("  <message> </message> "), IP)),
+        assertCode(catchThrowable(() -> service.interpret(SLUG, schedule("  <message> </message> "), IP, USER)),
             ShopErrorCode.AI_INPUT_INVALID);
-        assertCode(catchThrowable(() -> service.interpret(SLUG, schedule("가".repeat(301)), IP)),
+        assertCode(catchThrowable(() -> service.interpret(SLUG, schedule("가".repeat(301)), IP, USER)),
             ShopErrorCode.AI_INPUT_INVALID);
-        assertCode(catchThrowable(() -> service.interpret(SLUG, new InterpretCommand(null, "모레", null, null), IP)),
+        assertCode(catchThrowable(() -> service.interpret(SLUG, new InterpretCommand(null, "모레", null, null), IP, USER)),
             ShopErrorCode.AI_INPUT_INVALID);
         verifyNoInteractions(brandRepository, interpreter);
     }
@@ -221,6 +226,41 @@ class AiInterpretServiceTest {
         given(interpreter.preference(any(AiCredentials.class), anyString()))
             .willThrow(new ShopBusinessException(ShopErrorCode.AI_UNAVAILABLE));
 
-        assertCode(catchThrowable(() -> service.interpret(SLUG, preference("다른 데요"), IP)), ShopErrorCode.AI_UNAVAILABLE);
+        assertCode(catchThrowable(() -> service.interpret(SLUG, preference("다른 데요"), IP, USER)), ShopErrorCode.AI_UNAVAILABLE);
+    }
+
+    @Test
+    void AI를_부를_때_사용자_한도를_1회_소모한다() {
+        givenReady();
+        givenSchedule("2026-12-06T10:00", "모레 오전 열 시");
+
+        service.interpret(SLUG, schedule("모레 오전 열 시"), IP, USER);
+
+        verify(usageLimiter).tryConsume(USER);
+    }
+
+    @Test
+    void 사용자_한도를_넘으면_AI를_부르지_않고_AI_RATE_LIMITED() {
+        given(rateLimiter.tryAcquire(Bucket.AI_INTERPRET, IP)).willReturn(true);
+        given(brandRepository.findBySlug(SLUG)).willReturn(Optional.of(ShopBrand.of(1L, 7L, "AI flower", SLUG, null)));
+        given(settingRepository.findByCompanyId(7L)).willReturn(Optional.of(
+            CompanyAiSetting.of(1L, 0L, 7L, AiProvider.ANTHROPIC, "v1:cipher", "abcd", null, true, 1L, NOW)));
+        given(usageLimiter.tryConsume(USER)).willReturn(false);
+
+        assertCode(catchThrowable(() -> service.interpret(SLUG, schedule("모레 10시"), IP, USER)),
+            ShopErrorCode.AI_RATE_LIMITED);
+        verifyNoInteractions(interpreter, cipher);
+    }
+
+    @Test
+    void 키가_없거나_입력이_잘못되면_사용자_한도를_쓰지_않는다() {
+        given(rateLimiter.tryAcquire(Bucket.AI_INTERPRET, IP)).willReturn(true);
+        given(brandRepository.findBySlug(SLUG)).willReturn(Optional.of(ShopBrand.of(1L, 7L, "AI flower", SLUG, null)));
+        given(settingRepository.findByCompanyId(7L)).willReturn(Optional.empty());
+
+        catchThrowable(() -> service.interpret(SLUG, schedule("모레 10시"), IP, USER));
+        catchThrowable(() -> service.interpret(SLUG, schedule(" "), IP, USER));
+
+        verifyNoInteractions(usageLimiter);
     }
 }

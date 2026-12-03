@@ -59,6 +59,18 @@ npm run lint && npx tsc --noEmit && npm run build
 대화 기록은 보내지 않고 한 문장(300자 이내)만 보낸다. AI 키 없음·장애·한도·네트워크 오류는 규칙 결과 그대로 → 지금처럼 되묻기·안내.
 응답 → 화면 값 변환은 `src/lib/api/interpretMapper.ts` (응답 `budget: null` 은 "언급 없음"이라 기존 예산을 지우지 않는다).
 
+## AI 호출 한도
+
+| 한도 | 세는 것 | 값 |
+|---|---|---|
+| 사용자별 (비로그인은 브라우저 쿠키 `wf_sid`) | AI 를 실제로 부른 경우만 (읽기 + 해석 합산). 사이트 파서·양식 문구 규칙·무관한 글 거르기·결과 재사용은 세지 않음 | 시간당 100회, 주문 접수 성공 시 초기화 |
+| IP별 | 모든 요청 | 읽기 300회 · 해석 600회 / 시간 |
+
+- `wf_sid` 는 프록시(`src/app/api/[...proxy]/route.ts`)가 발급한다. 무작위 uuid + `SHOP_PROXY_SECRET` 서명, httpOnly, 30일. 개인정보 없음
+- 프록시는 검증한 uuid 만 `X-Shop-Client-Session` 으로 넘긴다(브라우저가 보낸 같은 헤더는 지움). `SHOP_PROXY_SECRET` 이 없으면 쿠키를 발급하지 않고 IP 한도만 적용
+- 한도를 넘으면 읽기는 규칙·파서로 읽은 일부를, 그것도 없으면 429(홈의 다시 시도 안내). 채팅 해석은 되묻기
+- 고객 로그인이 생기면 회원 기준(`member:{id}`)으로 센다(shop-api `ClientIpResolver.userKey`)
+
 주문은 브라우저 `sessionStorage`에만 저장되므로 같은 탭에서만 조회된다.
 
 ## 실제 API로 바꾸기

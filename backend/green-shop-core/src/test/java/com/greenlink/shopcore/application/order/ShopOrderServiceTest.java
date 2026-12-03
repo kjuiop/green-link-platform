@@ -1,5 +1,6 @@
 package com.greenlink.shopcore.application.order;
 
+import com.greenlink.shopcore.application.ai.port.AiUsageLimiter;
 import com.greenlink.shopcore.application.auth.port.SignupRateLimiter;
 import com.greenlink.shopcore.application.auth.port.SignupRateLimiter.Bucket;
 import com.greenlink.shopcore.application.order.dto.PlaceOrderCommand;
@@ -42,12 +43,14 @@ class ShopOrderServiceTest {
     private static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 2, 10, 0);
     private static final String IP = "1.1.1.1";
+    private static final String USER = "session:11111111-2222-3333-4444-555555555555";
 
     @Mock ShopBrandRepository brandRepository;
     @Mock BrandSaleSettingRepository saleSettingRepository;
     @Mock ShopOrderRepository orderRepository;
     @Mock SignupRateLimiter rateLimiter;
     @Mock OrderNoGenerator orderNoGenerator;
+    @Mock AiUsageLimiter aiUsageLimiter;
 
     ShopOrderService service;
 
@@ -55,7 +58,7 @@ class ShopOrderServiceTest {
     void setUp() {
         Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
         service = new ShopOrderService(brandRepository, saleSettingRepository, orderRepository, rateLimiter,
-            orderNoGenerator, clock, 30);
+            orderNoGenerator, aiUsageLimiter, clock, 30);
     }
 
     private static BrandSaleSetting setting(long id, long vendor, Long salePrice, boolean display, boolean sellable, long onurimPrice) {
@@ -90,7 +93,7 @@ class ShopOrderServiceTest {
         given(orderNoGenerator.next(NOW.toLocalDate())).willReturn("S-20261202-ABC234");
         given(orderRepository.existsByBrandIdAndOrderNo(1L, "S-20261202-ABC234")).willReturn(false);
 
-        ShopOrder order = service.place(" AI-Flower ", command(new PlaceOrderCommand.Line(1L, 2), new PlaceOrderCommand.Line(2L, 1)), IP);
+        ShopOrder order = service.place(" AI-Flower ", command(new PlaceOrderCommand.Line(1L, 2), new PlaceOrderCommand.Line(2L, 1)), IP, USER);
 
         assertThat(order.getTotalAmount()).isEqualTo(150000L);
         assertThat(order.getBrandId()).isEqualTo(1L);
@@ -99,6 +102,7 @@ class ShopOrderServiceTest {
         assertThat(order.getOrderNo()).isEqualTo("S-20261202-ABC234");
         assertThat(order.getExpiresAt()).isEqualTo(NOW.plusMinutes(30));
         verify(rateLimiter).tryAcquire(Bucket.ORDER_CREATE, IP);
+        verify(aiUsageLimiter).reset(USER);
     }
 
     @Test
@@ -106,7 +110,7 @@ class ShopOrderServiceTest {
         allowRate();
         given(brandRepository.findBySlug("nope")).willReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.place("nope", command(new PlaceOrderCommand.Line(1L, 1)), IP))
+        assertThatThrownBy(() -> service.place("nope", command(new PlaceOrderCommand.Line(1L, 1)), IP, USER))
             .isInstanceOfSatisfying(ShopBusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ShopErrorCode.BRAND_NOT_FOUND));
         verify(orderRepository, never()).save(any());
     }
@@ -117,9 +121,10 @@ class ShopOrderServiceTest {
         brand();
         given(saleSettingRepository.findAllByIdInAndBrandId(any(), eq(1L))).willReturn(List.of());
 
-        assertThatThrownBy(() -> service.place("ai-flower", command(new PlaceOrderCommand.Line(999L, 1)), IP))
+        assertThatThrownBy(() -> service.place("ai-flower", command(new PlaceOrderCommand.Line(999L, 1)), IP, USER))
             .isInstanceOfSatisfying(ShopBusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ShopErrorCode.ORDER_PRODUCT_NOT_AVAILABLE));
         verify(orderRepository, never()).save(any());
+        verify(aiUsageLimiter, never()).reset(any());
     }
 
     @Test
@@ -133,7 +138,7 @@ class ShopOrderServiceTest {
             setting(1, 3, null, true, true, 50000))) {
             given(saleSettingRepository.findAllByIdInAndBrandId(any(), eq(1L))).willReturn(List.of(hidden));
 
-            assertThatThrownBy(() -> service.place("ai-flower", command(new PlaceOrderCommand.Line(1L, 1)), IP))
+            assertThatThrownBy(() -> service.place("ai-flower", command(new PlaceOrderCommand.Line(1L, 1)), IP, USER))
                 .isInstanceOfSatisfying(ShopBusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ShopErrorCode.ORDER_PRODUCT_NOT_AVAILABLE));
         }
         verify(orderRepository, never()).save(any());
@@ -145,7 +150,7 @@ class ShopOrderServiceTest {
         brand();
 
         assertThatThrownBy(() -> service.place("ai-flower",
-            command(new PlaceOrderCommand.Line(1L, 1), new PlaceOrderCommand.Line(1L, 2)), IP))
+            command(new PlaceOrderCommand.Line(1L, 1), new PlaceOrderCommand.Line(1L, 2)), IP, USER))
             .isInstanceOfSatisfying(ShopBusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ShopErrorCode.ORDER_ITEM_INVALID));
     }
 
@@ -157,7 +162,7 @@ class ShopOrderServiceTest {
             setting(1, 3, 60000L, true, true, 50000), setting(2, 4, 60000L, true, true, 50000)));
 
         assertThatThrownBy(() -> service.place("ai-flower",
-            command(new PlaceOrderCommand.Line(1L, 1), new PlaceOrderCommand.Line(2L, 1)), IP))
+            command(new PlaceOrderCommand.Line(1L, 1), new PlaceOrderCommand.Line(2L, 1)), IP, USER))
             .isInstanceOfSatisfying(ShopBusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ShopErrorCode.ORDER_VENDOR_MIXED));
         verify(orderRepository, never()).save(any());
     }
@@ -166,7 +171,7 @@ class ShopOrderServiceTest {
     void 접수_한도를_넘으면_다른_처리_없이_거부한다() {
         given(rateLimiter.tryAcquire(Bucket.ORDER_CREATE, IP)).willReturn(false);
 
-        assertThatThrownBy(() -> service.place("ai-flower", command(new PlaceOrderCommand.Line(1L, 1)), IP))
+        assertThatThrownBy(() -> service.place("ai-flower", command(new PlaceOrderCommand.Line(1L, 1)), IP, USER))
             .isInstanceOfSatisfying(ShopBusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ShopErrorCode.ORDER_RATE_LIMITED));
         verify(brandRepository, never()).findBySlug(anyString());
         verify(orderRepository, never()).save(any());
@@ -182,7 +187,7 @@ class ShopOrderServiceTest {
         given(orderRepository.existsByBrandIdAndOrderNo(1L, "S-20261202-AAAAAA")).willReturn(true);
         given(orderRepository.existsByBrandIdAndOrderNo(1L, "S-20261202-BBBBBB")).willReturn(false);
 
-        assertThat(service.place("ai-flower", command(new PlaceOrderCommand.Line(1L, 1)), IP).getOrderNo())
+        assertThat(service.place("ai-flower", command(new PlaceOrderCommand.Line(1L, 1)), IP, USER).getOrderNo())
             .isEqualTo("S-20261202-BBBBBB");
     }
 
@@ -194,7 +199,7 @@ class ShopOrderServiceTest {
         given(orderNoGenerator.next(NOW.toLocalDate())).willReturn("S-20261202-AAAAAA");
         given(orderRepository.existsByBrandIdAndOrderNo(anyLong(), anyString())).willReturn(true);
 
-        assertThatThrownBy(() -> service.place("ai-flower", command(new PlaceOrderCommand.Line(1L, 1)), IP))
+        assertThatThrownBy(() -> service.place("ai-flower", command(new PlaceOrderCommand.Line(1L, 1)), IP, USER))
             .isInstanceOf(IllegalStateException.class);
         verify(orderRepository, never()).save(any());
     }

@@ -20,9 +20,9 @@ public class InMemorySignupRateLimiter implements SignupRateLimiter {
     private static final Map<Bucket, Integer> LIMITS = new EnumMap<>(Map.of(
         Bucket.SIGNUP, 5, Bucket.LOOKUP, 30, Bucket.PASSWORD_SETUP, 10,
         Bucket.ORDER_CREATE, 10, Bucket.ORDER_LOOKUP, 30,
-        Bucket.AI_READ, 60,
-        // 한 주문에서 일시·업체 선호를 여러 번 해석할 수 있어 읽기보다 넉넉히 둔다.
-        Bucket.AI_INTERPRET, 120));
+        // 공유 IP(통신사·장례식장 와이파이)를 고려해 넉넉히. 사람 단위 한도는 InMemoryAiUsageLimiter(AI 호출만).
+        Bucket.AI_READ, 300,
+        Bucket.AI_INTERPRET, 600));
 
     private final ConcurrentHashMap<String, Deque<Long>> hits = new ConcurrentHashMap<>();
     private final LongSupplier nowMillis;
