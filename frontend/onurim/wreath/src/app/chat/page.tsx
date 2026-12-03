@@ -22,6 +22,7 @@ import {
 } from '@/lib/conversation'
 import { useMember } from '@/lib/auth/authStore'
 import { draftStore, patchDraft } from '@/lib/draft/draftStore'
+import { logMessages } from '@/lib/conversationLog'
 import { computeMissing, eventKindLabel } from '@/lib/event'
 import { formatScheduledAt } from '@/lib/format'
 import type { EventInfo, EventKind, Member, SenderInfo, SlotKey } from '@/types/wreath'
@@ -152,6 +153,14 @@ function ChatView({ initial }: { initial: EventInfo }) {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
   }, [messages.length])
+
+  // 대화 기록: 새로 붙은 메시지만 보낸다(새로고침하면 처음부터 다시 그려져 일부 중복될 수 있음)
+  const loggedRef = useRef(0)
+  useEffect(() => {
+    if (messages.length <= loggedRef.current) return
+    logMessages('EVENT', messages.slice(loggedRef.current))
+    loggedRef.current = messages.length
+  }, [messages])
 
   function goDirectInput() {
     patchDraft({ event: { ...event, missingFields: computeMissing(event) }, vendor: null, product: null, vendorChat: null })

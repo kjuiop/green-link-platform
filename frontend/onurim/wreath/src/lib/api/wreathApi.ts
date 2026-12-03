@@ -4,6 +4,7 @@ import { MOCK_VENDORS } from '@/mocks/vendors'
 import { MOCK_MEMBER } from '@/mocks/member'
 import { DEMO_SAMPLES } from '@/mocks/samples'
 import { BRAND_SLUG } from '@/lib/brand'
+import { CONVERSATION_HEADER, conversationId } from '@/lib/conversationLog'
 import { toReadResult, type ReadEventResponse } from './readEventMapper'
 import { toPreferenceIntent, type InterpretResponse } from './interpretMapper'
 import { parseNaturalDate } from '@/lib/naturalDate'
@@ -51,7 +52,7 @@ export async function readEvent(input: ReadInput): Promise<ReadResult> {
   try {
     res = await fetch(`/api/shop/brands/${BRAND_SLUG}/ai/read-event`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', [CONVERSATION_HEADER]: conversationId() },
       body: JSON.stringify({ text: input.text }),
     })
   } catch {
@@ -79,7 +80,7 @@ async function postInterpret(body: InterpretBody): Promise<InterpretResponse | n
   try {
     const res = await fetch(`/api/shop/brands/${BRAND_SLUG}/ai/interpret`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', [CONVERSATION_HEADER]: conversationId() },
       body: JSON.stringify(body),
     })
     if (!res.ok) return null

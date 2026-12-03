@@ -71,6 +71,20 @@ npm run lint && npx tsc --noEmit && npm run build
 - 한도를 넘으면 읽기는 규칙·파서로 읽은 일부를, 그것도 없으면 429(홈의 다시 시도 안내). 채팅 해석은 되묻기
 - 고객 로그인이 생기면 회원 기준(`member:{id}`)으로 센다(shop-api `ClientIpResolver.userKey`)
 
+## 대화 기록 (shop-api `shop_conversation_logs`, 기한 없이 보관)
+
+고객 대응·규칙 개선용. 관리 화면은 아직 없고 DB 로 본다.
+
+| 기록 | 누가 남기나 | 내용 |
+|---|---|---|
+| 붙여넣기 읽기(`READ_EVENT`), 문장 해석(`INTERPRET`) | shop-api 가 직접 | 고객 원문 + 응답 JSON 또는 실패 코드 |
+| 행사 확인·꽃집 추천 화면 메시지(`MESSAGE`) | wreath `src/lib/conversationLog.ts` | 질문·답변·되묻기·추천 문구(근거·다른 선택지 포함) |
+
+- 대화 ID 는 탭마다 하나(`sessionStorage` `wreath.conversation.v1`), 모든 요청에 `X-Wreath-Conversation` 헤더로 보낸다. "새 주문"에서 새로 만든다
+- 휴대폰 번호는 서버가 가려 저장(`010-****-5678`). IP 는 저장하지 않는다. 프록시를 거친 요청(`wf_sid` 쿠키)만 저장
+- 저장 실패는 화면에 영향 없음(응답을 기다리지 않음)
+- 조회 예: `SELECT stage, role, kind, content, detail FROM shop_conversation_logs WHERE conversation_id = ? ORDER BY id;`
+
 주문은 브라우저 `sessionStorage`에만 저장되므로 같은 탭에서만 조회된다.
 
 ## 실제 API로 바꾸기

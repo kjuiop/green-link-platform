@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { createSessionStore } from '@/lib/sessionStore'
+import { newConversation } from '@/lib/conversationLog'
 import type { EventInfo, Order, Product, SenderInfo, VendorChat, VendorSummary } from '@/types/wreath'
 
 export interface Draft {
@@ -41,4 +42,5 @@ export function patchDraft(patch: Partial<Draft>) {
 
 export function resetDraft() {
   draftStore.reset()
+  newConversation()
 }

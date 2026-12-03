@@ -68,6 +68,8 @@ import java.util.Set;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -98,7 +100,7 @@ class ShopSecurityRulesTest {
         ShopAuthController.class, ShopSignupController.class, ShopPasswordSetupController.class, ClientIpResolver.class, AccessRequestController.class, MemberController.class, BrandController.class, MenuController.class, OnurimApplicationController.class,
         MenuManagementController.class, CompanyOverviewController.class,
         BrandSaleSettingController.class, ShopCustomerProductController.class, ShopCustomerOrderController.class, ShopAdminOrderController.class,
-        ShopCustomerAiController.class, ShopAdminAiSettingController.class})
+        ShopCustomerAiController.class, ShopAdminAiSettingController.class, ShopConversationLogController.class})
     static class TestConfig {
         @Bean ShopLoginUseCase shopLoginUseCase() { return mock(ShopLoginUseCase.class); }
         @Bean RefreshTokenUseCase refreshTokenUseCase() { return mock(RefreshTokenUseCase.class); }
@@ -119,6 +121,9 @@ class ShopSecurityRulesTest {
         @Bean AiReadUseCase aiReadUseCase() { return mock(AiReadUseCase.class); }
         @Bean AiInterpretUseCase aiInterpretUseCase() { return mock(AiInterpretUseCase.class); }
         @Bean AiSettingUseCase aiSettingUseCase() { return mock(AiSettingUseCase.class); }
+        @Bean com.greenlink.shopcore.application.conversation.usecase.ConversationLogUseCase conversationLogUseCase() {
+            return mock(com.greenlink.shopcore.application.conversation.usecase.ConversationLogUseCase.class);
+        }
     }
 
     @Autowired WebApplicationContext context;
@@ -142,6 +147,7 @@ class ShopSecurityRulesTest {
     @Autowired ShopOrderManagementUseCase orderManagementUseCase;
     @Autowired AiReadUseCase aiReadUseCase;
     @Autowired AiInterpretUseCase aiInterpretUseCase;
+    @Autowired com.greenlink.shopcore.application.conversation.usecase.ConversationLogUseCase conversationLogUseCase;
     @Autowired AiSettingUseCase aiSettingUseCase;
 
     MockMvc mvc;
@@ -151,7 +157,8 @@ class ShopSecurityRulesTest {
         mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(springSecurityFilterChain).build();
         org.mockito.Mockito.reset(signupUseCase, managementUseCase, brandUseCase, passwordSetupUseCase, onurimUseCase,
             menuManagementUseCase, companyOverviewUseCase, saleSettingManagementUseCase, saleSettingSyncUseCase,
-            saleSettingQueryUseCase, orderUseCase, orderManagementUseCase, aiReadUseCase, aiSettingUseCase);
+            saleSettingQueryUseCase, orderUseCase, orderManagementUseCase, aiReadUseCase, aiInterpretUseCase, aiSettingUseCase,
+            conversationLogUseCase);
         when(menusUseCase.getMenus(any())).thenReturn(List.of());
         when(managementUseCase.list(any(), any(), any())).thenReturn(List.of());
         when(brandUseCase.list(any(), any())).thenReturn(List.of());
@@ -1010,5 +1017,78 @@ class ShopSecurityRulesTest {
         mvc.perform(delete("/api/companies/7/ai-settings").header("Authorization", superAdmin()))
             .andExpect(status().isNoContent());
         verify(aiSettingUseCase).delete(new ManagementActor(1L, null, ShopRole.SUPER_ADMIN), 7L);
+    }
+
+    private static final String CONVERSATION = "0f8fad5b-d9cb-469f-a165-70867728950e";
+
+    @Test
+    void 행사_읽기는_원문과_응답을_대화_기록에_남기고_실패면_오류_코드를_남긴다() throws Exception {
+        when(aiReadUseCase.readEvent(eq("ai-flower"), anyString(), anyString(), any())).thenReturn(new EventReadResult(
+            ReadStatus.READ, EventKind.FUNERAL, "가상 장례식장", "", "2026-12-05T09:00", "故 가상", "",
+            List.of(), java.util.Map.of(), List.of(), com.greenlink.shopcore.application.ai.dto.ReadSource.PARSER, null));
+        when(aiReadUseCase.readEvent(eq("limited"), anyString(), anyString(), any()))
+            .thenThrow(new ShopBusinessException(ShopErrorCode.AI_RATE_LIMITED));
+
+        mvc.perform(post("/api/shop/brands/ai-flower/ai/read-event").header("X-Wreath-Conversation", CONVERSATION)
+            .contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"빈소 가상 장례식장\"}")).andExpect(status().isOk());
+        mvc.perform(post("/api/shop/brands/limited/ai/read-event").header("X-Wreath-Conversation", CONVERSATION)
+            .contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"x\"}")).andExpect(status().isTooManyRequests());
+
+        verify(conversationLogUseCase).recordAi(eq("ai-flower"), eq(CONVERSATION), isNull(),
+            eq(com.greenlink.shopcore.domain.conversation.model.ConversationStage.HOME),
+            eq(com.greenlink.shopcore.domain.conversation.model.ConversationLogKind.READ_EVENT), eq("빈소 가상 장례식장"),
+            argThat(d -> d.contains("\"source\":\"PARSER\"") && d.contains("가상 장례식장")));
+        verify(conversationLogUseCase).recordAi(eq("limited"), eq(CONVERSATION), isNull(), any(), any(), eq("x"),
+            eq("{\"error\":\"SHOP_AI_002\"}"));
+    }
+
+    @Test
+    void 일시_해석은_행사_확인_단계로_선호_해석은_꽃집_추천_단계로_기록한다() throws Exception {
+        when(aiInterpretUseCase.interpret(eq("ai-flower"), any(), anyString(), any())).thenReturn(
+            com.greenlink.shopcore.application.ai.dto.InterpretResult.schedule("2026-12-05T10:00", "모레"));
+
+        mvc.perform(post("/api/shop/brands/ai-flower/ai/interpret").header("X-Wreath-Conversation", CONVERSATION)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"kind\":\"SCHEDULE\",\"text\":\"모레요\",\"eventKind\":\"FUNERAL\",\"knownSchedules\":[\"발인: 2026-12-06T09:00\"]}"))
+            .andExpect(status().isOk());
+        mvc.perform(post("/api/shop/brands/ai-flower/ai/interpret").header("X-Wreath-Conversation", CONVERSATION)
+            .contentType(MediaType.APPLICATION_JSON).content("{\"kind\":\"PREFERENCE\",\"text\":\"싼 데\"}"))
+            .andExpect(status().isOk());
+
+        verify(conversationLogUseCase).recordAi(any(), any(), any(),
+            eq(com.greenlink.shopcore.domain.conversation.model.ConversationStage.EVENT),
+            eq(com.greenlink.shopcore.domain.conversation.model.ConversationLogKind.INTERPRET), eq("모레요"),
+            argThat(d -> d.startsWith("{\"context\":{\"eventKind\":\"FUNERAL\",\"knownSchedules\":[\"발인: 2026-12-06T09:00\"]}")
+                && d.contains("\"response\":{") && d.contains("\"scheduledAt\":\"2026-12-05T10:00\"")));
+        verify(conversationLogUseCase).recordAi(any(), any(), any(),
+            eq(com.greenlink.shopcore.domain.conversation.model.ConversationStage.VENDOR),
+            eq(com.greenlink.shopcore.domain.conversation.model.ConversationLogKind.INTERPRET), eq("싼 데"), any());
+    }
+
+    @Test
+    void 대화_메시지_저장은_토큰없이_POST만_열려있고_204를_준다() throws Exception {
+        mvc.perform(post("/api/shop/brands/ai-flower/conversations/" + CONVERSATION + "/messages")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"messages\":[{\"stage\":\"EVENT\",\"role\":\"CUSTOMER\",\"text\":\"내일 오후 3시\"}]}"))
+            .andExpect(status().isNoContent());
+        verify(conversationLogUseCase).recordMessages(eq("ai-flower"), eq(CONVERSATION), isNull(), anyString(),
+            argThat(list -> list.size() == 1 && list.get(0).text().equals("내일 오후 3시")));
+        mvc.perform(get("/api/shop/brands/ai-flower/conversations/" + CONVERSATION + "/messages"))
+            .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 대화_메시지는_빈_목록_21개_긴_문장을_400으로_거부한다() throws Exception {
+        String url = "/api/shop/brands/ai-flower/conversations/" + CONVERSATION + "/messages";
+        String one = "{\"stage\":\"EVENT\",\"role\":\"AI\",\"text\":\"a\"}";
+        mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content("{\"messages\":[]}"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"messages\":[" + String.join(",", java.util.Collections.nCopies(21, one)) + "]}"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"messages\":[{\"stage\":\"EVENT\",\"role\":\"AI\",\"text\":\"" + "가".repeat(2001) + "\"}]}"))
+            .andExpect(status().isBadRequest());
+        verifyNoInteractions(conversationLogUseCase);
     }
 }

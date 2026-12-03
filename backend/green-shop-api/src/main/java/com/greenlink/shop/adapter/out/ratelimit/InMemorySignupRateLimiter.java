@@ -22,7 +22,9 @@ public class InMemorySignupRateLimiter implements SignupRateLimiter {
         Bucket.ORDER_CREATE, 10, Bucket.ORDER_LOOKUP, 30,
         // 공유 IP(통신사·장례식장 와이파이)를 고려해 넉넉히. 사람 단위 한도는 InMemoryAiUsageLimiter(AI 호출만).
         Bucket.AI_READ, 300,
-        Bucket.AI_INTERPRET, 600));
+        Bucket.AI_INTERPRET, 600,
+        // 대화 기록 저장(wreath 메시지 묶음). 한 주문 대화가 수십 번 보내도 넉넉하게.
+        Bucket.CONVERSATION_LOG, 1200));
 
     private final ConcurrentHashMap<String, Deque<Long>> hits = new ConcurrentHashMap<>();
     private final LongSupplier nowMillis;
