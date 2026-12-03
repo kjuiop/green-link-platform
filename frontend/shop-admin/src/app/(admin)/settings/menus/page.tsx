@@ -268,7 +268,7 @@ export default function MenusPage() {
             {notice && <p className="text-sm text-green-700">{notice}</p>}
 
             <div className="space-y-1">
-              <label htmlFor="menu-name" className="text-xs font-medium text-gray-500">이름</label>
+              <label htmlFor="menu-name" className="block text-xs font-medium text-gray-500">이름</label>
               <input
                 id="menu-name"
                 type="text"
@@ -283,7 +283,7 @@ export default function MenusPage() {
 
             {form.kind === 'item' && (
               <div className="space-y-1">
-                <label htmlFor="menu-url" className="text-xs font-medium text-gray-500">URL</label>
+                <label htmlFor="menu-url" className="block text-xs font-medium text-gray-500">URL</label>
                 <input
                   id="menu-url"
                   type="text"
@@ -299,7 +299,7 @@ export default function MenusPage() {
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1">
-                <label htmlFor="menu-icon" className="text-xs font-medium text-gray-500">아이콘</label>
+                <label htmlFor="menu-icon" className="block text-xs font-medium text-gray-500">아이콘</label>
                 <select
                   id="menu-icon"
                   value={form.icon}
@@ -313,7 +313,7 @@ export default function MenusPage() {
               </div>
               {form.kind === 'item' && (
                 <div className="space-y-1">
-                  <label htmlFor="menu-parent" className="text-xs font-medium text-gray-500">상위 그룹</label>
+                  <label htmlFor="menu-parent" className="block text-xs font-medium text-gray-500">상위 그룹</label>
                   <select
                     id="menu-parent"
                     value={form.parentId}
@@ -329,7 +329,7 @@ export default function MenusPage() {
             </div>
 
             <div className="space-y-1">
-              <label htmlFor="menu-sort" className="text-xs font-medium text-gray-500">정렬 순서</label>
+              <label htmlFor="menu-sort" className="block text-xs font-medium text-gray-500">정렬 순서</label>
               <input
                 id="menu-sort"
                 type="number"
