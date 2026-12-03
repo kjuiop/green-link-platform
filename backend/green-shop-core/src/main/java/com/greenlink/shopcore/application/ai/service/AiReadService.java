@@ -68,7 +68,7 @@ public class AiReadService implements AiReadUseCase {
     public AiReadService(ShopBrandRepository brandRepository, CompanyAiSettingRepository settingRepository,
                          SecretCipher cipher, AiEventReader reader, EventPageReader pageReader,
                          SignupRateLimiter rateLimiter, Clock clock,
-                         @Value("${shop.ai.default-model:claude-haiku-4-5-20251001}") String defaultModel) {
+                         @Value("${shop.ai.default-model:claude-haiku-5-5}") String defaultModel) {
         this.brandRepository = brandRepository;
         this.settingRepository = settingRepository;
         this.cipher = cipher;
@@ -92,14 +92,41 @@ public class AiReadService implements AiReadUseCase {
         EventReadResult result;
         if (link.isPresent()) {
             result = readLink(brand.getCompanyId(), text, link.get(), now);
+        } else if (!TextEventParser.looksLikeEvent(text)) {
+            result = failed(ReadSource.PARSER).withFailure(ReadFailure.NOT_EVENT);
         } else {
-            CompanyAiSetting setting = enabledSetting(brand.getCompanyId())
-                .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.AI_NOT_CONFIGURED));
-            result = normalize(reader.read(credentials(setting), text, now.toLocalDate()), text, now, ReadSource.TEXT);
+            result = readText(brand.getCompanyId(), text, now);
         }
         log.info("ai.read companyId={} source={} status={} failure={} textLength={}", brand.getCompanyId(),
             result.source(), result.status(), result.failureReason(), text.length());
         return result;
+    }
+
+    /**
+     * 문구: 양식 문구는 규칙으로 읽고 장소·일정이 채워지면 AI 를 부르지 않는다.
+     * 부족하면 AI 로 읽되, AI 가 실패하면 규칙으로 읽은 일부라도 돌려준다.
+     */
+    private EventReadResult readText(Long companyId, String text, LocalDateTime now) {
+        EventReadResult ruled = ruleRead(text, now);
+        if (ruled != null && isEnough(ruled)) {
+            return ruled;
+        }
+        Optional<CompanyAiSetting> setting = enabledSetting(companyId);
+        if (setting.isEmpty()) {
+            if (ruled != null && ruled.status() != ReadStatus.FAILED) {
+                return ruled;
+            }
+            throw new ShopBusinessException(ShopErrorCode.AI_NOT_CONFIGURED);
+        }
+        EventReadResult result = normalize(reader.read(credentials(setting.get()), text, now.toLocalDate()), text, now,
+            ReadSource.TEXT);
+        return result.status() == ReadStatus.FAILED && ruled != null && ruled.status() != ReadStatus.FAILED ? ruled : result;
+    }
+
+    private EventReadResult ruleRead(String text, LocalDateTime now) {
+        return TextEventParser.parse(text, now.toLocalDate())
+            .map(reading -> normalize(reading, text, now, ReadSource.PARSER))
+            .orElse(null);
     }
 
     /**
@@ -118,14 +145,20 @@ public class AiReadService implements AiReadUseCase {
             return parsed;
         }
 
+        // 링크는 못 읽었지만 부고 문구를 같이 붙여넣은 경우: 문구를 규칙으로 먼저 읽는다.
+        boolean textBesides = page.isEmpty() && hasTextBesides(text, url);
+        EventReadResult ruled = textBesides ? ruleRead(text, now) : null;
+        if (ruled != null && isEnough(ruled)) {
+            return ruled;
+        }
+
         // 키는 AI 를 실제로 부를 때만 복호화한다.
         Optional<CompanyAiSetting> setting = enabledSetting(companyId);
         EventReadResult result = null;
         if (setting.isPresent() && !page.isEmpty()) {
             result = normalize(reader.readPage(credentials(setting.get()), text, page, now.toLocalDate()), grounding, now,
                 ReadSource.AI);
-        } else if (setting.isPresent() && hasTextBesides(text, url)) {
-            // 링크는 못 읽었지만 부고 문구를 같이 붙여넣은 경우: 문구만으로 읽는다.
+        } else if (setting.isPresent() && textBesides && TextEventParser.looksLikeEvent(text.replace(url, ""))) {
             result = normalize(reader.read(credentials(setting.get()), text, now.toLocalDate()), text, now, ReadSource.TEXT);
         }
 
@@ -134,6 +167,9 @@ public class AiReadService implements AiReadUseCase {
         }
         if (parsed != null && parsed.status() != ReadStatus.FAILED) {
             return parsed;
+        }
+        if (ruled != null && ruled.status() != ReadStatus.FAILED) {
+            return ruled;
         }
         // AI 를 부르지 않은 실패는 AI 로 표시하지 않는다(비용·장애 분석 시 혼동 방지).
         return (result != null ? result : failed(ReadSource.PARSER)).withFailure(ReadFailure.LINK_UNREADABLE);

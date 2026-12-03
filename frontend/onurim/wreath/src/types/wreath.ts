@@ -32,8 +32,11 @@ export interface ReadInput {
   imageName: string | null
 }
 
-/** LINK_UNREADABLE: 링크를 가져오지 못했거나 페이지에서 읽을 내용이 없음 → 문구 붙여넣기·직접 입력 안내 */
-export type ReadFailure = 'LINK_UNREADABLE'
+/**
+ * LINK_UNREADABLE: 링크를 가져오지 못했거나 페이지에서 읽을 내용이 없음 → 문구 붙여넣기·직접 입력 안내
+ * NOT_EVENT: 부고·청첩과 무관한 글 → 문구·링크 붙여넣기·직접 입력 안내
+ */
+export type ReadFailure = 'LINK_UNREADABLE' | 'NOT_EVENT'
 
 export interface ReadResult {
   event: EventInfo
