@@ -6,6 +6,7 @@ import com.greenlink.shopcore.application.ai.dto.InterpretResult;
 import com.greenlink.shopcore.application.ai.dto.PreferenceInterpretation;
 import com.greenlink.shopcore.application.ai.dto.ScheduleInterpretation;
 import com.greenlink.shopcore.application.ai.port.AiTextInterpreter;
+import com.greenlink.shopcore.application.ai.port.AiUsageLimiter;
 import com.greenlink.shopcore.application.ai.support.AiInputs;
 import com.greenlink.shopcore.application.ai.usecase.AiInterpretUseCase;
 import com.greenlink.shopcore.application.auth.port.SignupRateLimiter;
@@ -56,19 +57,22 @@ public class AiInterpretService implements AiInterpretUseCase {
     private final AiCredentialProvider credentialProvider;
     private final AiTextInterpreter interpreter;
     private final SignupRateLimiter rateLimiter;
+    private final AiUsageLimiter aiUsageLimiter;
     private final Clock clock;
 
     public AiInterpretService(ShopBrandRepository brandRepository, AiCredentialProvider credentialProvider,
-                              AiTextInterpreter interpreter, SignupRateLimiter rateLimiter, Clock clock) {
+                              AiTextInterpreter interpreter, SignupRateLimiter rateLimiter,
+                              AiUsageLimiter aiUsageLimiter, Clock clock) {
         this.brandRepository = brandRepository;
         this.credentialProvider = credentialProvider;
         this.interpreter = interpreter;
         this.rateLimiter = rateLimiter;
+        this.aiUsageLimiter = aiUsageLimiter;
         this.clock = clock;
     }
 
     @Override
-    public InterpretResult interpret(String slug, InterpretCommand command, String clientKey) {
+    public InterpretResult interpret(String slug, InterpretCommand command, String clientKey, String userKey) {
         if (!rateLimiter.tryAcquire(Bucket.AI_INTERPRET, clientKey)) {
             throw new ShopBusinessException(ShopErrorCode.AI_RATE_LIMITED);
         }
@@ -83,6 +87,9 @@ public class AiInterpretService implements AiInterpretUseCase {
             .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.BRAND_NOT_FOUND));
         CompanyAiSetting setting = credentialProvider.enabledSetting(brand.getCompanyId())
             .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.AI_NOT_CONFIGURED));
+        if (!aiUsageLimiter.tryConsume(userKey)) {
+            throw new ShopBusinessException(ShopErrorCode.AI_RATE_LIMITED);
+        }
 
         LocalDateTime now = LocalDateTime.now(clock);
         InterpretResult result = command.kind() == InterpretKind.SCHEDULE

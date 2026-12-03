@@ -28,7 +28,8 @@ public class ShopCustomerOrderController {
     @ResponseStatus(HttpStatus.CREATED)
     public OrderResponse place(@PathVariable String slug, @Valid @RequestBody PlaceOrderRequest request,
                                HttpServletRequest http) {
-        return OrderResponse.from(orderUseCase.place(slug, request.toCommand(), clientIp.resolve(http)));
+        return OrderResponse.from(orderUseCase.place(slug, request.toCommand(), clientIp.resolve(http),
+            clientIp.userKey(http)));
     }
 
     @PostMapping("/api/shop/brands/{slug}/orders/lookup")

@@ -721,7 +721,7 @@ class ShopSecurityRulesTest {
 
     @Test
     void 고객_주문_접수는_토큰_없이_가능하고_응답에_내부_정보가_없다() throws Exception {
-        when(orderUseCase.place(eq("ai-flower"), any(), anyString())).thenReturn(order());
+        when(orderUseCase.place(eq("ai-flower"), any(), anyString(), any())).thenReturn(order());
 
         mvc.perform(post("/api/shop/brands/ai-flower/orders").contentType(MediaType.APPLICATION_JSON).content(ORDER_BODY))
             .andExpect(status().isCreated())
@@ -761,7 +761,7 @@ class ShopSecurityRulesTest {
 
     @Test
     void 주문_한도를_넘으면_429이고_다른_주문_경로는_열려있지_않다() throws Exception {
-        when(orderUseCase.place(anyString(), any(), anyString()))
+        when(orderUseCase.place(anyString(), any(), anyString(), any()))
             .thenThrow(new ShopBusinessException(ShopErrorCode.ORDER_RATE_LIMITED));
 
         mvc.perform(post("/api/shop/brands/ai-flower/orders").contentType(MediaType.APPLICATION_JSON).content(ORDER_BODY))
@@ -891,7 +891,7 @@ class ShopSecurityRulesTest {
 
     @Test
     void 행사_읽기는_토큰없이_POST만_열려있다() throws Exception {
-        when(aiReadUseCase.readEvent(eq("ai-flower"), anyString(), anyString())).thenReturn(new EventReadResult(
+        when(aiReadUseCase.readEvent(eq("ai-flower"), anyString(), anyString(), any())).thenReturn(new EventReadResult(
             ReadStatus.READ, EventKind.FUNERAL, "서울아산병원 장례식장", "", "2026-12-05T09:00", "김영희", "",
             List.of(), java.util.Map.of(), List.of("address"),
             com.greenlink.shopcore.application.ai.dto.ReadSource.TEXT, null));
@@ -919,9 +919,9 @@ class ShopSecurityRulesTest {
 
     @Test
     void 행사_읽기_한도_초과와_미설정은_429_503으로_매핑된다() throws Exception {
-        when(aiReadUseCase.readEvent(eq("limited"), anyString(), anyString()))
+        when(aiReadUseCase.readEvent(eq("limited"), anyString(), anyString(), any()))
             .thenThrow(new ShopBusinessException(ShopErrorCode.AI_RATE_LIMITED));
-        when(aiReadUseCase.readEvent(eq("nokey"), anyString(), anyString()))
+        when(aiReadUseCase.readEvent(eq("nokey"), anyString(), anyString(), any()))
             .thenThrow(new ShopBusinessException(ShopErrorCode.AI_NOT_CONFIGURED));
 
         mvc.perform(post("/api/shop/brands/limited/ai/read-event").contentType(MediaType.APPLICATION_JSON)
@@ -933,7 +933,7 @@ class ShopSecurityRulesTest {
 
     @Test
     void 대화_해석은_공개이고_결과를_그대로_돌려준다() throws Exception {
-        when(aiInterpretUseCase.interpret(eq("ai-flower"), any(), anyString())).thenReturn(
+        when(aiInterpretUseCase.interpret(eq("ai-flower"), any(), anyString(), any())).thenReturn(
             com.greenlink.shopcore.application.ai.dto.InterpretResult.schedule("2026-12-05T10:00", "모레 오전 열 시"));
 
         mvc.perform(post("/api/shop/brands/ai-flower/ai/interpret").contentType(MediaType.APPLICATION_JSON)

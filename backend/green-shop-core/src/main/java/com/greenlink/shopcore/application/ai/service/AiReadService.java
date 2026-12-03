@@ -10,6 +10,7 @@ import com.greenlink.shopcore.application.ai.dto.ReadSource;
 import com.greenlink.shopcore.application.ai.dto.ReadStatus;
 import com.greenlink.shopcore.application.ai.port.AiEventReader;
 import com.greenlink.shopcore.application.ai.port.EventPageReader;
+import com.greenlink.shopcore.application.ai.port.AiUsageLimiter;
 import com.greenlink.shopcore.application.ai.port.EventReadCache;
 import com.greenlink.shopcore.application.ai.usecase.AiReadUseCase;
 import com.greenlink.shopcore.application.auth.port.SignupRateLimiter;
@@ -64,22 +65,25 @@ public class AiReadService implements AiReadUseCase {
     private final EventPageReader pageReader;
     private final SignupRateLimiter rateLimiter;
     private final EventReadCache cache;
+    private final AiUsageLimiter aiUsageLimiter;
     private final Clock clock;
 
     public AiReadService(ShopBrandRepository brandRepository, AiCredentialProvider credentialProvider,
                          AiEventReader reader, EventPageReader pageReader,
-                         SignupRateLimiter rateLimiter, EventReadCache cache, Clock clock) {
+                         SignupRateLimiter rateLimiter, EventReadCache cache, AiUsageLimiter aiUsageLimiter,
+                         Clock clock) {
         this.brandRepository = brandRepository;
         this.credentialProvider = credentialProvider;
         this.reader = reader;
         this.pageReader = pageReader;
         this.rateLimiter = rateLimiter;
         this.cache = cache;
+        this.aiUsageLimiter = aiUsageLimiter;
         this.clock = clock;
     }
 
     @Override
-    public EventReadResult readEvent(String slug, String rawText, String clientKey) {
+    public EventReadResult readEvent(String slug, String rawText, String clientKey, String userKey) {
         acquire(Bucket.AI_READ, clientKey);
         String text = sanitize(rawText);
         ShopBrand brand = brandRepository.findBySlug(slug)
@@ -103,11 +107,11 @@ public class AiReadService implements AiReadUseCase {
 
         Read read;
         if (link.isPresent()) {
-            read = readLink(companyId, text, link.get(), now);
+            read = readLink(companyId, text, link.get(), now, userKey);
         } else if (!TextEventParser.looksLikeEvent(text)) {
             read = new Read(failed(ReadSource.PARSER).withFailure(ReadFailure.NOT_EVENT), false, false);
         } else {
-            read = readText(companyId, text, now);
+            read = readText(companyId, text, now, userKey);
         }
         EventReadResult result = read.result();
         // 실패와 AI 없이 임시로 대신한 결과는 저장하지 않는다(다시 시도하면 새로 읽는다).
@@ -139,7 +143,7 @@ public class AiReadService implements AiReadUseCase {
      * 문구: 양식 문구는 규칙으로 읽고 장소·일정이 채워지면 AI 를 부르지 않는다.
      * 부족하면 AI 로 읽되, AI 가 실패하면 규칙으로 읽은 일부라도 돌려준다.
      */
-    private Read readText(Long companyId, String text, LocalDateTime now) {
+    private Read readText(Long companyId, String text, LocalDateTime now, String userKey) {
         EventReadResult ruled = ruleRead(text, now);
         if (ruled != null && isEnough(ruled)) {
             return new Read(ruled, false, true);
@@ -152,6 +156,13 @@ public class AiReadService implements AiReadUseCase {
             throw new ShopBusinessException(ShopErrorCode.AI_NOT_CONFIGURED);
         }
         boolean ruledSome = ruled != null && ruled.status() != ReadStatus.FAILED;
+        // 사용자 AI 한도를 넘으면 규칙으로 읽은 일부로 대신하고(저장 안 함), 그것도 없으면 한도 초과.
+        if (!aiUsageLimiter.tryConsume(userKey)) {
+            if (ruledSome) {
+                return new Read(ruled, false, false);
+            }
+            throw new ShopBusinessException(ShopErrorCode.AI_RATE_LIMITED);
+        }
         EventReadResult result;
         try {
             result = normalize(reader.read(credentials(setting.get()), text, now.toLocalDate()), text, now, ReadSource.TEXT);
@@ -175,7 +186,7 @@ public class AiReadService implements AiReadUseCase {
      * 링크: 전용 파서로 충분하면 AI 없이 끝낸다. 부족하면 추린 페이지 글을 AI로 읽는다.
      * 링크 경로의 실패는 예외 대신 LINK_UNREADABLE 로 돌려 화면이 문구 붙여넣기·직접 입력으로 안내하게 한다.
      */
-    private Read readLink(Long companyId, String text, String url, LocalDateTime now) {
+    private Read readLink(Long companyId, String text, String url, LocalDateTime now, String userKey) {
         Optional<EventPage> fetched = pageReader.read(url);
         String page = fetched.map(p -> sanitizePage(p.text())).orElse("");
         String grounding = text + "\n" + page;
@@ -198,24 +209,32 @@ public class AiReadService implements AiReadUseCase {
         Optional<CompanyAiSetting> setting = enabledSetting(companyId);
         EventReadResult result = null;
         boolean resultFromPage = false;
-        if (setting.isPresent() && !page.isEmpty()) {
+        boolean needsAi = setting.isPresent() && (!page.isEmpty()
+            || (textBesides && TextEventParser.looksLikeEvent(text.replace(url, ""))));
+        // 사용자 AI 한도를 넘으면 AI 없이 파서·규칙 결과로 대신한다(저장 안 함). 그것도 없으면 아래에서 한도 초과.
+        boolean limited = needsAi && !aiUsageLimiter.tryConsume(userKey);
+        if (!limited && setting.isPresent() && !page.isEmpty()) {
             result = normalize(reader.readPage(credentials(setting.get()), text, page, now.toLocalDate()), grounding, now,
                 ReadSource.AI);
             resultFromPage = true;
-        } else if (setting.isPresent() && textBesides && TextEventParser.looksLikeEvent(text.replace(url, ""))) {
+        } else if (!limited && setting.isPresent() && textBesides
+            && TextEventParser.looksLikeEvent(text.replace(url, ""))) {
             result = normalize(reader.read(credentials(setting.get()), text, now.toLocalDate()), text, now, ReadSource.TEXT);
         }
 
         if (result != null && result.status() != ReadStatus.FAILED) {
             return new Read(result, resultFromPage, true);
         }
-        // AI 키가 없어 AI 를 못 부르고 파서·규칙 일부로 대신한 결과는 저장하지 않는다.
-        boolean aiTried = setting.isPresent();
+        // AI 키가 없거나 한도로 AI 를 못 부르고 파서·규칙 일부로 대신한 결과는 저장하지 않는다.
+        boolean aiTried = setting.isPresent() && !limited;
         if (parsed != null && parsed.status() != ReadStatus.FAILED) {
             return new Read(parsed, true, aiTried);
         }
         if (ruled != null && ruled.status() != ReadStatus.FAILED) {
             return new Read(ruled, false, aiTried);
+        }
+        if (limited) {
+            throw new ShopBusinessException(ShopErrorCode.AI_RATE_LIMITED);
         }
         // AI 를 부르지 않은 실패는 AI 로 표시하지 않는다(비용·장애 분석 시 혼동 방지).
         return new Read((result != null ? result : failed(ReadSource.PARSER)).withFailure(ReadFailure.LINK_UNREADABLE),

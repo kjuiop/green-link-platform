@@ -1,5 +1,6 @@
 package com.greenlink.shopcore.application.order.service;
 
+import com.greenlink.shopcore.application.ai.port.AiUsageLimiter;
 import com.greenlink.shopcore.application.auth.port.SignupRateLimiter;
 import com.greenlink.shopcore.application.auth.port.SignupRateLimiter.Bucket;
 import com.greenlink.shopcore.application.order.dto.PlaceOrderCommand;
@@ -35,25 +36,27 @@ public class ShopOrderService implements ShopOrderUseCase {
     private final ShopOrderRepository orderRepository;
     private final SignupRateLimiter rateLimiter;
     private final OrderNoGenerator orderNoGenerator;
+    private final AiUsageLimiter aiUsageLimiter;
     private final Clock clock;
     private final long expiryMinutes;
 
     public ShopOrderService(ShopBrandRepository brandRepository, BrandSaleSettingRepository saleSettingRepository,
                             ShopOrderRepository orderRepository, SignupRateLimiter rateLimiter,
-                            OrderNoGenerator orderNoGenerator, Clock clock,
+                            OrderNoGenerator orderNoGenerator, AiUsageLimiter aiUsageLimiter, Clock clock,
                             @Value("${shop.order.expiry-minutes:30}") long expiryMinutes) {
         this.brandRepository = brandRepository;
         this.saleSettingRepository = saleSettingRepository;
         this.orderRepository = orderRepository;
         this.rateLimiter = rateLimiter;
         this.orderNoGenerator = orderNoGenerator;
+        this.aiUsageLimiter = aiUsageLimiter;
         this.clock = clock;
         this.expiryMinutes = expiryMinutes;
     }
 
     @Override
     @Transactional
-    public ShopOrder place(String slug, PlaceOrderCommand command, String clientKey) {
+    public ShopOrder place(String slug, PlaceOrderCommand command, String clientKey, String userKey) {
         acquire(Bucket.ORDER_CREATE, clientKey);
         ShopBrand brand = findBrand(slug);
         List<ShopOrderItem> items = buildItems(brand, command.items());
@@ -61,7 +64,10 @@ public class ShopOrderService implements ShopOrderUseCase {
         String orderNo = nextOrderNo(brand.getId(), now);
         ShopOrder order = ShopOrder.place(brand.getId(), brand.getCompanyId(), orderNo, command.toDetails(),
             items, now, expiryMinutes);
-        return orderRepository.save(order);
+        ShopOrder saved = orderRepository.save(order);
+        // 주문까지 온 고객은 AI 호출 횟수를 비운다. 토스 연동 시 결제 완료 시점으로 옮긴다(결제 전 주문으로 우회 방지).
+        aiUsageLimiter.reset(userKey);
+        return saved;
     }
 
     @Override

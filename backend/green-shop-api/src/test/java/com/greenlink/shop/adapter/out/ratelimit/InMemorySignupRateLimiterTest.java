@@ -50,8 +50,8 @@ class InMemorySignupRateLimiterTest {
     }
 
     @Test
-    void AI_읽기는_IP당_60회까지_허용한다() {
-        for (int i = 0; i < 60; i++) {
+    void AI_읽기는_공유_IP를_고려해_IP당_300회까지_허용한다() {
+        for (int i = 0; i < 300; i++) {
             assertThat(limiter.tryAcquire(Bucket.AI_READ, "1.1.1.1")).isTrue();
         }
         assertThat(limiter.tryAcquire(Bucket.AI_READ, "1.1.1.1")).isFalse();
