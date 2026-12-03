@@ -93,9 +93,9 @@ public class AiReadService implements AiReadUseCase {
         if (link.isPresent()) {
             result = readLink(brand.getCompanyId(), text, link.get(), now);
         } else {
-            AiCredentials credentials = credentials(brand.getCompanyId())
+            CompanyAiSetting setting = enabledSetting(brand.getCompanyId())
                 .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.AI_NOT_CONFIGURED));
-            result = normalize(reader.read(credentials, text, now.toLocalDate()), text, now, ReadSource.TEXT);
+            result = normalize(reader.read(credentials(setting), text, now.toLocalDate()), text, now, ReadSource.TEXT);
         }
         log.info("ai.read companyId={} source={} status={} failure={} textLength={}", brand.getCompanyId(),
             result.source(), result.status(), result.failureReason(), text.length());
@@ -118,17 +118,15 @@ public class AiReadService implements AiReadUseCase {
             return parsed;
         }
 
-        Optional<AiCredentials> credentials = credentials(companyId);
-        EventReadResult result;
-        if (credentials.isEmpty()) {
-            result = null;
-        } else if (!page.isEmpty()) {
-            result = normalize(reader.readPage(credentials.get(), text, page, now.toLocalDate()), grounding, now, ReadSource.AI);
-        } else if (hasTextBesides(text, url)) {
+        // 키는 AI 를 실제로 부를 때만 복호화한다.
+        Optional<CompanyAiSetting> setting = enabledSetting(companyId);
+        EventReadResult result = null;
+        if (setting.isPresent() && !page.isEmpty()) {
+            result = normalize(reader.readPage(credentials(setting.get()), text, page, now.toLocalDate()), grounding, now,
+                ReadSource.AI);
+        } else if (setting.isPresent() && hasTextBesides(text, url)) {
             // 링크는 못 읽었지만 부고 문구를 같이 붙여넣은 경우: 문구만으로 읽는다.
-            result = normalize(reader.read(credentials.get(), text, now.toLocalDate()), text, now, ReadSource.TEXT);
-        } else {
-            result = null;
+            result = normalize(reader.read(credentials(setting.get()), text, now.toLocalDate()), text, now, ReadSource.TEXT);
         }
 
         if (result != null && result.status() != ReadStatus.FAILED) {
@@ -137,7 +135,8 @@ public class AiReadService implements AiReadUseCase {
         if (parsed != null && parsed.status() != ReadStatus.FAILED) {
             return parsed;
         }
-        return (result != null ? result : failed(ReadSource.AI)).withFailure(ReadFailure.LINK_UNREADABLE);
+        // AI 를 부르지 않은 실패는 AI 로 표시하지 않는다(비용·장애 분석 시 혼동 방지).
+        return (result != null ? result : failed(ReadSource.PARSER)).withFailure(ReadFailure.LINK_UNREADABLE);
     }
 
     private static boolean hasTextBesides(String text, String url) {
@@ -149,11 +148,13 @@ public class AiReadService implements AiReadUseCase {
         return !r.venueName().isEmpty() && (!r.scheduledAt().isEmpty() || !r.scheduleCandidates().isEmpty());
     }
 
-    private Optional<AiCredentials> credentials(Long companyId) {
-        return settingRepository.findByCompanyId(companyId)
-            .filter(CompanyAiSetting::isEnabled)
-            .map(setting -> new AiCredentials(companyId, setting.getProvider(), cipher.decrypt(setting.getEncryptedKey()),
-                setting.getModel() != null ? setting.getModel() : defaultModel));
+    private Optional<CompanyAiSetting> enabledSetting(Long companyId) {
+        return settingRepository.findByCompanyId(companyId).filter(CompanyAiSetting::isEnabled);
+    }
+
+    private AiCredentials credentials(CompanyAiSetting setting) {
+        return new AiCredentials(setting.getCompanyId(), setting.getProvider(), cipher.decrypt(setting.getEncryptedKey()),
+            setting.getModel() != null ? setting.getModel() : defaultModel);
     }
 
     private static EventReadResult failed(ReadSource source) {

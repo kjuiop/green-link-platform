@@ -338,13 +338,14 @@ class AiReadServiceTest {
     @Test
     void 링크를_못_가져오고_다른_문구도_없으면_AI_없이_LINK_UNREADABLE() {
         givenBrandAndSetting(true, null);
-        given(cipher.decrypt("v1:cipher")).willReturn("sk-ant-plain-key-123456");
         given(pageReader.read(LINK)).willReturn(Optional.empty());
 
         EventReadResult result = service.readEvent(SLUG, "부고 " + LINK, "1.1.1.1");
 
         assertThat(result.status()).isEqualTo(ReadStatus.FAILED);
         assertThat(result.failureReason()).isEqualTo(ReadFailure.LINK_UNREADABLE);
+        assertThat(result.source()).isEqualTo(ReadSource.PARSER); // AI 를 부르지 않았다
+        verify(cipher, never()).decrypt(anyString());             // 쓰지 않을 키는 복호화하지 않는다
         verify(reader, never()).read(any(), anyString(), any());
         verify(reader, never()).readPage(any(), anyString(), anyString(), any());
     }

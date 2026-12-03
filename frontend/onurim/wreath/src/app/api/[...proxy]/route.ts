@@ -4,6 +4,12 @@ import { NextRequest, NextResponse } from 'next/server'
 // shop-admin 프록시와 같은 방식이지만 앱 간 코드 공유는 하지 않는다(README).
 const BACKEND_URL = process.env.API_URL ?? 'http://localhost:8082'
 
+// 이 앱이 실제로 쓰는 경로만 통과시킨다. 공개 프록시가 shop-api 의 다른 API(로그인·주문 등)로 가는 통로가 되지 않게 한다.
+// 새 API 를 쓰게 되면 여기에 추가한다.
+const ALLOWED_ROUTES: { method: string; path: RegExp }[] = [
+  { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/ai\/read-event$/ },
+]
+
 const SKIP_REQUEST_HEADERS = ['host', 'connection', 'origin', 'cookie', 'x-shop-client-ip', 'x-shop-proxy-secret']
 // fetch가 본문을 이미 해제하므로 인코딩·길이 헤더를 그대로 넘기면 브라우저가 본문을 잘못 해석한다
 const SKIP_RESPONSE_HEADERS = ['transfer-encoding', 'connection', 'content-encoding', 'content-length', 'set-cookie']
@@ -13,7 +19,10 @@ async function handler(
   { params }: { params: Promise<{ proxy: string[] }> },
 ): Promise<NextResponse> {
   const { proxy } = await params
-  if (proxy[0] !== 'shop') return new NextResponse('Not found', { status: 404 })
+  const path = proxy.join('/')
+  if (!ALLOWED_ROUTES.some((r) => r.method === request.method && r.path.test(path))) {
+    return new NextResponse('Not found', { status: 404 })
+  }
   const url = `${BACKEND_URL}/api/${proxy.map(encodeURIComponent).join('/')}${request.nextUrl.search}`
 
   const headers = new Headers()
@@ -46,5 +55,4 @@ async function handler(
   return new NextResponse(res.body, { status: res.status, headers: resHeaders })
 }
 
-export const GET = handler
 export const POST = handler

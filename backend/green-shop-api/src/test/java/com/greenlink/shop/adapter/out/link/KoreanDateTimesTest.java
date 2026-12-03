@@ -19,6 +19,12 @@ class KoreanDateTimesTest {
     }
 
     @Test
+    void 날짜_뒤에_먼저_나오는_시각을_쓴다() {
+        assertThat(KoreanDateTimes.parse("2026년 12월 5일 오후 3시 (문의 10:30~18:00)")).isEqualTo("2026-12-05T15:00");
+        assertThat(KoreanDateTimes.parse("2026.12.05 13:30 (입장 오후 1시)")).isEqualTo("2026-12-05T13:30");
+    }
+
+    @Test
     void 연도나_시각이_없거나_틀린_값은_빈_문자열() {
         assertThat(KoreanDateTimes.parse("12월 5일 오후 3시")).isEmpty();
         assertThat(KoreanDateTimes.parse("2026년 12월 5일")).isEmpty();

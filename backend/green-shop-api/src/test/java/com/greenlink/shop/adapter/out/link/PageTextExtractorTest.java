@@ -24,6 +24,23 @@ class PageTextExtractorTest {
     }
 
     @Test
+    void 계좌번호_전화번호는_지우고_날짜_시각_주소_번지는_남긴다() {
+        String masked = PageTextExtractor.maskNumbers(
+            "신랑 110-468-071605 신한은행 / 문의 031-375-5236 / 010.1234.5678 / 3333236681889 "
+                + "/ 2026-12-05 13:00 / 2026.12.05 / 경기 가상시 가상로 125 / 202호");
+
+        assertThat(masked).doesNotContain("110-468-071605", "031-375-5236", "010.1234.5678", "3333236681889");
+        assertThat(masked).contains("[번호] 신한은행", "2026-12-05 13:00", "2026.12.05", "가상로 125", "202호");
+    }
+
+    @Test
+    void 추출한_페이지_글에도_적용된다() {
+        String html = "<html><body><p>마음 전하실 곳 농협 302-1234-5678-91 홍길동</p></body></html>";
+
+        assertThat(PageTextExtractor.extract(Jsoup.parse(html))).contains("마음 전하실 곳 농협 [번호] 홍길동");
+    }
+
+    @Test
     void 전체_길이는_상한을_넘지_않는다() {
         String html = "<html><body>" + "<p>가나다라마바사 아자차카</p>".repeat(2000) + "</body></html>";
 

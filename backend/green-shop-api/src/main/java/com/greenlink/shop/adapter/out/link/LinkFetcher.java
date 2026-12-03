@@ -2,6 +2,7 @@ package com.greenlink.shop.adapter.out.link;
 
 import okhttp3.Dns;
 import okhttp3.HttpUrl;
+import okhttp3.Interceptor;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -43,7 +44,12 @@ class LinkFetcher {
     }
 
     LinkFetcher(Dns resolver) {
-        this.client = new OkHttpClient.Builder()
+        this(resolver, null);
+    }
+
+    /** 테스트 전용: 실제 접속 대신 interceptor 가 응답을 만든다. 리다이렉트·크기·형식 검증 로직은 그대로 탄다. */
+    LinkFetcher(Dns resolver, Interceptor fakeServer) {
+        OkHttpClient.Builder builder = new OkHttpClient.Builder()
             .dns(new PublicOnlyDns(resolver))
             .proxy(Proxy.NO_PROXY)
             .followRedirects(false)
@@ -51,8 +57,11 @@ class LinkFetcher {
             .retryOnConnectionFailure(false)
             .connectTimeout(Duration.ofSeconds(3))
             .readTimeout(Duration.ofSeconds(5))
-            .callTimeout(Duration.ofSeconds(6))
-            .build();
+            .callTimeout(Duration.ofSeconds(6));
+        if (fakeServer != null) {
+            builder.addInterceptor(fakeServer);
+        }
+        this.client = builder.build();
     }
 
     Optional<Fetched> fetch(String rawUrl) {

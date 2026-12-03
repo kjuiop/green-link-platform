@@ -32,10 +32,13 @@ final class KoreanDateTimes {
         int minute;
         Matcher k = KOREAN_TIME.matcher(rest);
         Matcher c = COLON_TIME.matcher(rest);
-        if (c.find()) {
+        boolean hasKorean = k.find();
+        boolean hasColon = c.find();
+        // 날짜 바로 뒤에 먼저 나오는 시각을 쓴다(뒤쪽의 문의 시간 등은 무시).
+        if (hasColon && (!hasKorean || c.start() < k.start())) {
             hour = to24(c.group(1), Integer.parseInt(c.group(2)));
             minute = Integer.parseInt(c.group(3));
-        } else if (k.find()) {
+        } else if (hasKorean) {
             hour = to24(k.group(1), Integer.parseInt(k.group(2)));
             minute = k.group(3) != null ? Integer.parseInt(k.group(3)) : k.group(4) != null ? 30 : 0;
         } else {

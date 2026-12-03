@@ -8,8 +8,8 @@
 
 | 이름 | 설명 |
 |---|---|
-| `API_URL` | shop-api 주소 (기본 `http://localhost:8082`). 브라우저는 같은 오리진 `/api/shop/...`만 부르고 `src/app/api/[...proxy]/route.ts`가 넘긴다 |
-| `SHOP_PROXY_SECRET` | shop-api `shop.proxy.secret`과 같은 값. 실제 사용자 IP를 읽기 한도에 쓰게 한다. 비면 모든 사용자가 서버 IP 하나의 한도(시간당 20회)를 나눠 쓴다 |
+| `API_URL` | shop-api 주소 (기본 `http://localhost:8082`). 브라우저는 같은 오리진 `/api/shop/...`만 부르고 `src/app/api/[...proxy]/route.ts`가 넘긴다. 허용 목록(`ALLOWED_ROUTES`)에 있는 경로만 통과하므로 새 API를 쓰면 거기에 추가한다 |
+| `SHOP_PROXY_SECRET` | shop-api `shop.proxy.secret`과 같은 값. 실제 사용자 IP를 읽기 한도에 쓰게 한다. 비면 모든 사용자가 서버 IP 하나의 한도(시간당 60회)를 나눠 쓴다 |
 
 읽기는 shop 브랜드 `ai-flower`(`src/lib/brand.ts`)의 회사에 AI 키가 설정되어 있어야 문구를 읽는다. 지원 사이트의 링크는 키 없이도 읽힌다.
 

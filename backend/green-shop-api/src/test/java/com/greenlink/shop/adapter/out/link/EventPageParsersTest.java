@@ -45,7 +45,7 @@ class EventPageParsersTest {
         <script>window.__V5__ = {"invite":{"couple":{"groom":{"name":"길동"},"bride":{"name":"순이"}},
         "sectionTitles":{"location":"오시는 길"},
         "location":{"venue":"가상호텔","hall":"2층 볼룸","address":"경기 가상시 호텔로 3","mapRoad":"경기 가상시 호텔길 4"},
-        "dayOf":{"date":"2026-12-05","time":"13:00"}}};</script>
+        "dayOf":{"date":"2026-12-05","time":"13:00"}}}; (function(){ if (window.x) { boot(); } })();</script>
         <script type="module" src="/v5/main.js"></script>
         </body></html>""";
 

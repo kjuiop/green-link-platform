@@ -20,6 +20,7 @@ final class PageTextExtractor {
     private static final Pattern QUOTED = Pattern.compile("\"((?:[^\"\\\\]|\\\\.){2,300})\"");
     private static final Pattern USEFUL = Pattern.compile("[가-힣]|\\d{4}-\\d{2}-\\d{2}|\\d{1,2}:\\d{2}");
     private static final Pattern UNICODE_ESCAPE = Pattern.compile("\\\\u([0-9a-fA-F]{4})");
+    private static final Pattern LONG_NUMBER = Pattern.compile("\\d[\\d.\\-]{8,}\\d");
 
     private PageTextExtractor() {
     }
@@ -46,7 +47,23 @@ final class PageTextExtractor {
                 }
             }
         }
-        return out.length() > MAX_LENGTH ? out.substring(0, MAX_LENGTH) : out.toString();
+        String text = maskNumbers(out.toString());
+        return text.length() > MAX_LENGTH ? text.substring(0, MAX_LENGTH) : text;
+    }
+
+    /**
+     * 계좌번호·전화번호처럼 숫자가 10자리 이상 이어진 값(하이픈·점 허용)을 지운다. 화환 주문에 필요 없는 제3자 개인 정보를
+     * 외부 AI 로 보내지 않기 위해서다. 날짜(2026-12-05, 8자리)·시각은 남는다.
+     */
+    static String maskNumbers(String text) {
+        Matcher m = LONG_NUMBER.matcher(text);
+        StringBuilder sb = new StringBuilder();
+        while (m.find()) {
+            long digits = m.group().chars().filter(Character::isDigit).count();
+            m.appendReplacement(sb, digits >= 10 ? "[번호]" : Matcher.quoteReplacement(m.group()));
+        }
+        m.appendTail(sb);
+        return sb.toString();
     }
 
     private static void append(StringBuilder out, Set<String> seen, String raw) {

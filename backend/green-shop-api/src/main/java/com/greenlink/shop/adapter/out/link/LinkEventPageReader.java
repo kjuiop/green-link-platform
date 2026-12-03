@@ -43,14 +43,10 @@ class LinkEventPageReader implements EventPageReader {
             return Optional.empty();
         }
         String text = PageTextExtractor.extract(doc);
-        EventReading parsed = parsers.stream()
-            .filter(p -> p.supports(host))
-            .findFirst()
-            .map(p -> parseSafely(p, doc, host))
-            .orElse(null);
+        Optional<EventPageParser> parser = parsers.stream().filter(p -> p.supports(host)).findFirst();
+        EventReading parsed = parser.map(p -> parseSafely(p, doc, host)).orElse(null);
         log.info("link.read host={} parser={} parsed={} textLength={}", host,
-            parsers.stream().filter(p -> p.supports(host)).map(EventPageParser::name).findFirst().orElse("-"),
-            parsed != null, text.length());
+            parser.map(EventPageParser::name).orElse("-"), parsed != null, text.length());
         return Optional.of(new EventPage(text, parsed));
     }
 

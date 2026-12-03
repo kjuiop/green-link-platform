@@ -4,6 +4,7 @@ import com.greenlink.shopcore.application.ai.dto.EventReading;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JsonParser;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -71,12 +72,13 @@ class BojagicardParser implements EventPageParser {
                 continue;
             }
             int start = body.indexOf('{', marker);
-            int end = body.lastIndexOf('}');
-            if (start < 0 || end <= start) {
+            if (start < 0) {
                 continue;
             }
-            try {
-                return Optional.of(JSON.readTree(body.substring(start, end + 1)));
+            // 첫 JSON 값만 읽는다. 같은 script 에서 JSON 뒤에 다른 코드가 이어져도 영향이 없다.
+            try (JsonParser parser = JSON.createParser(body.substring(start))) {
+                JsonNode node = parser.readValueAsTree();
+                return Optional.ofNullable(node);
             } catch (RuntimeException e) {
                 return Optional.empty();
             }
