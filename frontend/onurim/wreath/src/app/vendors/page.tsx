@@ -15,6 +15,7 @@ import { defaultCategory } from '@/lib/categories'
 import { draftStore, patchDraft, useDraft } from '@/lib/draft/draftStore'
 import { formatPrice } from '@/lib/format'
 import { applyIntent } from '@/lib/preferenceParser'
+import { logMessages } from '@/lib/conversationLog'
 import {
   GUIDE_TEXT,
   NO_ALTERNATIVE_TEXT,
@@ -107,6 +108,15 @@ function VendorChatView({ draft }: { draft: ReadyDraft }) {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
   }, [messageCount, busy])
+
+  // 대화 기록: 저장된 대화(sessionStorage)를 다시 열면 이미 보낸 것으로 보고, 새로 붙은 메시지만 보낸다
+  const loggedRef = useRef(messageCount)
+  useEffect(() => {
+    const messages = chat?.messages ?? []
+    if (messages.length <= loggedRef.current) return
+    logMessages('VENDOR', messages.slice(loggedRef.current).map(toLogged))
+    loggedRef.current = messages.length
+  }, [chat])
 
   function select(vendor: Vendor, product: Product) {
     patchDraft({ vendor: { id: vendor.id, name: vendor.name, phone: vendor.phone }, product })
@@ -282,4 +292,10 @@ function VendorChatView({ draft }: { draft: ReadyDraft }) {
 
 export default function VendorsPage() {
   return <DraftGate need="region">{(draft) => <VendorChatView draft={draft} />}</DraftGate>
+}
+
+/** 추천 근거·다른 선택지까지 한 줄 기록으로 남긴다(무엇을 보여 줬는지 되짚기 위해). */
+function toLogged(m: VendorChatMessage): { role: 'ai' | 'user'; text: string } {
+  const extra = [...(m.lines ?? []), ...(m.notes ?? []), ...(m.alternatives ?? []).map((a) => `[${a.tag}] ${a.line}`)]
+  return { role: m.role, text: [m.text, ...extra].join('\n') }
 }

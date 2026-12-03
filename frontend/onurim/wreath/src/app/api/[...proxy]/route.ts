@@ -10,6 +10,7 @@ const BACKEND_URL = process.env.API_URL ?? 'http://localhost:8082'
 const ALLOWED_ROUTES: { method: string; path: RegExp }[] = [
   { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/ai\/read-event$/ },
   { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/ai\/interpret$/ },
+  { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/conversations\/[0-9a-f-]{36}\/messages$/ },
 ]
 
 const SKIP_REQUEST_HEADERS = ['host', 'connection', 'origin', 'cookie', 'x-shop-client-ip', 'x-shop-proxy-secret', 'x-shop-client-session']
