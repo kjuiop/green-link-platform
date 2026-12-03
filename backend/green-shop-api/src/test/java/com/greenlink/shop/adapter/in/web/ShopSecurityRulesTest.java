@@ -5,6 +5,13 @@ import com.greenlink.shop.infrastructure.config.SecurityConfig;
 import com.greenlink.shop.security.ShopJwtProvider;
 import com.greenlink.shopcore.application.access.dto.MyAccess;
 import com.greenlink.shopcore.application.access.usecase.AccessRequestUseCase;
+import com.greenlink.shopcore.application.ai.dto.AiSettingSummary;
+import com.greenlink.shopcore.application.ai.dto.EventKind;
+import com.greenlink.shopcore.application.ai.dto.EventReadResult;
+import com.greenlink.shopcore.application.ai.dto.ReadStatus;
+import com.greenlink.shopcore.application.ai.usecase.AiReadUseCase;
+import com.greenlink.shopcore.application.ai.usecase.AiSettingUseCase;
+import com.greenlink.shopcore.domain.ai.model.AiProvider;
 import com.greenlink.shopcore.application.admin.usecase.ShopAdminManagementUseCase;
 import com.greenlink.shopcore.application.auth.dto.ShopSession;
 import com.greenlink.shopcore.application.brand.usecase.BrandManagementUseCase;
@@ -89,7 +96,8 @@ class ShopSecurityRulesTest {
     @Import({SecurityConfig.class, ShopJwtProvider.class, GlobalExceptionHandler.class,
         ShopAuthController.class, ShopSignupController.class, ShopPasswordSetupController.class, ClientIpResolver.class, AccessRequestController.class, MemberController.class, BrandController.class, MenuController.class, OnurimApplicationController.class,
         MenuManagementController.class, CompanyOverviewController.class,
-        BrandSaleSettingController.class, ShopCustomerProductController.class, ShopCustomerOrderController.class, ShopAdminOrderController.class})
+        BrandSaleSettingController.class, ShopCustomerProductController.class, ShopCustomerOrderController.class, ShopAdminOrderController.class,
+        ShopCustomerAiController.class, ShopAdminAiSettingController.class})
     static class TestConfig {
         @Bean ShopLoginUseCase shopLoginUseCase() { return mock(ShopLoginUseCase.class); }
         @Bean RefreshTokenUseCase refreshTokenUseCase() { return mock(RefreshTokenUseCase.class); }
@@ -107,6 +115,8 @@ class ShopSecurityRulesTest {
         @Bean BrandSaleSettingQueryUseCase saleSettingQueryUseCase() { return mock(BrandSaleSettingQueryUseCase.class); }
         @Bean ShopOrderUseCase shopOrderUseCase() { return mock(ShopOrderUseCase.class); }
         @Bean ShopOrderManagementUseCase shopOrderManagementUseCase() { return mock(ShopOrderManagementUseCase.class); }
+        @Bean AiReadUseCase aiReadUseCase() { return mock(AiReadUseCase.class); }
+        @Bean AiSettingUseCase aiSettingUseCase() { return mock(AiSettingUseCase.class); }
     }
 
     @Autowired WebApplicationContext context;
@@ -128,6 +138,8 @@ class ShopSecurityRulesTest {
     @Autowired BrandSaleSettingQueryUseCase saleSettingQueryUseCase;
     @Autowired ShopOrderUseCase orderUseCase;
     @Autowired ShopOrderManagementUseCase orderManagementUseCase;
+    @Autowired AiReadUseCase aiReadUseCase;
+    @Autowired AiSettingUseCase aiSettingUseCase;
 
     MockMvc mvc;
 
@@ -136,7 +148,7 @@ class ShopSecurityRulesTest {
         mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(springSecurityFilterChain).build();
         org.mockito.Mockito.reset(signupUseCase, managementUseCase, brandUseCase, passwordSetupUseCase, onurimUseCase,
             menuManagementUseCase, companyOverviewUseCase, saleSettingManagementUseCase, saleSettingSyncUseCase,
-            saleSettingQueryUseCase, orderUseCase, orderManagementUseCase);
+            saleSettingQueryUseCase, orderUseCase, orderManagementUseCase, aiReadUseCase, aiSettingUseCase);
         when(menusUseCase.getMenus(any())).thenReturn(List.of());
         when(managementUseCase.list(any(), any(), any())).thenReturn(List.of());
         when(brandUseCase.list(any(), any())).thenReturn(List.of());
@@ -870,5 +882,85 @@ class ShopSecurityRulesTest {
                 .contentType(MediaType.APPLICATION_JSON).content("{\"salePrice\":1000,\"displayYn\":false}"))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value("SHOP_SALE_007"));
+    }
+
+    private static final String AI_KEY = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz1234";
+
+    @Test
+    void 행사_읽기는_토큰없이_POST만_열려있다() throws Exception {
+        when(aiReadUseCase.readEvent(eq("ai-flower"), anyString(), anyString())).thenReturn(new EventReadResult(
+            ReadStatus.READ, EventKind.FUNERAL, "서울아산병원 장례식장", "", "2026-12-05T09:00", "김영희", "",
+            List.of(), java.util.Map.of(), List.of("address")));
+
+        mvc.perform(post("/api/shop/brands/ai-flower/ai/read-event").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"text\":\"빈소 서울아산병원 장례식장\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("READ"))
+            .andExpect(jsonPath("$.event.venueName").value("서울아산병원 장례식장"))
+            .andExpect(jsonPath("$.event.missingFields[0]").value("address"));
+        mvc.perform(get("/api/shop/brands/ai-flower/ai/read-event")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/shop/brands/ai-flower/ai/other")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 행사_읽기는_빈_본문과_너무_긴_본문을_400으로_거부한다() throws Exception {
+        mvc.perform(post("/api/shop/brands/ai-flower/ai/read-event").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"text\":\"\"}")).andExpect(status().isBadRequest());
+        mvc.perform(post("/api/shop/brands/ai-flower/ai/read-event").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"text\":\"" + "가".repeat(2001) + "\"}")).andExpect(status().isBadRequest());
+        verifyNoInteractions(aiReadUseCase);
+    }
+
+    @Test
+    void 행사_읽기_한도_초과와_미설정은_429_503으로_매핑된다() throws Exception {
+        when(aiReadUseCase.readEvent(eq("limited"), anyString(), anyString()))
+            .thenThrow(new ShopBusinessException(ShopErrorCode.AI_RATE_LIMITED));
+        when(aiReadUseCase.readEvent(eq("nokey"), anyString(), anyString()))
+            .thenThrow(new ShopBusinessException(ShopErrorCode.AI_NOT_CONFIGURED));
+
+        mvc.perform(post("/api/shop/brands/limited/ai/read-event").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"text\":\"x\"}")).andExpect(status().isTooManyRequests());
+        mvc.perform(post("/api/shop/brands/nokey/ai/read-event").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"text\":\"x\"}")).andExpect(status().isServiceUnavailable())
+            .andExpect(jsonPath("$.code").value("SHOP_AI_004"));
+    }
+
+    @Test
+    void AI_설정_API는_인증이_필요하고_LIMITED는_403이다() throws Exception {
+        mvc.perform(get("/api/companies/7/ai-settings")).andExpect(status().isUnauthorized());
+        mvc.perform(put("/api/companies/7/ai-settings").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"enabled\":true}")).andExpect(status().isUnauthorized());
+        mvc.perform(delete("/api/companies/7/ai-settings")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/companies/7/ai-settings").header("Authorization", limited())).andExpect(status().isForbidden());
+        verifyNoInteractions(aiSettingUseCase);
+    }
+
+    @Test
+    void AI_설정_응답에는_키_원문이_없고_마지막_4자리만_있다() throws Exception {
+        when(aiSettingUseCase.put(any(), eq(7L), eq(AI_KEY), any(), eq(true)))
+            .thenReturn(new AiSettingSummary(true, AiProvider.ANTHROPIC, "1234", null, true, java.time.LocalDateTime.of(2026, 12, 3, 10, 0)));
+
+        mvc.perform(put("/api/companies/7/ai-settings").header("Authorization", partnerAdmin())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"apiKey\":\"" + AI_KEY + "\",\"enabled\":true}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.configured").value(true))
+            .andExpect(jsonPath("$.keyLast4").value("1234"))
+            .andExpect(jsonPath("$.apiKey").doesNotExist())
+            .andExpect(jsonPath("$.encryptedKey").doesNotExist())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                .string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString(AI_KEY))));
+
+        verify(aiSettingUseCase).put(new ManagementActor(5L, 7L, ShopRole.PARTNER_ADMIN), 7L, AI_KEY, null, true);
+    }
+
+    @Test
+    void AI_설정_권한_거부는_403으로_매핑되고_삭제는_204다() throws Exception {
+        when(aiSettingUseCase.get(any(), eq(9L))).thenThrow(new ShopBusinessException(ShopErrorCode.AI_SETTING_FORBIDDEN));
+
+        mvc.perform(get("/api/companies/9/ai-settings").header("Authorization", brandAdmin()))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("SHOP_AI_005"));
+        mvc.perform(delete("/api/companies/7/ai-settings").header("Authorization", superAdmin()))
+            .andExpect(status().isNoContent());
+        verify(aiSettingUseCase).delete(new ManagementActor(1L, null, ShopRole.SUPER_ADMIN), 7L);
     }
 }
