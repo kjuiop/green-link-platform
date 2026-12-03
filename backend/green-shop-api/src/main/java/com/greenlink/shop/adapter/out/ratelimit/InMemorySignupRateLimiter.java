@@ -20,7 +20,7 @@ public class InMemorySignupRateLimiter implements SignupRateLimiter {
     private static final Map<Bucket, Integer> LIMITS = new EnumMap<>(Map.of(
         Bucket.SIGNUP, 5, Bucket.LOOKUP, 30, Bucket.PASSWORD_SETUP, 10,
         Bucket.ORDER_CREATE, 10, Bucket.ORDER_LOOKUP, 30,
-        Bucket.AI_READ, 20, Bucket.AI_READ_COMPANY, 300));
+        Bucket.AI_READ, 20));
 
     private final ConcurrentHashMap<String, Deque<Long>> hits = new ConcurrentHashMap<>();
     private final LongSupplier nowMillis;

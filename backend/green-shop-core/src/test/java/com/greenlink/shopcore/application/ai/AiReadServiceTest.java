@@ -44,6 +44,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 @ExtendWith(MockitoExtension.class)
 class AiReadServiceTest {
@@ -227,13 +228,14 @@ class AiReadServiceTest {
     }
 
     @Test
-    void 회사_한도를_넘으면_외부_호출_없이_거부한다() {
-        given(rateLimiter.tryAcquire(Bucket.AI_READ, "1.1.1.1")).willReturn(true);
-        given(rateLimiter.tryAcquire(Bucket.AI_READ_COMPANY, "7")).willReturn(false);
-        given(brandRepository.findBySlug(SLUG)).willReturn(Optional.of(ShopBrand.of(1L, 7L, "온우림", SLUG, null)));
+    void 회사_단위_한도는_두지_않고_IP_한도만_확인한다() {
+        givenBrandAndSetting(true, null);
+        givenReading(reading("장례식장", "2026-12-05T09:00", "김영희", Map.of()));
 
-        assertThatThrownBy(() -> service.readEvent(SLUG, TEXT, "1.1.1.1")).satisfies(t -> assertCode(t, ShopErrorCode.AI_RATE_LIMITED));
-        verify(reader, never()).read(any(), anyString(), any());
+        service.readEvent(SLUG, TEXT, "1.1.1.1");
+
+        verify(rateLimiter).tryAcquire(Bucket.AI_READ, "1.1.1.1");
+        verifyNoMoreInteractions(rateLimiter);
     }
 
     @Test
@@ -298,10 +300,8 @@ class AiReadServiceTest {
     }
 
     @Test
-    void 링크를_읽을_때도_회사_한도를_먼저_확인한다() {
-        given(rateLimiter.tryAcquire(Bucket.AI_READ, "1.1.1.1")).willReturn(true);
-        given(rateLimiter.tryAcquire(Bucket.AI_READ_COMPANY, "7")).willReturn(false);
-        given(brandRepository.findBySlug(SLUG)).willReturn(Optional.of(ShopBrand.of(1L, 7L, "온우림", SLUG, null)));
+    void IP_한도를_넘으면_링크를_가져오지_않는다() {
+        given(rateLimiter.tryAcquire(Bucket.AI_READ, "1.1.1.1")).willReturn(false);
 
         assertThatThrownBy(() -> service.readEvent(SLUG, LINK, "1.1.1.1")).satisfies(t -> assertCode(t, ShopErrorCode.AI_RATE_LIMITED));
         verify(pageReader, never()).read(anyString());

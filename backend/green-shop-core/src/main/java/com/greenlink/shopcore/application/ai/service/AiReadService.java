@@ -85,7 +85,7 @@ public class AiReadService implements AiReadUseCase {
         String text = sanitize(rawText);
         ShopBrand brand = brandRepository.findBySlug(slug)
             .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.BRAND_NOT_FOUND));
-        acquire(Bucket.AI_READ_COMPANY, String.valueOf(brand.getCompanyId()));
+        // 회사 단위 한도는 두지 않는다: 회사가 자기 AI 키로 비용을 직접 부담하고, 남용은 IP 한도로 막는다.
 
         LocalDateTime now = LocalDateTime.now(clock);
         Optional<String> link = LinkExtractor.first(text);
