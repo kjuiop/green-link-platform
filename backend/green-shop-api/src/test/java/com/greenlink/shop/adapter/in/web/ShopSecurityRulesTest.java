@@ -10,6 +10,7 @@ import com.greenlink.shopcore.application.ai.dto.EventKind;
 import com.greenlink.shopcore.application.ai.dto.EventReadResult;
 import com.greenlink.shopcore.application.ai.dto.ReadStatus;
 import com.greenlink.shopcore.application.ai.usecase.AiReadUseCase;
+import com.greenlink.shopcore.application.ai.usecase.AiInterpretUseCase;
 import com.greenlink.shopcore.application.ai.usecase.AiSettingUseCase;
 import com.greenlink.shopcore.domain.ai.model.AiProvider;
 import com.greenlink.shopcore.application.admin.usecase.ShopAdminManagementUseCase;
@@ -116,6 +117,7 @@ class ShopSecurityRulesTest {
         @Bean ShopOrderUseCase shopOrderUseCase() { return mock(ShopOrderUseCase.class); }
         @Bean ShopOrderManagementUseCase shopOrderManagementUseCase() { return mock(ShopOrderManagementUseCase.class); }
         @Bean AiReadUseCase aiReadUseCase() { return mock(AiReadUseCase.class); }
+        @Bean AiInterpretUseCase aiInterpretUseCase() { return mock(AiInterpretUseCase.class); }
         @Bean AiSettingUseCase aiSettingUseCase() { return mock(AiSettingUseCase.class); }
     }
 
@@ -139,6 +141,7 @@ class ShopSecurityRulesTest {
     @Autowired ShopOrderUseCase orderUseCase;
     @Autowired ShopOrderManagementUseCase orderManagementUseCase;
     @Autowired AiReadUseCase aiReadUseCase;
+    @Autowired AiInterpretUseCase aiInterpretUseCase;
     @Autowired AiSettingUseCase aiSettingUseCase;
 
     MockMvc mvc;
@@ -926,6 +929,34 @@ class ShopSecurityRulesTest {
         mvc.perform(post("/api/shop/brands/nokey/ai/read-event").contentType(MediaType.APPLICATION_JSON)
             .content("{\"text\":\"x\"}")).andExpect(status().isServiceUnavailable())
             .andExpect(jsonPath("$.code").value("SHOP_AI_004"));
+    }
+
+    @Test
+    void 대화_해석은_공개이고_결과를_그대로_돌려준다() throws Exception {
+        when(aiInterpretUseCase.interpret(eq("ai-flower"), any(), anyString())).thenReturn(
+            com.greenlink.shopcore.application.ai.dto.InterpretResult.schedule("2026-12-05T10:00", "모레 오전 열 시"));
+
+        mvc.perform(post("/api/shop/brands/ai-flower/ai/interpret").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"kind\":\"SCHEDULE\",\"text\":\"모레 오전 열 시까지요\",\"eventKind\":\"FUNERAL\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.kind").value("SCHEDULE"))
+            .andExpect(jsonPath("$.understood").value(true))
+            .andExpect(jsonPath("$.scheduledAt").value("2026-12-05T10:00"));
+        mvc.perform(get("/api/shop/brands/ai-flower/ai/interpret")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 대화_해석은_종류_누락_빈_문장_긴_문장_맥락_초과를_400으로_거부한다() throws Exception {
+        mvc.perform(post("/api/shop/brands/ai-flower/ai/interpret").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"text\":\"모레\"}")).andExpect(status().isBadRequest());
+        mvc.perform(post("/api/shop/brands/ai-flower/ai/interpret").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"kind\":\"SCHEDULE\",\"text\":\"\"}")).andExpect(status().isBadRequest());
+        mvc.perform(post("/api/shop/brands/ai-flower/ai/interpret").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"kind\":\"PREFERENCE\",\"text\":\"" + "가".repeat(301) + "\"}")).andExpect(status().isBadRequest());
+        mvc.perform(post("/api/shop/brands/ai-flower/ai/interpret").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"kind\":\"SCHEDULE\",\"text\":\"모레\",\"knownSchedules\":[\"a\",\"b\",\"c\",\"d\",\"e\"]}"))
+            .andExpect(status().isBadRequest());
+        verifyNoInteractions(aiInterpretUseCase);
     }
 
     @Test

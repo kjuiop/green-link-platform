@@ -1,16 +1,12 @@
 package com.greenlink.shop.adapter.out.ai;
 
 import com.anthropic.client.AnthropicClient;
-import com.anthropic.client.okhttp.AnthropicOkHttpClient;
 import com.anthropic.core.JsonValue;
 import com.anthropic.errors.AnthropicServiceException;
-import com.anthropic.models.messages.ContentBlock;
-import com.anthropic.models.messages.Message;
 import com.anthropic.models.messages.MessageCreateParams;
 import com.anthropic.models.messages.Tool;
 import com.anthropic.models.messages.ToolChoice;
 import com.anthropic.models.messages.ToolChoiceTool;
-import com.anthropic.models.messages.ToolUseBlock;
 import com.greenlink.shopcore.application.ai.dto.AiCredentials;
 import com.greenlink.shopcore.application.ai.dto.EventReading;
 import com.greenlink.shopcore.application.ai.port.AiEventReader;
@@ -61,21 +57,7 @@ class AnthropicEventReader implements AiEventReader {
             .addTool(recordEventTool())
             .toolChoice(ToolChoice.ofTool(ToolChoiceTool.builder().name(TOOL_NAME).build()))
             .build();
-        AnthropicClient client = newClient(credentials);
-        try {
-            Message message = client.messages().create(params);
-            log.info("ai.usage companyId={} model={} inputTokens={} outputTokens={}", credentials.companyId(),
-                credentials.model(), message.usage().inputTokens(), message.usage().outputTokens());
-            return ToolOutputMapper.map(toolInput(message));
-        } catch (ShopBusinessException e) {
-            throw e;
-        } catch (RuntimeException e) {
-            log.warn("ai.read failed companyId={} cause={} status={}", credentials.companyId(),
-                e.getClass().getSimpleName(), statusOf(e));
-            throw new ShopBusinessException(ShopErrorCode.AI_UNAVAILABLE);
-        } finally {
-            client.close();
-        }
+        return ToolOutputMapper.map(AnthropicSupport.callTool(credentials, timeout, params, TOOL_NAME, "read"));
     }
 
     @Override
@@ -85,11 +67,11 @@ class AnthropicEventReader implements AiEventReader {
             .maxTokens(1)
             .addUserMessage("ping")
             .build();
-        AnthropicClient client = newClient(credentials);
+        AnthropicClient client = AnthropicSupport.newClient(credentials, timeout);
         try {
             client.messages().create(params);
         } catch (RuntimeException e) {
-            int status = statusOf(e);
+            int status = AnthropicSupport.statusOf(e);
             log.warn("ai.verify failed companyId={} cause={} status={}", credentials.companyId(),
                 e.getClass().getSimpleName(), status);
             throw new ShopBusinessException(switch (status) {
@@ -104,29 +86,9 @@ class AnthropicEventReader implements AiEventReader {
         }
     }
 
-    private AnthropicClient newClient(AiCredentials credentials) {
-        return AnthropicOkHttpClient.builder().apiKey(credentials.apiKey()).timeout(timeout).maxRetries(1).build();
-    }
-
-    private static Map<?, ?> toolInput(Message message) {
-        for (ContentBlock block : message.content()) {
-            if (block.isToolUse()) {
-                ToolUseBlock toolUse = block.asToolUse();
-                if (TOOL_NAME.equals(toolUse.name())) {
-                    return toolUse._input().convert(Map.class);
-                }
-            }
-        }
-        throw new ShopBusinessException(ShopErrorCode.AI_UNAVAILABLE);
-    }
-
     private static boolean isCreditLow(RuntimeException e) {
         String detail = e.getMessage() + (e instanceof AnthropicServiceException s ? " " + s.body() : "");
         return detail.toLowerCase().contains("credit balance");
-    }
-
-    private static int statusOf(RuntimeException e) {
-        return e instanceof AnthropicServiceException s ? s.statusCode() : -1;
     }
 
     private static String systemPrompt(LocalDate today) {

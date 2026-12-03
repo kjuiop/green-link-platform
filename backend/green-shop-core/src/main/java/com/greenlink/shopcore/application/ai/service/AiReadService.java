@@ -11,19 +11,16 @@ import com.greenlink.shopcore.application.ai.dto.ReadStatus;
 import com.greenlink.shopcore.application.ai.port.AiEventReader;
 import com.greenlink.shopcore.application.ai.port.EventPageReader;
 import com.greenlink.shopcore.application.ai.port.EventReadCache;
-import com.greenlink.shopcore.application.ai.port.SecretCipher;
 import com.greenlink.shopcore.application.ai.usecase.AiReadUseCase;
 import com.greenlink.shopcore.application.auth.port.SignupRateLimiter;
 import com.greenlink.shopcore.application.auth.port.SignupRateLimiter.Bucket;
 import com.greenlink.shopcore.domain.ai.model.CompanyAiSetting;
-import com.greenlink.shopcore.domain.ai.port.CompanyAiSettingRepository;
 import com.greenlink.shopcore.domain.brand.model.ShopBrand;
 import com.greenlink.shopcore.domain.brand.port.ShopBrandRepository;
 import com.greenlink.shopcore.global.exception.ShopBusinessException;
 import com.greenlink.shopcore.global.exception.ShopErrorCode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
@@ -62,28 +59,23 @@ public class AiReadService implements AiReadUseCase {
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
 
     private final ShopBrandRepository brandRepository;
-    private final CompanyAiSettingRepository settingRepository;
-    private final SecretCipher cipher;
+    private final AiCredentialProvider credentialProvider;
     private final AiEventReader reader;
     private final EventPageReader pageReader;
     private final SignupRateLimiter rateLimiter;
     private final EventReadCache cache;
     private final Clock clock;
-    private final String defaultModel;
 
-    public AiReadService(ShopBrandRepository brandRepository, CompanyAiSettingRepository settingRepository,
-                         SecretCipher cipher, AiEventReader reader, EventPageReader pageReader,
-                         SignupRateLimiter rateLimiter, EventReadCache cache, Clock clock,
-                         @Value("${shop.ai.default-model:claude-haiku-5-5}") String defaultModel) {
+    public AiReadService(ShopBrandRepository brandRepository, AiCredentialProvider credentialProvider,
+                         AiEventReader reader, EventPageReader pageReader,
+                         SignupRateLimiter rateLimiter, EventReadCache cache, Clock clock) {
         this.brandRepository = brandRepository;
-        this.settingRepository = settingRepository;
-        this.cipher = cipher;
+        this.credentialProvider = credentialProvider;
         this.reader = reader;
         this.pageReader = pageReader;
         this.rateLimiter = rateLimiter;
         this.cache = cache;
         this.clock = clock;
-        this.defaultModel = defaultModel;
     }
 
     @Override
@@ -240,12 +232,11 @@ public class AiReadService implements AiReadUseCase {
     }
 
     private Optional<CompanyAiSetting> enabledSetting(Long companyId) {
-        return settingRepository.findByCompanyId(companyId).filter(CompanyAiSetting::isEnabled);
+        return credentialProvider.enabledSetting(companyId);
     }
 
     private AiCredentials credentials(CompanyAiSetting setting) {
-        return new AiCredentials(setting.getCompanyId(), setting.getProvider(), cipher.decrypt(setting.getEncryptedKey()),
-            setting.getModel() != null ? setting.getModel() : defaultModel);
+        return credentialProvider.credentials(setting);
     }
 
     private static EventReadResult failed(ReadSource source) {
