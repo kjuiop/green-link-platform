@@ -65,7 +65,14 @@ public enum ShopErrorCode implements ErrorCode {
     ORDER_DELIVERY_AT_INVALID(400, "SHOP_ORDER_005", "배송 일시는 현재 이후로 입력해주세요."),
     ORDER_RATE_LIMITED(429, "SHOP_ORDER_006", "요청이 너무 많습니다. 잠시 후 다시 시도해주세요."),
     ORDER_NOT_FOUND(404, "SHOP_ORDER_007", "주문을 찾을 수 없습니다. 주문번호와 휴대폰 번호를 확인해주세요."),
-    ORDER_MANAGE_NOT_FOUND(404, "SHOP_ORDER_008", "주문을 찾을 수 없습니다.");
+    ORDER_MANAGE_NOT_FOUND(404, "SHOP_ORDER_008", "주문을 찾을 수 없습니다."),
+    AI_INPUT_INVALID(400, "SHOP_AI_001", "읽을 문구를 1~2,000자로 입력해주세요."),
+    AI_RATE_LIMITED(429, "SHOP_AI_002", "요청이 너무 많습니다. 잠시 후 다시 시도해주세요."),
+    AI_UNAVAILABLE(503, "SHOP_AI_003", "문구를 읽는 중 문제가 생겼습니다. 직접 입력하거나 잠시 후 다시 시도해주세요."),
+    AI_NOT_CONFIGURED(503, "SHOP_AI_004", "문구 자동 읽기를 사용할 수 없습니다. 직접 입력해주세요."),
+    AI_SETTING_FORBIDDEN(403, "SHOP_AI_005", "AI 설정을 관리할 권한이 없습니다."),
+    AI_KEY_INVALID(400, "SHOP_AI_006", "API 키를 확인해주세요. (sk-ant- 로 시작하는 Anthropic 키)"),
+    AI_MODEL_INVALID(400, "SHOP_AI_007", "모델 이름을 확인해주세요. (영문·숫자·.·-·_ 100자 이내)");
 
     private final int status;
     private final String code;

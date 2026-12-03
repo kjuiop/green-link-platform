@@ -21,6 +21,8 @@ dependencies {
     runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.6'
     runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.12.6'
 
+    implementation 'com.anthropic:anthropic-java:3.16.0'
+
     runtimeOnly 'com.mysql:mysql-connector-j'
 
     testImplementation 'com.tngtech.archunit:archunit-junit5:1.4.1'

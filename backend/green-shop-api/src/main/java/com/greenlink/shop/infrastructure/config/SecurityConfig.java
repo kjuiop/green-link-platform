@@ -41,6 +41,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/auth/business-numbers/*/exists").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/shop/brands/*/products").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/shop/brands/*/orders", "/api/shop/brands/*/orders/lookup").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/shop/brands/*/ai/read-event").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/refresh").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/me", "/api/access-requests/brands").authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/access-requests").authenticated()
