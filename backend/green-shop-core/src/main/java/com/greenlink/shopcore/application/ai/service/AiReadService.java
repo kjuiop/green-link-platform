@@ -113,13 +113,13 @@ public class AiReadService implements AiReadUseCase {
         if (link.isPresent()) {
             read = readLink(companyId, text, link.get(), now);
         } else if (!TextEventParser.looksLikeEvent(text)) {
-            read = new Read(failed(ReadSource.PARSER).withFailure(ReadFailure.NOT_EVENT), false);
+            read = new Read(failed(ReadSource.PARSER).withFailure(ReadFailure.NOT_EVENT), false, false);
         } else {
-            read = new Read(readText(companyId, text, now), false);
+            read = readText(companyId, text, now);
         }
         EventReadResult result = read.result();
-        // 실패는 일시 장애일 수 있어 저장하지 않는다(다시 시도하면 새로 읽는다).
-        if (result.status() != ReadStatus.FAILED && result.failureReason() == null) {
+        // 실패와 AI 없이 임시로 대신한 결과는 저장하지 않는다(다시 시도하면 새로 읽는다).
+        if (read.cacheable() && result.status() != ReadStatus.FAILED && result.failureReason() == null) {
             cache.put(read.fromPage() ? linkKey : textKey, result);
         }
         log.info("ai.read companyId={} source={} status={} failure={} cached=false textLength={}", companyId,
@@ -127,8 +127,12 @@ public class AiReadService implements AiReadUseCase {
         return result;
     }
 
-    /** fromPage: 링크 페이지(파서·AI)에서 읽은 결과면 true → 링크 키로 저장해 앞뒤 말이 달라도 재사용한다. */
-    private record Read(EventReadResult result, boolean fromPage) {}
+    /**
+     * fromPage: 링크 페이지(파서·AI)에서 읽은 결과면 true → 링크 키로 저장해 앞뒤 말이 달라도 재사용한다.
+     * cacheable: AI 가 필요했는데 키가 없거나 장애로 부르지 못해 규칙·파서 결과로 대신했으면 false
+     * (AI 복구·키 등록 후 다른 고객이 더 잘 읽을 기회를 막지 않기 위해).
+     */
+    private record Read(EventReadResult result, boolean fromPage, boolean cacheable) {}
 
     private static String cacheKey(Long companyId, String kind, String value) {
         try {
@@ -143,15 +147,15 @@ public class AiReadService implements AiReadUseCase {
      * 문구: 양식 문구는 규칙으로 읽고 장소·일정이 채워지면 AI 를 부르지 않는다.
      * 부족하면 AI 로 읽되, AI 가 실패하면 규칙으로 읽은 일부라도 돌려준다.
      */
-    private EventReadResult readText(Long companyId, String text, LocalDateTime now) {
+    private Read readText(Long companyId, String text, LocalDateTime now) {
         EventReadResult ruled = ruleRead(text, now);
         if (ruled != null && isEnough(ruled)) {
-            return ruled;
+            return new Read(ruled, false, true);
         }
         Optional<CompanyAiSetting> setting = enabledSetting(companyId);
         if (setting.isEmpty()) {
             if (ruled != null && ruled.status() != ReadStatus.FAILED) {
-                return ruled;
+                return new Read(ruled, false, false);
             }
             throw new ShopBusinessException(ShopErrorCode.AI_NOT_CONFIGURED);
         }
@@ -162,11 +166,11 @@ public class AiReadService implements AiReadUseCase {
         } catch (ShopBusinessException e) {
             // AI 장애(타임아웃·크레딧 부족 등)여도 규칙으로 읽은 일부가 있으면 그것으로 대화를 이어 간다.
             if (ruledSome && e.getErrorCode() == ShopErrorCode.AI_UNAVAILABLE) {
-                return ruled;
+                return new Read(ruled, false, false);
             }
             throw e;
         }
-        return result.status() == ReadStatus.FAILED && ruledSome ? ruled : result;
+        return new Read(result.status() == ReadStatus.FAILED && ruledSome ? ruled : result, false, true);
     }
 
     private EventReadResult ruleRead(String text, LocalDateTime now) {
@@ -188,14 +192,14 @@ public class AiReadService implements AiReadUseCase {
             .map(reading -> normalize(reading, grounding, now, ReadSource.PARSER))
             .orElse(null);
         if (parsed != null && isEnough(parsed)) {
-            return new Read(parsed, true);
+            return new Read(parsed, true, true);
         }
 
         // 링크는 못 읽었지만 부고 문구를 같이 붙여넣은 경우: 문구를 규칙으로 먼저 읽는다.
         boolean textBesides = page.isEmpty() && hasTextBesides(text, url);
         EventReadResult ruled = textBesides ? ruleRead(text, now) : null;
         if (ruled != null && isEnough(ruled)) {
-            return new Read(ruled, false);
+            return new Read(ruled, false, true);
         }
 
         // 키는 AI 를 실제로 부를 때만 복호화한다.
@@ -211,17 +215,19 @@ public class AiReadService implements AiReadUseCase {
         }
 
         if (result != null && result.status() != ReadStatus.FAILED) {
-            return new Read(result, resultFromPage);
+            return new Read(result, resultFromPage, true);
         }
+        // AI 키가 없어 AI 를 못 부르고 파서·규칙 일부로 대신한 결과는 저장하지 않는다.
+        boolean aiTried = setting.isPresent();
         if (parsed != null && parsed.status() != ReadStatus.FAILED) {
-            return new Read(parsed, true);
+            return new Read(parsed, true, aiTried);
         }
         if (ruled != null && ruled.status() != ReadStatus.FAILED) {
-            return new Read(ruled, false);
+            return new Read(ruled, false, aiTried);
         }
         // AI 를 부르지 않은 실패는 AI 로 표시하지 않는다(비용·장애 분석 시 혼동 방지).
         return new Read((result != null ? result : failed(ReadSource.PARSER)).withFailure(ReadFailure.LINK_UNREADABLE),
-            false);
+            false, false);
     }
 
     private static boolean hasTextBesides(String text, String url) {

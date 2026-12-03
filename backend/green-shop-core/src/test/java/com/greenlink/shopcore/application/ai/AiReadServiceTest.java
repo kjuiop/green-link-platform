@@ -622,4 +622,33 @@ class AiReadServiceTest {
             ShopErrorCode.AI_RATE_LIMITED);
         assertThat(cache.map).hasSize(1);
     }
+
+    @Test
+    void AI_장애나_키_없음으로_규칙_결과를_대신_준_경우는_저장하지_않는다() {
+        givenBrandAndSetting(true, null);
+        given(cipher.decrypt("v1:cipher")).willReturn("sk-ant-plain-key-123456");
+        given(reader.read(any(AiCredentials.class), anyString(), any(LocalDate.class)))
+            .willThrow(new ShopBusinessException(ShopErrorCode.AI_UNAVAILABLE));
+
+        assertThat(service.readEvent(SLUG, "부고\n빈소 : 가상병원 장례식장", "1.1.1.1").status()).isEqualTo(ReadStatus.PARTIAL);
+        assertThat(cache.map).isEmpty();
+    }
+
+    @Test
+    void 키가_없어_규칙_일부로_대신한_결과는_저장하지_않는다() {
+        givenBrandOnly();
+        given(settingRepository.findByCompanyId(7L)).willReturn(Optional.empty());
+
+        assertThat(service.readEvent(SLUG, "부고\n빈소 : 가상병원 장례식장", "1.1.1.1").status()).isEqualTo(ReadStatus.PARTIAL);
+        assertThat(cache.map).isEmpty();
+    }
+
+    @Test
+    void AI가_정상_응답했지만_FAILED여서_규칙_결과를_쓴_경우는_저장한다() {
+        givenBrandAndSetting(true, null);
+        givenReading(new EventReading("OTHER", "", "", "", "", "", List.of(), Map.of()));
+
+        service.readEvent(SLUG, "부고\n빈소 : 가상병원 장례식장", "1.1.1.1");
+        assertThat(cache.map).hasSize(1);
+    }
 }
