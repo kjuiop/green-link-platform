@@ -103,7 +103,8 @@ export async function interpretAnswer(slot: 'scheduledAt', text: string, context
     kind: 'SCHEDULE',
     text,
     eventKind: context.eventKind,
-    knownSchedules: context.candidates.slice(0, 4).map((c) => `${c.label}: ${c.value}`),
+    // 서버는 항목마다 100자까지 받는다(넘으면 400 → 해석 없이 되묻기). 값은 yyyy-MM-ddTHH:mm 16자라 라벨을 80자로 자른다.
+    knownSchedules: context.candidates.slice(0, 4).map((c) => `${c.label.slice(0, 80)}: ${c.value.slice(0, 16)}`),
   })
   return res?.understood && res.scheduledAt ? res.scheduledAt : null
 }
