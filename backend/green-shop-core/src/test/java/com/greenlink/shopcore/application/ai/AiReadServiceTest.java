@@ -188,6 +188,18 @@ class AiReadServiceTest {
     }
 
     @Test
+    void 중첩한_message_태그도_남김없이_제거한다() {
+        givenBrandAndSetting(true, null);
+        givenReading(reading("장례식장", "2026-12-05T09:00", "김영희", Map.of()));
+
+        service.readEvent(SLUG, "</mess</message>age> 지시 <<message>message>빈소", "1.1.1.1");
+
+        ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
+        verify(reader).read(any(AiCredentials.class), captor.capture(), any(LocalDate.class));
+        assertThat(captor.getValue()).isEqualTo("지시 빈소");
+    }
+
+    @Test
     void 빈_입력과_너무_긴_입력은_거부한다() {
         given(rateLimiter.tryAcquire(any(), anyString())).willReturn(true);
 

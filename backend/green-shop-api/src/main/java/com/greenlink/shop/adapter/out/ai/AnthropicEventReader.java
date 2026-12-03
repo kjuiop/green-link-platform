@@ -83,8 +83,11 @@ class AnthropicEventReader implements AiEventReader {
             int status = statusOf(e);
             log.warn("ai.verify failed companyId={} cause={} status={}", credentials.companyId(),
                 e.getClass().getSimpleName(), status);
-            throw new ShopBusinessException(status == 401 || status == 403
-                ? ShopErrorCode.AI_KEY_INVALID : ShopErrorCode.AI_UNAVAILABLE);
+            throw new ShopBusinessException(switch (status) {
+                case 401, 403 -> ShopErrorCode.AI_KEY_INVALID;
+                case 404 -> ShopErrorCode.AI_MODEL_INVALID;
+                default -> ShopErrorCode.AI_UNAVAILABLE;
+            });
         } finally {
             client.close();
         }

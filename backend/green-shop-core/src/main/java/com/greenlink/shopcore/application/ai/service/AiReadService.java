@@ -99,11 +99,21 @@ public class AiReadService implements AiReadUseCase {
         if (rawText == null) {
             throw new ShopBusinessException(ShopErrorCode.AI_INPUT_INVALID);
         }
-        String text = MESSAGE_TAG.matcher(CONTROL_CHARS.matcher(rawText).replaceAll("")).replaceAll("").trim();
+        String text = stripMessageTags(CONTROL_CHARS.matcher(rawText).replaceAll("")).trim();
         if (text.isEmpty() || text.length() > MAX_TEXT_LENGTH) {
             throw new ShopBusinessException(ShopErrorCode.AI_INPUT_INVALID);
         }
         return text;
+    }
+
+    private static String stripMessageTags(String value) {
+        String current = value;
+        String stripped = MESSAGE_TAG.matcher(current).replaceAll("");
+        while (!stripped.equals(current)) {
+            current = stripped;
+            stripped = MESSAGE_TAG.matcher(current).replaceAll("");
+        }
+        return stripped;
     }
 
     EventReadResult normalize(EventReading raw, String text, LocalDateTime now) {
