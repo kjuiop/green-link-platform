@@ -1,11 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowDown, ArrowUp } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
+import { ChevronRight } from 'lucide-react'
+import { DualList } from '@/components/menu/DualList'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   createAdminMenu,
@@ -14,19 +11,20 @@ import {
   reorderAdminMenus,
   updateAdminMenu,
 } from '@/lib/api/menuApi'
-import { ICON_KEYS, MENUS_CHANGED_EVENT, MenuIcon } from '@/lib/menuIcons'
+import { ICON_KEYS, MENUS_CHANGED_EVENT } from '@/lib/menuIcons'
 import { cn } from '@/lib/utils'
 import type { ShopRole } from '@/types/auth'
 import type { AdminMenu } from '@/types/menu'
 
-const ROLES: { value: ShopRole; label: string }[] = [
-  { value: 'SUPER_ADMIN', label: '슈퍼관리자' },
-  { value: 'PARTNER_ADMIN', label: '파트너 관리자' },
-  { value: 'BRAND_ADMIN', label: '브랜드 관리자' },
-]
-const ROLE_LABEL = Object.fromEntries(ROLES.map((r) => [r.value, r.label])) as Record<ShopRole, string>
+const ALL_ROLES: ShopRole[] = ['SUPER_ADMIN', 'PARTNER_ADMIN', 'BRAND_ADMIN']
+const ROLE_LABEL: Record<ShopRole, string> = {
+  SUPER_ADMIN: '슈퍼관리자',
+  PARTNER_ADMIN: '파트너 관리자',
+  BRAND_ADMIN: '브랜드 관리자',
+}
 
-const SELECT_CLASS = 'h-9 rounded-md border border-gray-200 bg-white px-2 text-sm'
+const FIELD_CLASS = 'rounded-md border bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-700 disabled:bg-gray-50 disabled:text-gray-400'
+const DASHED_BUTTON_CLASS = 'w-full rounded-md border border-dashed px-3 py-2 text-sm text-gray-400 hover:bg-gray-50 hover:text-gray-600 disabled:opacity-50'
 
 type Kind = 'item' | 'group'
 interface Form {
@@ -37,19 +35,29 @@ interface Form {
   icon: string
   parentId: string
   originalParentId: number | null
+  sortOrder: number
   roles: ShopRole[]
   protectedMenu: boolean
 }
 
 const EMPTY_FORM: Form = {
-  editingId: null, kind: 'item', name: '', url: '', icon: '', parentId: '', originalParentId: null, roles: [], protectedMenu: false,
+  editingId: null, kind: 'item', name: '', url: '', icon: '', parentId: '',
+  originalParentId: null, sortOrder: 1, roles: [], protectedMenu: false,
+}
+
+function bySortOrder(a: AdminMenu, b: AdminMenu): number {
+  return a.sortOrder - b.sortOrder
+}
+
+function nextSortOrder(siblings: AdminMenu[]): number {
+  return siblings.reduce((max, m) => Math.max(max, m.sortOrder), 0) + 1
 }
 
 function validate(f: Form): string {
   if (!f.name.trim() || f.name.length > 100) return '이름을 입력하세요 (100자 이내).'
   if (f.kind === 'item') {
-    if (!f.url.startsWith('/') || f.url.length > 200) return "경로는 '/'로 시작해야 합니다 (200자 이내)."
-    if (f.roles.length === 0) return '보여줄 역할을 1개 이상 선택하세요.'
+    if (!f.url.startsWith('/') || f.url.length > 200) return "URL은 '/'로 시작해야 합니다 (200자 이내)."
+    if (f.roles.length === 0) return '접근 권한을 1개 이상 활성화하세요.'
   }
   return ''
 }
@@ -59,14 +67,19 @@ export default function MenusPage() {
   const [loadError, setLoadError] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
   const [busy, setBusy] = useState(false)
-  const [form, setForm] = useState<Form | null>(null)
+  const [form, setForm] = useState<Form>(EMPTY_FORM)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
   useEffect(() => {
     let cancelled = false
     fetchAdminMenus()
-      .then((result) => { if (!cancelled) { setMenus(result); setLoadError(false) } })
+      .then((result) => {
+        if (cancelled) return
+        setMenus(result)
+        setLoadError(false)
+        setForm((prev) => (prev.editingId === null && prev.name === '' && prev.url === '' ? { ...prev, sortOrder: nextSortOrder(result) } : prev))
+      })
       .catch(() => { if (!cancelled) setLoadError(true) })
     return () => { cancelled = true }
   }, [reloadKey])
@@ -89,12 +102,14 @@ export default function MenusPage() {
     }
   }, [busy])
 
-  const groups = (menus ?? []).filter((m) => m.group)
+  const topLevel = [...(menus ?? [])].sort(bySortOrder)
+  const groups = topLevel.filter((m) => m.group)
 
-  function openCreate(kind: Kind) {
+  function openCreate(kind: Kind, parent?: AdminMenu) {
     setError('')
     setNotice('')
-    setForm({ ...EMPTY_FORM, kind })
+    const siblings = parent ? parent.children : menus ?? []
+    setForm({ ...EMPTY_FORM, kind, parentId: parent ? String(parent.id) : '', sortOrder: nextSortOrder(siblings) })
   }
 
   function openEdit(menu: AdminMenu) {
@@ -108,23 +123,18 @@ export default function MenusPage() {
       icon: menu.icon ?? '',
       parentId: menu.parentId === null ? '' : String(menu.parentId),
       originalParentId: menu.parentId,
-      roles: menu.roles,
+      sortOrder: menu.sortOrder,
+      roles: [...menu.roles],
       protectedMenu: menu.protectedMenu,
     })
   }
 
   function patchForm(patch: Partial<Form>) {
-    setForm((prev) => (prev ? { ...prev, ...patch } : prev))
+    setForm((prev) => ({ ...prev, ...patch }))
     setError('')
   }
 
-  function toggleRole(role: ShopRole) {
-    if (!form) return
-    patchForm({ roles: form.roles.includes(role) ? form.roles.filter((r) => r !== role) : [...form.roles, role] })
-  }
-
-  async function handleSubmit() {
-    if (!form) return
+  async function handleSave() {
     const message = validate(form)
     if (message) {
       setError(message)
@@ -135,6 +145,7 @@ export default function MenusPage() {
       url: form.kind === 'item' ? form.url.trim() : undefined,
       icon: form.icon || undefined,
       parentId: form.kind === 'item' && form.parentId ? Number(form.parentId) : undefined,
+      sortOrder: form.sortOrder,
       roles: form.kind === 'item' ? form.roles : [],
     }
     const editingId = form.editingId
@@ -147,193 +158,244 @@ export default function MenusPage() {
         }
         await updateAdminMenu(editingId, input)
         if (movesToTop) {
-          const topCount = (menus ?? []).length
-          await reorderAdminMenus([{ id: editingId, parentId: null, sortOrder: topCount + 1 }])
+          await reorderAdminMenus([{ id: editingId, parentId: null, sortOrder: form.sortOrder }])
         }
       },
       '메뉴를 저장하지 못했습니다.',
     )
     if (ok) {
-      setForm(null)
+      setForm(EMPTY_FORM)
       setNotice('저장했습니다.')
     }
   }
 
-  async function handleDelete(menu: AdminMenu) {
-    if (!window.confirm(`'${menu.name}' 메뉴를 삭제할까요?`)) return
-    const ok = await run(() => deleteAdminMenu(menu.id), '메뉴를 삭제하지 못했습니다.')
-    if (ok) setNotice('삭제했습니다.')
+  async function handleDelete() {
+    if (form.editingId === null || form.protectedMenu) return
+    if (!window.confirm(`'${form.name}' 메뉴를 삭제할까요?`)) return
+    const id = form.editingId
+    const ok = await run(() => deleteAdminMenu(id), '메뉴를 삭제하지 못했습니다.')
+    if (ok) {
+      setForm(EMPTY_FORM)
+      setNotice('삭제했습니다.')
+    }
   }
 
-  async function handleMove(siblings: AdminMenu[], index: number, delta: -1 | 1) {
-    const target = index + delta
-    if (target < 0 || target >= siblings.length) return
-    const next = [...siblings]
-    ;[next[index], next[target]] = [next[target], next[index]]
-    await run(
-      () => reorderAdminMenus(next.map((m, i) => ({ id: m.id, parentId: m.parentId, sortOrder: i + 1 }))),
-      '순서를 바꾸지 못했습니다.',
-    )
-  }
-
-  function renderRow(menu: AdminMenu, siblings: AdminMenu[], index: number, nested: boolean) {
+  function treeButton(menu: AdminMenu, nested: boolean) {
+    const selected = form.editingId === menu.id
     return (
-      <div
-        key={menu.id}
-        className={cn('flex flex-wrap items-center gap-2 border-b px-3 py-2.5 last:border-b-0', nested && 'pl-9')}
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => openEdit(menu)}
+        className={cn(
+          'flex w-full items-center gap-1 rounded text-left text-sm transition-colors',
+          nested ? 'px-3 py-1.5' : 'px-3 py-2',
+          selected
+            ? 'bg-green-50 font-medium text-green-700'
+            : nested ? 'text-gray-500 hover:bg-gray-50' : 'text-gray-600 hover:bg-gray-50',
+        )}
       >
-        <MenuIcon icon={menu.icon} className="h-4 w-4 shrink-0 text-gray-500" />
-        <div className="min-w-40 flex-1">
-          <p className="text-sm font-medium">
-            {menu.name}
-            {menu.group && <span className="ml-1.5 text-xs font-normal text-gray-400">(그룹)</span>}
-          </p>
-          {menu.url && <p className="font-mono text-xs text-gray-500">{menu.url}</p>}
-        </div>
-        <div className="flex flex-wrap gap-1">
-          {menu.roles.map((r) => (
-            <Badge key={r} className="whitespace-nowrap bg-green-50 text-green-700">{ROLE_LABEL[r]}</Badge>
-          ))}
-          {menu.protectedMenu && <Badge className="whitespace-nowrap bg-amber-100 text-amber-700">보호됨</Badge>}
-        </div>
-        <div className="flex items-center gap-1">
-          <Button size="icon-sm" variant="outline" aria-label="위로" disabled={busy || index === 0}
-            onClick={() => handleMove(siblings, index, -1)}>
-            <ArrowUp className="h-3.5 w-3.5" />
-          </Button>
-          <Button size="icon-sm" variant="outline" aria-label="아래로" disabled={busy || index === siblings.length - 1}
-            onClick={() => handleMove(siblings, index, 1)}>
-            <ArrowDown className="h-3.5 w-3.5" />
-          </Button>
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => openEdit(menu)}>수정</Button>
-          <Button size="sm" variant="outline" disabled={busy || menu.protectedMenu} onClick={() => handleDelete(menu)}>
-            삭제
-          </Button>
-        </div>
-      </div>
+        {nested && <ChevronRight className="h-3 w-3 shrink-0 text-gray-300" />}
+        {menu.name}
+        {menu.group && <span className="text-xs font-normal text-gray-400">(그룹)</span>}
+      </button>
     )
   }
+
+  const editingGroup = form.editingId !== null && form.kind === 'group'
+  const formTitle = form.editingId !== null
+    ? (form.kind === 'group' ? '그룹 수정' : '메뉴 수정')
+    : form.kind === 'group' ? '그룹 추가' : form.parentId ? '하위 메뉴 추가' : '메뉴 추가'
+  const editingMenu = form.editingId === null ? null
+    : [...(menus ?? []), ...(menus ?? []).flatMap((m) => m.children)].find((m) => m.id === form.editingId) ?? null
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="space-y-6">
+      <div>
         <h1 className="text-xl font-bold">메뉴 관리</h1>
-        <div className="flex gap-2">
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => openCreate('item')}>메뉴 추가</Button>
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => openCreate('group')}>그룹 추가</Button>
-        </div>
+        <p className="mt-0.5 text-sm text-gray-500">
+          사이드바 메뉴 구성 및 권한별 접근을 관리합니다. 그룹은 하위 메뉴를 묶는 폴더이며, 보이는 하위 메뉴가 없으면 숨겨집니다.
+          메뉴 노출은 화면 표시용이며 접근 권한은 별도로 적용됩니다.
+        </p>
       </div>
-      <p className="text-xs text-gray-500">
-        역할별로 사이드바에 보일 메뉴를 관리합니다. 그룹은 하위 메뉴를 묶는 폴더이며, 보이는 하위 메뉴가 없으면 숨겨집니다.
-        메뉴 노출은 화면 표시용이며 접근 권한은 별도로 적용됩니다.
-      </p>
 
-      {notice && <p className="text-xs text-green-700">{notice}</p>}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="rounded-lg border bg-white">
+          <div className="border-b px-4 py-3">
+            <h2 className="text-sm font-semibold">메뉴 트리</h2>
+          </div>
+          <div className="p-3">
+            {loadError ? (
+              <p className="px-3 py-4 text-center text-sm text-red-500">메뉴를 불러오지 못했습니다.</p>
+            ) : menus === null ? (
+              <div className="space-y-2">
+                <Skeleton className="h-8 w-full" />
+                <Skeleton className="h-8 w-full" />
+                <Skeleton className="h-8 w-full" />
+              </div>
+            ) : (
+              <ul className="space-y-0.5">
+                {topLevel.map((menu) => (
+                  <li key={menu.id}>
+                    {treeButton(menu, false)}
+                    {menu.children.length > 0 && (
+                      <ul className="ml-4 border-l pl-2">
+                        {[...menu.children].sort(bySortOrder).map((child) => (
+                          <li key={child.id}>{treeButton(child, true)}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="mt-3 space-y-2">
+              <button type="button" disabled={busy} onClick={() => openCreate('item')} className={DASHED_BUTTON_CLASS}>
+                + 최상위 메뉴 추가
+              </button>
+              <button type="button" disabled={busy} onClick={() => openCreate('group')} className={DASHED_BUTTON_CLASS}>
+                + 그룹 추가
+              </button>
+            </div>
+          </div>
+        </div>
 
-      {form && (
-        <Card>
-          <CardContent className="space-y-3">
-            <p className="text-sm font-medium">
-              {form.editingId === null ? (form.kind === 'group' ? '그룹 추가' : '메뉴 추가') : form.kind === 'group' ? '그룹 수정' : '메뉴 수정'}
-            </p>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <Input
-                placeholder="이름"
-                aria-label="이름"
+        <div className="rounded-lg border bg-white lg:col-span-2">
+          <div className="border-b px-4 py-3">
+            <h2 className="text-sm font-semibold">{formTitle}</h2>
+          </div>
+          <div className="space-y-4 p-4">
+            {notice && <p className="text-sm text-green-700">{notice}</p>}
+
+            <div className="space-y-1">
+              <label htmlFor="menu-name" className="text-xs font-medium text-gray-500">이름</label>
+              <input
+                id="menu-name"
+                type="text"
+                placeholder="메뉴 이름"
                 maxLength={100}
                 value={form.name}
                 disabled={busy}
                 onChange={(e) => patchForm({ name: e.target.value })}
+                className={cn('w-full', FIELD_CLASS)}
               />
-              {form.kind === 'item' && (
-                <Input
-                  placeholder="경로 (예: /orders)"
-                  aria-label="경로"
+            </div>
+
+            {form.kind === 'item' && (
+              <div className="space-y-1">
+                <label htmlFor="menu-url" className="text-xs font-medium text-gray-500">URL</label>
+                <input
+                  id="menu-url"
+                  type="text"
+                  placeholder="/path"
                   maxLength={200}
                   value={form.url}
                   disabled={busy || form.protectedMenu}
                   onChange={(e) => patchForm({ url: e.target.value })}
+                  className={cn('w-full', FIELD_CLASS)}
                 />
-              )}
-              <select
-                aria-label="아이콘"
-                className={SELECT_CLASS}
-                value={form.icon}
-                disabled={busy}
-                onChange={(e) => patchForm({ icon: e.target.value })}
-              >
-                <option value="">아이콘 없음</option>
-                {ICON_KEYS.map((k) => <option key={k} value={k}>{k}</option>)}
-              </select>
-              {form.kind === 'item' && (
-                <select
-                  aria-label="상위 그룹"
-                  className={SELECT_CLASS}
-                  value={form.parentId}
-                  disabled={busy}
-                  onChange={(e) => patchForm({ parentId: e.target.value })}
-                >
-                  <option value="">최상위</option>
-                  {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-                </select>
-              )}
-            </div>
-            {form.kind === 'item' && (
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="text-xs font-medium text-gray-600">보여줄 역할</span>
-                {ROLES.map((r) => (
-                  <label key={r.value} className="flex items-center gap-1.5 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={form.roles.includes(r.value)}
-                      disabled={busy || (form.protectedMenu && r.value === 'SUPER_ADMIN')}
-                      onChange={() => toggleRole(r.value)}
-                    />
-                    {r.label}
-                  </label>
-                ))}
               </div>
             )}
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1">
+                <label htmlFor="menu-icon" className="text-xs font-medium text-gray-500">아이콘</label>
+                <select
+                  id="menu-icon"
+                  value={form.icon}
+                  disabled={busy}
+                  onChange={(e) => patchForm({ icon: e.target.value })}
+                  className={cn('w-full', FIELD_CLASS)}
+                >
+                  <option value="">아이콘 없음</option>
+                  {ICON_KEYS.map((k) => <option key={k} value={k}>{k}</option>)}
+                </select>
+              </div>
+              {form.kind === 'item' && (
+                <div className="space-y-1">
+                  <label htmlFor="menu-parent" className="text-xs font-medium text-gray-500">상위 그룹</label>
+                  <select
+                    id="menu-parent"
+                    value={form.parentId}
+                    disabled={busy}
+                    onChange={(e) => patchForm({ parentId: e.target.value })}
+                    className={cn('w-full', FIELD_CLASS)}
+                  >
+                    <option value="">최상위</option>
+                    {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                  </select>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-1">
+              <label htmlFor="menu-sort" className="text-xs font-medium text-gray-500">정렬 순서</label>
+              <input
+                id="menu-sort"
+                type="number"
+                value={form.sortOrder}
+                disabled={busy}
+                onChange={(e) => patchForm({ sortOrder: Number(e.target.value) })}
+                className={cn('w-24', FIELD_CLASS)}
+              />
+            </div>
+
+            {form.kind === 'item' && (
+              <DualList
+                key={form.editingId ?? 'new'}
+                label="접근 권한"
+                all={ALL_ROLES}
+                labels={ROLE_LABEL}
+                value={form.roles}
+                onChange={(roles) => patchForm({ roles })}
+                lockedValues={form.protectedMenu ? ['SUPER_ADMIN'] : []}
+                disabled={busy}
+              />
+            )}
+
             {form.protectedMenu && (
               <p className="text-xs text-amber-700">
-                이 메뉴는 메뉴 관리 화면으로 들어오는 유일한 길이라 경로 변경, 삭제, 슈퍼관리자 제외를 할 수 없습니다.
+                이 메뉴는 메뉴 관리 화면으로 들어오는 유일한 길이라 URL 변경, 삭제, 슈퍼관리자 제외를 할 수 없습니다.
               </p>
             )}
-            {error && <p className="text-xs text-red-500">{error}</p>}
-            <div className="flex items-center gap-2">
-              <Button size="sm" className="bg-green-700 hover:bg-green-800" disabled={busy} onClick={handleSubmit}>
-                {busy ? '저장 중...' : '저장'}
-              </Button>
-              <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setForm(null); setError('') }}>취소</Button>
-            </div>
-          </CardContent>
-        </Card>
-      )}
 
-      {!form && error && <p className="text-xs text-red-500">{error}</p>}
+            {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
 
-      <Card>
-        <CardContent className="p-0">
-          {loadError ? (
-            <p className="py-8 text-center text-sm text-red-500">메뉴를 불러오지 못했습니다.</p>
-          ) : menus === null ? (
-            <div className="space-y-2 p-4">
-              <Skeleton className="h-10 w-full" />
-              <Skeleton className="h-10 w-full" />
-              <Skeleton className="h-10 w-full" />
-            </div>
-          ) : menus.length === 0 ? (
-            <p className="py-8 text-center text-sm text-gray-400">등록된 메뉴가 없습니다.</p>
-          ) : (
-            menus.map((menu, index) => (
-              <div key={menu.id}>
-                {renderRow(menu, menus, index, false)}
-                {menu.children.map((child, i) => renderRow(child, menu.children, i, true))}
+            <div className="flex items-center gap-2 border-t pt-4">
+              {editingGroup && editingMenu && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => openCreate('item', editingMenu)}
+                  className="rounded-md border px-3 py-2 text-sm text-gray-500 hover:bg-gray-50 disabled:opacity-50"
+                >
+                  하위 메뉴 추가
+                </button>
+              )}
+              <div className="ml-auto flex gap-2">
+                {form.editingId !== null && (
+                  <button
+                    type="button"
+                    onClick={handleDelete}
+                    disabled={busy || form.protectedMenu}
+                    className="rounded-md bg-red-50 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-100 disabled:opacity-50"
+                  >
+                    삭제
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleSave}
+                  disabled={busy || !form.name.trim()}
+                  className="rounded-md bg-green-700 px-4 py-2 text-sm font-medium text-white hover:bg-green-800 disabled:opacity-50"
+                >
+                  {busy ? '저장 중…' : '저장'}
+                </button>
               </div>
-            ))
-          )}
-        </CardContent>
-      </Card>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   )
 }
