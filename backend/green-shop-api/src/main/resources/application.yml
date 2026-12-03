@@ -37,7 +37,7 @@ shop:
   secret:
     key: ${SHOP_SECRET_KEY:}
   ai:
-    default-model: claude-haiku-4-5-20251001
+    default-model: claude-haiku-5-5
     timeout-seconds: 20
     max-output-tokens: 1024
   proxy:

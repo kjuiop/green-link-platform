@@ -34,7 +34,7 @@ public class AiSettingService implements AiSettingUseCase {
     private final String defaultModel;
 
     public AiSettingService(CompanyAiSettingRepository repository, SecretCipher cipher, AiEventReader reader,
-                            Clock clock, @Value("${shop.ai.default-model:claude-haiku-4-5-20251001}") String defaultModel) {
+                            Clock clock, @Value("${shop.ai.default-model:claude-haiku-5-5}") String defaultModel) {
         this.repository = repository;
         this.cipher = cipher;
         this.reader = reader;

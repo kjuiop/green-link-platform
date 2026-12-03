@@ -1,6 +1,7 @@
 package com.greenlink.shop.adapter.out.link;
 
 import com.greenlink.shopcore.application.ai.dto.EventReading;
+import com.greenlink.shopcore.application.ai.support.KoreanDateTimes;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.springframework.stereotype.Component;

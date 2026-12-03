@@ -38,7 +38,7 @@ class AiSettingServiceTest {
 
     private static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 3, 10, 0);
-    private static final String DEFAULT_MODEL = "claude-haiku-4-5-20251001";
+    private static final String DEFAULT_MODEL = "claude-haiku-5-5";
     private static final String KEY = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz1234";
 
     @Mock CompanyAiSettingRepository repository;

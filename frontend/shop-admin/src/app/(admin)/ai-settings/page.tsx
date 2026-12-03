@@ -251,7 +251,7 @@ export default function AiSettingsPage() {
                     <Input
                       id="ai-model"
                       maxLength={100}
-                      placeholder="비워 두면 기본 모델(Claude Haiku 4.5)을 사용합니다"
+                      placeholder="비워 두면 기본 모델(Claude Haiku 5.5)을 사용합니다"
                       value={model}
                       onChange={(e) => setModel(e.target.value)}
                       disabled={saving}
@@ -293,7 +293,6 @@ export default function AiSettingsPage() {
 
                 <p className="text-xs text-gray-500">
                   사용 한도 안내: Anthropic Console에서 이 키가 속한 워크스페이스의 월 사용 한도(Spend limit)를 설정해 두세요.
-                  이 시스템은 IP당 시간당 20회, 회사당 시간당 300회로 호출을 제한합니다.
                 </p>
               </>
             )}

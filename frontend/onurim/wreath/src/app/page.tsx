@@ -13,6 +13,7 @@ import { emptyEvent } from '@/lib/event'
 
 const IMAGE_ONLY_MESSAGE = '캡처 이미지는 아직 읽을 수 없어요. 부고·청첩 문구나 링크를 붙여넣거나 아래 방법으로 직접 알려 주세요.'
 const LINK_UNREADABLE_MESSAGE = '링크를 읽지 못했어요. 부고·청첩 문구를 붙여넣거나 아래 방법으로 직접 알려 주세요.'
+const NOT_EVENT_MESSAGE = '부고·청첩 내용을 찾지 못했어요. 부고·청첩 문구나 링크를 붙여넣거나 아래 방법으로 직접 알려 주세요.'
 const RATE_LIMITED_MESSAGE = '요청이 많아 잠시 쉬고 있어요. 잠시 후 다시 시도하거나 아래 방법으로 직접 알려 주세요.'
 const FAILED_MESSAGE = '읽는 중 문제가 생겼어요. 잠시 후 다시 시도하거나 아래 방법으로 직접 알려 주세요.'
 
@@ -34,8 +35,8 @@ export default function HomePage() {
     setError(null)
     try {
       const { event, failureReason } = await readEvent({ text: input, imageName })
-      if (failureReason === 'LINK_UNREADABLE') {
-        setError(LINK_UNREADABLE_MESSAGE)
+      if (failureReason) {
+        setError(failureReason === 'NOT_EVENT' ? NOT_EVENT_MESSAGE : LINK_UNREADABLE_MESSAGE)
         setLoading(false)
         return
       }

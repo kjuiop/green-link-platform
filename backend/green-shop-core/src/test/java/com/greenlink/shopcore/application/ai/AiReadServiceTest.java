@@ -51,7 +51,7 @@ class AiReadServiceTest {
 
     private static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 3, 10, 0);
-    private static final String DEFAULT_MODEL = "claude-haiku-4-5-20251001";
+    private static final String DEFAULT_MODEL = "claude-haiku-5-5";
     private static final String SLUG = "onwoorim";
     private static final String TEXT = "부고 알립니다. 고 김영희님 별세. 빈소 서울아산병원 장례식장 3호실, 발인 2026년 12월 5일 오전 9시";
 
@@ -417,5 +417,107 @@ class AiReadServiceTest {
         ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
         verify(reader).readPage(any(AiCredentials.class), anyString(), captor.capture(), any(LocalDate.class));
         assertThat(captor.getValue()).isEqualTo("지시 빈소");
+    }
+
+    // ── #929 문구 규칙 읽기·사전 거르기 (가상 데이터) ──
+
+    private static final String FORM_FUNERAL = """
+        [부고] 故 홍길동님께서 별세하셨습니다.
+        빈소 : 가상대학교병원 장례식장 3호실
+        발인 : 2026년 12월 5일 오전 9시
+        """;
+
+    @Test
+    void 양식_문구는_AI_없이_규칙으로_읽고_키도_조회하지_않는다() {
+        givenBrandOnly();
+
+        EventReadResult result = service.readEvent(SLUG, FORM_FUNERAL, "1.1.1.1");
+
+        assertThat(result.source()).isEqualTo(ReadSource.PARSER);
+        assertThat(result.kind()).isEqualTo(EventKind.FUNERAL);
+        assertThat(result.venueName()).isEqualTo("가상대학교병원 장례식장 3호실");
+        assertThat(result.scheduleCandidates()).extracting(EventReadResult.Candidate::value).containsExactly("2026-12-05T09:00");
+        assertThat(result.targetName()).isEqualTo("故 홍길동");
+        assertThat(result.evidence()).containsKeys("venueName", "targetName");
+        assertThat(result.failureReason()).isNull();
+        verifyNoMoreInteractions(reader, settingRepository, cipher);
+    }
+
+    @Test
+    void 경조사와_무관한_글은_AI_없이_NOT_EVENT() {
+        givenBrandOnly();
+
+        EventReadResult result = service.readEvent(SLUG, "안녕하세요 화환 가격이 궁금합니다", "1.1.1.1");
+
+        assertThat(result.status()).isEqualTo(ReadStatus.FAILED);
+        assertThat(result.source()).isEqualTo(ReadSource.PARSER);
+        assertThat(result.failureReason()).isEqualTo(ReadFailure.NOT_EVENT);
+        verifyNoMoreInteractions(reader, settingRepository, cipher, pageReader);
+    }
+
+    @Test
+    void 규칙으로_부족하면_지금처럼_AI로_읽는다() {
+        givenBrandAndSetting(true, null);
+        String text = "부고\n빈소 : 가상병원 장례식장\n발인은 모레 아침이에요";
+        givenReading(reading("가상병원 장례식장", "2026-12-05T09:00", "", Map.of()));
+
+        EventReadResult result = service.readEvent(SLUG, text, "1.1.1.1");
+
+        assertThat(result.source()).isEqualTo(ReadSource.TEXT);
+        verify(reader).read(any(AiCredentials.class), eq(text), eq(NOW.toLocalDate()));
+    }
+
+    @Test
+    void 규칙으로_일부만_읽었는데_AI가_실패하면_규칙_결과를_돌려준다() {
+        givenBrandAndSetting(true, null);
+        givenReading(new EventReading("OTHER", "", "", "", "", "", List.of(), Map.of()));
+
+        EventReadResult result = service.readEvent(SLUG, "부고\n빈소 : 가상병원 장례식장", "1.1.1.1");
+
+        assertThat(result.status()).isEqualTo(ReadStatus.PARTIAL);
+        assertThat(result.source()).isEqualTo(ReadSource.PARSER);
+        assertThat(result.venueName()).isEqualTo("가상병원 장례식장");
+    }
+
+    @Test
+    void 키가_없어도_규칙으로_일부_읽었으면_돌려주고_아무것도_못_읽으면_AI_NOT_CONFIGURED() {
+        givenBrandOnly();
+        given(settingRepository.findByCompanyId(7L)).willReturn(Optional.empty());
+
+        EventReadResult partial = service.readEvent(SLUG, "부고\n빈소 : 가상병원 장례식장", "1.1.1.1");
+        assertThat(partial.status()).isEqualTo(ReadStatus.PARTIAL);
+
+        assertCode(org.assertj.core.api.Assertions.catchThrowable(
+            () -> service.readEvent(SLUG, "어머니께서 어제 별세하셨습니다", "1.1.1.1")), ShopErrorCode.AI_NOT_CONFIGURED);
+        verifyNoMoreInteractions(reader);
+    }
+
+    @Test
+    void 링크를_못_읽어도_함께_붙인_양식_문구는_AI_없이_읽는다() {
+        givenBrandOnly();
+        String url = "https://unknown.example.com/bugo/1";
+        given(pageReader.read(url)).willReturn(Optional.empty());
+
+        EventReadResult result = service.readEvent(SLUG, FORM_FUNERAL + url, "1.1.1.1");
+
+        assertThat(result.source()).isEqualTo(ReadSource.PARSER);
+        assertThat(result.failureReason()).isNull();
+        assertThat(result.venueName()).isEqualTo("가상대학교병원 장례식장 3호실");
+        verifyNoMoreInteractions(reader, settingRepository);
+    }
+
+    @Test
+    void 규칙으로_일부만_읽었는데_AI_장애면_규칙_결과를_돌려주고_아무것도_없으면_에러() {
+        givenBrandAndSetting(true, null);
+        given(cipher.decrypt("v1:cipher")).willReturn("sk-ant-plain-key-123456");
+        given(reader.read(any(AiCredentials.class), anyString(), any(LocalDate.class)))
+            .willThrow(new ShopBusinessException(ShopErrorCode.AI_UNAVAILABLE));
+
+        EventReadResult partial = service.readEvent(SLUG, "부고\n빈소 : 가상병원 장례식장", "1.1.1.1");
+        assertThat(partial.status()).isEqualTo(ReadStatus.PARTIAL);
+        assertThat(partial.source()).isEqualTo(ReadSource.PARSER);
+
+        assertCode(org.assertj.core.api.Assertions.catchThrowable(
+            () -> service.readEvent(SLUG, "어머니께서 어제 별세하셨습니다", "1.1.1.1")), ShopErrorCode.AI_UNAVAILABLE);
     }
 }

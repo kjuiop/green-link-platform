@@ -43,6 +43,7 @@ npm run lint && npx tsc --noEmit && npm run build
 | 지원 사이트 링크 (e-baro 부고, salondeletter·bojagicard 청첩) | 서버가 페이지를 받아 사이트 전용 규칙으로 읽는다 (AI 호출 없음) |
 | 그 외 사이트 링크 | 서버가 페이지 글을 추려 AI가 읽는다. JS로만 그리는 페이지는 일부만 읽힐 수 있다 |
 | 링크를 못 읽음 (`failureReason=LINK_UNREADABLE`) | 홈에서 "문구를 붙여넣거나 직접 입력" 안내 |
+| 부고·청첩과 무관한 글 (`failureReason=NOT_EVENT`, AI 미호출) | 홈에서 "문구·링크를 붙여넣거나 직접 입력" 안내 |
 | 캡처 이미지만 | 아직 못 읽음 → 홈에서 안내 (호출하지 않음) |
 | 한도 초과(429)·AI 미설정·오류(503) | 홈에서 다시 시도·직접 입력 안내 |
 
