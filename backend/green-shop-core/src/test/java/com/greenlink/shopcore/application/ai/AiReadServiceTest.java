@@ -505,4 +505,19 @@ class AiReadServiceTest {
         assertThat(result.venueName()).isEqualTo("가상대학교병원 장례식장 3호실");
         verifyNoMoreInteractions(reader, settingRepository);
     }
+
+    @Test
+    void 규칙으로_일부만_읽었는데_AI_장애면_규칙_결과를_돌려주고_아무것도_없으면_에러() {
+        givenBrandAndSetting(true, null);
+        given(cipher.decrypt("v1:cipher")).willReturn("sk-ant-plain-key-123456");
+        given(reader.read(any(AiCredentials.class), anyString(), any(LocalDate.class)))
+            .willThrow(new ShopBusinessException(ShopErrorCode.AI_UNAVAILABLE));
+
+        EventReadResult partial = service.readEvent(SLUG, "부고\n빈소 : 가상병원 장례식장", "1.1.1.1");
+        assertThat(partial.status()).isEqualTo(ReadStatus.PARTIAL);
+        assertThat(partial.source()).isEqualTo(ReadSource.PARSER);
+
+        assertCode(org.assertj.core.api.Assertions.catchThrowable(
+            () -> service.readEvent(SLUG, "어머니께서 어제 별세하셨습니다", "1.1.1.1")), ShopErrorCode.AI_UNAVAILABLE);
+    }
 }

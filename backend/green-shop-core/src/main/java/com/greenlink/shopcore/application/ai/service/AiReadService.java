@@ -118,9 +118,18 @@ public class AiReadService implements AiReadUseCase {
             }
             throw new ShopBusinessException(ShopErrorCode.AI_NOT_CONFIGURED);
         }
-        EventReadResult result = normalize(reader.read(credentials(setting.get()), text, now.toLocalDate()), text, now,
-            ReadSource.TEXT);
-        return result.status() == ReadStatus.FAILED && ruled != null && ruled.status() != ReadStatus.FAILED ? ruled : result;
+        boolean ruledSome = ruled != null && ruled.status() != ReadStatus.FAILED;
+        EventReadResult result;
+        try {
+            result = normalize(reader.read(credentials(setting.get()), text, now.toLocalDate()), text, now, ReadSource.TEXT);
+        } catch (ShopBusinessException e) {
+            // AI 장애(타임아웃·크레딧 부족 등)여도 규칙으로 읽은 일부가 있으면 그것으로 대화를 이어 간다.
+            if (ruledSome && e.getErrorCode() == ShopErrorCode.AI_UNAVAILABLE) {
+                return ruled;
+            }
+            throw e;
+        }
+        return result.status() == ReadStatus.FAILED && ruledSome ? ruled : result;
     }
 
     private EventReadResult ruleRead(String text, LocalDateTime now) {

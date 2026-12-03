@@ -24,6 +24,8 @@ final class TextEventParser {
     private static final Pattern LABELED_LINE =
         Pattern.compile("^[\\s\\-*•·▶▷■□◆◇●○※☞>]*\\[?\\s*([가-힣][가-힣 ]{0,9}?)\\s*\\]?\\s*[:：]\\s*(.+)$");
     private static final Pattern DECEASED = Pattern.compile("故\\s*([가-힣]{2,4})");
+    /** "발인일시", "입관 일자", "발인일" 처럼 접미어가 붙은 일정 라벨. */
+    private static final Pattern CANDIDATE_LABEL = Pattern.compile("^(입관|발인)(?:일시|일자|일|시간)?$");
 
     private static final Set<String> HALL_LABELS = Set.of("장례식장", "장례장", "예식장", "식장", "웨딩홀", "장소", "예식장소");
     private static final Set<String> ROOM_LABELS = Set.of("빈소", "홀", "예식홀");
@@ -58,7 +60,7 @@ final class TextEventParser {
             if (!m.matches()) {
                 continue;
             }
-            String label = m.group(1).replace(" ", "");
+            String label = canonical(m.group(1).replace(" ", ""));
             String value = m.group(2).trim();
             if (!value.isEmpty() && !values.containsKey(label)) {
                 values.put(label, value);
@@ -121,7 +123,7 @@ final class TextEventParser {
                                  Map<String, String> evidence) {
         String deceasedLabel = firstPresent(values, DECEASED_LABELS);
         if (deceasedLabel != null) {
-            String name = values.get(deceasedLabel).replace("故", "").trim();
+            String name = stripHonorific(values.get(deceasedLabel).replace("故", "").trim());
             if (!name.isEmpty()) {
                 evidence.put("targetName", lines.get(deceasedLabel));
                 return "故 " + name;
@@ -129,8 +131,7 @@ final class TextEventParser {
         }
         Matcher d = DECEASED.matcher(text);
         if (d.find()) {
-            // "故 홍길동님께서" → 홍길동 (호칭 '님'은 이름이 아니다)
-            String name = d.group(1).endsWith("님") ? d.group(1).substring(0, d.group(1).length() - 1) : d.group(1);
+            String name = stripHonorific(d.group(1));
             if (name.length() >= 2) {
                 evidence.put("targetName", d.group());
                 return "故 " + name;
@@ -143,6 +144,16 @@ final class TextEventParser {
             return groom.isEmpty() || bride.isEmpty() ? groom + bride : groom + " ♥ " + bride;
         }
         return "";
+    }
+
+    private static String canonical(String label) {
+        Matcher m = CANDIDATE_LABEL.matcher(label);
+        return m.matches() ? m.group(1) : label;
+    }
+
+    /** "홍길동님" → "홍길동" (호칭 '님'은 이름이 아니다). */
+    private static String stripHonorific(String name) {
+        return name.endsWith("님") ? name.substring(0, name.length() - 1).trim() : name;
     }
 
     private static String kind(String text) {
