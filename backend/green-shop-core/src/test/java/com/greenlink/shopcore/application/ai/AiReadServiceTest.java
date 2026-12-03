@@ -12,6 +12,7 @@ import com.greenlink.shopcore.application.ai.port.AiEventReader;
 import com.greenlink.shopcore.application.ai.port.EventPageReader;
 import com.greenlink.shopcore.application.ai.port.EventReadCache;
 import com.greenlink.shopcore.application.ai.port.SecretCipher;
+import com.greenlink.shopcore.application.ai.service.AiCredentialProvider;
 import com.greenlink.shopcore.application.ai.service.AiReadService;
 import com.greenlink.shopcore.application.auth.port.SignupRateLimiter;
 import com.greenlink.shopcore.application.auth.port.SignupRateLimiter.Bucket;
@@ -85,7 +86,8 @@ class AiReadServiceTest {
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
-        service = new AiReadService(brandRepository, settingRepository, cipher, reader, pageReader, rateLimiter, cache, clock, DEFAULT_MODEL);
+        service = new AiReadService(brandRepository, new AiCredentialProvider(settingRepository, cipher, DEFAULT_MODEL),
+            reader, pageReader, rateLimiter, cache, clock);
     }
 
     private void givenBrandAndSetting(boolean enabled, String model) {

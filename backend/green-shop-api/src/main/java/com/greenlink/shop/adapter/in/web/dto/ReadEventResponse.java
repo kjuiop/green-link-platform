@@ -7,7 +7,8 @@ import java.util.Map;
 
 /**
  * source: TEXT(붙여넣은 문구) / PARSER(링크, 사이트 전용 파서) / AI(링크, AI 가 페이지를 읽음).
- * failureReason: LINK_UNREADABLE(링크를 읽지 못함 → 문구 붙여넣기·직접 입력 안내) 또는 null.
+ * failureReason: LINK_UNREADABLE(링크를 읽지 못함 → 문구 붙여넣기·직접 입력 안내),
+ * NOT_EVENT(부고·청첩과 무관한 글, AI 미호출) 또는 null.
  */
 public record ReadEventResponse(String status, String source, String failureReason, Event event) {
 

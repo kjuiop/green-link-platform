@@ -2,7 +2,7 @@ package com.greenlink.shopcore.application.auth.port;
 
 public interface SignupRateLimiter {
 
-    enum Bucket { SIGNUP, LOOKUP, PASSWORD_SETUP, ORDER_CREATE, ORDER_LOOKUP, AI_READ }
+    enum Bucket { SIGNUP, LOOKUP, PASSWORD_SETUP, ORDER_CREATE, ORDER_LOOKUP, AI_READ, AI_INTERPRET }
 
     boolean tryAcquire(Bucket bucket, String clientKey);
 }
