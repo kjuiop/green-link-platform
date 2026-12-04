@@ -7,8 +7,31 @@ import { useMember, useMyOrders } from '@/lib/auth/authStore'
 import { formatCreatedAt, formatPrice } from '@/lib/format'
 import type { Order } from '@/types/wreath'
 
-/** 목록을 열 때 최신 진행 상태를 다시 묻는 최근 주문 수(서버 주문만 — 보내는 분 휴대폰으로 본인 확인) */
-const REFRESH_LIMIT = 5
+/**
+ * 목록을 열 때 최신 진행 상태를 다시 묻는 최근 주문 수와 재사용 시간.
+ * 주문 조회 API 는 IP당 시간당 30회라(장례식장 와이파이처럼 IP 공유), 확인 결과를 10분간 이 탭에 저장해 다시 묻지 않는다.
+ */
+const REFRESH_LIMIT = 3
+const CACHE_TTL_MS = 10 * 60 * 1000
+const CACHE_KEY = 'wreath.orderProgress.v1'
+
+type Cached = Record<string, { at: number; order: Order }>
+
+function readCache(): Cached {
+  try {
+    return JSON.parse(sessionStorage.getItem(CACHE_KEY) ?? '{}') as Cached
+  } catch {
+    return {}
+  }
+}
+
+function writeCache(cache: Cached) {
+  try {
+    sessionStorage.setItem(CACHE_KEY, JSON.stringify(cache))
+  } catch {
+    // 저장 못 해도 화면은 그대로
+  }
+}
 
 function refreshable(order: Order): boolean {
   return order.orderNo.startsWith('S-') && !!order.form.senderPhone
@@ -29,13 +52,25 @@ export function MyOrderList() {
   useEffect(() => {
     if (!refreshKey) return
     let alive = true
-    const targets = orders.filter((o) => refreshKey.split(',').includes(o.orderNo))
+    const cache = readCache()
+    const now = Date.now()
+    const keys = refreshKey.split(',')
+    const fresh = Object.fromEntries(
+      keys.filter((no) => cache[no] && now - cache[no].at < CACHE_TTL_MS).map((no) => [no, cache[no].order]),
+    )
+    const targets = orders.filter((o) => keys.includes(o.orderNo) && !fresh[o.orderNo])
+    // 저장된 결과만 있어도 비동기로 한 번에 반영한다(대상이 없으면 바로 끝남)
     Promise.allSettled(targets.map((o) => lookupOrder(o.orderNo, o.form.senderPhone))).then((results) => {
       if (!alive) return
-      const next: Record<string, Order> = {}
+      const next: Record<string, Order> = { ...fresh }
+      const updated = readCache()
       results.forEach((r, i) => {
-        if (r.status === 'fulfilled' && r.value) next[targets[i].orderNo] = r.value
+        if (r.status === 'fulfilled' && r.value) {
+          next[targets[i].orderNo] = r.value
+          updated[targets[i].orderNo] = { at: Date.now(), order: r.value }
+        }
       })
+      writeCache(updated)
       setLatest(next)
     })
     return () => {
