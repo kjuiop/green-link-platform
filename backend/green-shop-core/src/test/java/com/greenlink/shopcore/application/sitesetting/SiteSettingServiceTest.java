@@ -165,4 +165,15 @@ class SiteSettingServiceTest {
 
         assertThat(service.value(KAKAO)).isEmpty();
     }
+
+    @Test
+    void 연결_확인에서_복호화에_실패하면_다시_저장하라고_안내한다() {
+        repository.rows.put(KAKAO, new SiteSetting(KAKAO, "broken", "0000", 1L, LocalDateTime.now(clock)));
+
+        SiteSettingTestResult result = service.test(SUPER, "KAKAO_REST_API_KEY");
+
+        assertThat(result.ok()).isFalse();
+        assertThat(result.message()).contains("다시 저장");
+        assertThat(tester.received).isNull();
+    }
 }

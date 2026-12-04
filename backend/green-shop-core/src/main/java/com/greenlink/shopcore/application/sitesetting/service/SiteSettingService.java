@@ -101,8 +101,19 @@ public class SiteSettingService implements SiteSettingUseCase, SiteSettingQuery 
         if (!key.testable() || tester == null) {
             throw new ShopBusinessException(ShopErrorCode.SITE_SETTING_TEST_UNSUPPORTED);
         }
-        String value = load(key).orElseThrow(() -> new ShopBusinessException(ShopErrorCode.SITE_SETTING_NOT_SET));
-        return tester.test(value);
+        if (repository.findByKey(key).isEmpty()) {
+            throw new ShopBusinessException(ShopErrorCode.SITE_SETTING_NOT_SET);
+        }
+        Optional<String> value;
+        try {
+            value = load(key);
+        } catch (RuntimeException e) {
+            // 마스터 키(SHOP_SECRET_KEY) 변경 등으로 저장된 값을 열 수 없다
+            log.warn("site-setting.test.decrypt-failed key={} reason={}", key, e.getClass().getSimpleName());
+            return new SiteSettingTestResult(false, "저장된 값을 열 수 없어요. 키를 다시 저장해 주세요.");
+        }
+        return value.map(tester::test)
+            .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.SITE_SETTING_NOT_SET));
     }
 
     @Override
