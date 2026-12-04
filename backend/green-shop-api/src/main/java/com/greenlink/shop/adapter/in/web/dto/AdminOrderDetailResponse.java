@@ -14,7 +14,9 @@ public record AdminOrderDetailResponse(Long id, String orderNo, String status, l
                                        String ribbonLeft, String ribbonRight, String placeName, String sido,
                                        String sigungu, String eventKind, String memo, List<Item> items,
                                        LocalDateTime paidAt, String onurimOrderNumber, int orderAttempts,
-                                       LocalDateTime nextAttemptAt, String orderFailReason, boolean testPaymentEnabled) {
+                                       LocalDateTime nextAttemptAt, String orderFailReason, boolean testPaymentEnabled,
+                                       String onurimStatus, LocalDateTime onurimAcceptedAt,
+                                       LocalDateTime onurimCompletedAt, LocalDateTime onurimCheckedAt, boolean delayed) {
 
     public record Item(String name, String vendorName, int quantity, long unitPrice, long onurimPrice, long lineAmount) {
         static Item from(ShopOrderItem i) {
@@ -24,7 +26,7 @@ public record AdminOrderDetailResponse(Long id, String orderNo, String status, l
     }
 
     /** testPaymentEnabled: 이 서버에서 [결제 완료로 처리(테스트)] 를 쓸 수 있는지(dev 만 true). */
-    public static AdminOrderDetailResponse from(ShopOrder o, boolean testPaymentEnabled) {
+    public static AdminOrderDetailResponse from(ShopOrder o, boolean testPaymentEnabled, LocalDateTime now) {
         var d = o.getDetails();
         var h = o.getHandOff();
         return new AdminOrderDetailResponse(o.getId(), o.getOrderNo(), o.getStatus().name(), o.getTotalAmount(),
@@ -32,6 +34,8 @@ public record AdminOrderDetailResponse(Long id, String orderNo, String status, l
             d.receiverPhone(), d.deliveryAddress(), d.deliveryAddressDetail(), d.ribbonLeft(), d.ribbonRight(),
             d.placeName(), d.sido(), d.sigungu(), d.eventKind(), d.memo(),
             o.getItems().stream().map(Item::from).toList(),
-            h.paidAt(), h.onurimOrderNumber(), h.attempts(), h.nextAttemptAt(), h.failReason(), testPaymentEnabled);
+            h.paidAt(), h.onurimOrderNumber(), h.attempts(), h.nextAttemptAt(), h.failReason(), testPaymentEnabled,
+            o.getProgress().status(), o.getProgress().acceptedAt(), o.getProgress().completedAt(),
+            o.getProgress().checkedAt(), o.isDelayed(now));
     }
 }

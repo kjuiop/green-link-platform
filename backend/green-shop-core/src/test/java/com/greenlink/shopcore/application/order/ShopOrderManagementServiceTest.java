@@ -36,6 +36,7 @@ class ShopOrderManagementServiceTest {
 
     @Mock ShopOrderRepository orderRepository;
     @Mock BrandAccessUseCase brandAccess;
+    @Mock com.greenlink.shopcore.application.order.usecase.ShopOrderProgressUseCase progress;
     @InjectMocks ShopOrderManagementService service;
 
     @Test

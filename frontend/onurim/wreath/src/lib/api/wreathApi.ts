@@ -12,7 +12,7 @@ import { authStore } from '@/lib/auth/authStore'
 import { calcPoints } from '@/lib/points'
 import { emptyEvent } from '@/lib/event'
 import { REGION_TABLE } from '@/lib/regionTable'
-import type {
+import type { OrderProgress,
   PlaceOption,
   CreateOrderInput,
   EventKind,
@@ -288,6 +288,9 @@ export function attachOrderToMember(orderNo: string, member: Member) {
 interface OrderResponse {
   orderNo: string
   status: string
+  progress?: OrderProgress
+  acceptedAt?: string | null
+  completedAt?: string | null
   totalAmount: number
   expiresAt: string
   createdAt: string
@@ -418,6 +421,9 @@ function fromOrderResponse(o: OrderResponse): Order {
     amount: o.totalAmount,
     status: toOrderStatus(o.status),
     expiresAt: o.expiresAt,
+    progress: o.progress,
+    acceptedAt: o.acceptedAt ?? null,
+    completedAt: o.completedAt ?? null,
   }
 }
 

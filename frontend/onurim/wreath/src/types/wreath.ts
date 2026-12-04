@@ -153,6 +153,9 @@ export interface OrderForm {
 }
 
 /** shop 주문 상태. RECEIVED 는 결제 연동 전 Mock 이력용 */
+/** 고객용 진행 단계(shop 이 온우림 상태를 단순화). 거절·취소·발주 실패는 CHECKING */
+export type OrderProgress = 'PAYMENT_PENDING' | 'EXPIRED' | 'PAID' | 'WAITING' | 'PREPARING' | 'DELIVERED' | 'CHECKING'
+
 export type OrderStatus = 'PAYMENT_PENDING' | 'EXPIRED' | 'PAID' | 'ORDERED' | 'ORDER_FAILED' | 'RECEIVED'
 
 export interface SenderInfo {
@@ -182,6 +185,10 @@ export interface Order {
   status: OrderStatus
   /** 결제 대기 주문의 결제 기한 */
   expiresAt?: string
+  /** 서버에서 확인한 진행 단계·시각(조회했을 때만) */
+  progress?: OrderProgress
+  acceptedAt?: string | null
+  completedAt?: string | null
   memberId?: string
   earnedPoints?: number
 }

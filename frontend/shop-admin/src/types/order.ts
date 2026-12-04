@@ -11,6 +11,9 @@ export interface AdminOrderRow {
   totalAmount: number
   vendorName: string | null
   itemSummary: string
+  /** 온우림 진행 상태(PENDING·ACCEPTED·DELIVERED·REJECTED·CANCELLED), 미확인 null */
+  onurimStatus: string | null
+  delayed: boolean
 }
 
 export interface AdminOrderPage {
@@ -58,6 +61,11 @@ export interface AdminOrderDetail {
   orderFailReason: string | null
   /** 이 서버에서 [결제 완료로 처리(테스트)] 사용 가능(개발 서버만) */
   testPaymentEnabled: boolean
+  onurimStatus: string | null
+  onurimAcceptedAt: string | null
+  onurimCompletedAt: string | null
+  onurimCheckedAt: string | null
+  delayed: boolean
 }
 
 export const ORDER_STATUS_OPTIONS: { value: OrderStatusFilter; label: string }[] = [
@@ -68,6 +76,15 @@ export const ORDER_STATUS_OPTIONS: { value: OrderStatusFilter; label: string }[]
   { value: 'ORDERED', label: '발주완료' },
   { value: 'ORDER_FAILED', label: '발주실패' },
 ]
+
+/** 온우림 진행 상태 — 운영자용. 거절·취소는 빨간색(고객에게는 '확인 중'으로 보인다) */
+export const ONURIM_PROGRESS_LABEL: Record<string, { label: string; className: string }> = {
+  PENDING: { label: '수락 대기', className: 'bg-yellow-50 text-yellow-700' },
+  ACCEPTED: { label: '준비 중', className: 'bg-blue-50 text-blue-700' },
+  DELIVERED: { label: '배송 완료', className: 'bg-green-50 text-green-700' },
+  REJECTED: { label: '수주 거절', className: 'bg-red-100 text-red-700' },
+  CANCELLED: { label: '주문 취소', className: 'bg-red-100 text-red-700' },
+}
 
 export const ORDER_STATUS_LABEL: Record<string, { label: string; className: string }> = {
   PAYMENT_PENDING: { label: '결제대기', className: 'bg-yellow-100 text-yellow-800' },

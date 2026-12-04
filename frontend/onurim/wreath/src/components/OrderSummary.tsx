@@ -1,6 +1,6 @@
 import { eventKindLabel } from '@/lib/event'
 import { formatCreatedAt, formatPrice, formatScheduledAt, maskPhone } from '@/lib/format'
-import type { Order, OrderStatus } from '@/types/wreath'
+import type { Order, OrderProgress, OrderStatus } from '@/types/wreath'
 
 const STATUS_LABEL: Record<OrderStatus, string> = {
   PAYMENT_PENDING: '결제 대기',
@@ -9,6 +9,21 @@ const STATUS_LABEL: Record<OrderStatus, string> = {
   ORDERED: '꽃집에 전달됐어요',
   ORDER_FAILED: '확인 중이에요 (곧 연락드려요)',
   RECEIVED: '접수',
+}
+
+/** 진행 단계 문구. 거절·취소·발주 실패는 내부 사정을 드러내지 않고 '확인 중' */
+export const PROGRESS_LABEL: Record<OrderProgress, string> = {
+  PAYMENT_PENDING: '결제 대기',
+  EXPIRED: '결제 기한 지남',
+  PAID: '결제 완료 · 꽃집에 전달 중',
+  WAITING: '꽃집이 주문을 확인하고 있어요',
+  PREPARING: '꽃집이 준비하고 있어요',
+  DELIVERED: '배송이 끝났어요 · 사진은 문자로 보내드렸어요',
+  CHECKING: '확인 중이에요, 곧 연락드릴게요',
+}
+
+export function orderStatusText(order: Order): string {
+  return order.progress ? PROGRESS_LABEL[order.progress] : STATUS_LABEL[order.status]
 }
 
 function Row({ label, value }: { label: string; value: string }) {
@@ -26,7 +41,11 @@ export function OrderSummary({ order }: { order: Order }) {
   return (
     <dl className="divide-y divide-gray-100 rounded-2xl bg-white px-4 py-2 text-sm lg:px-6 lg:text-base">
       <Row label="주문번호" value={order.orderNo} />
-      <Row label="상태" value={STATUS_LABEL[order.status]} />
+      <Row label="상태" value={orderStatusText(order)} />
+      {order.acceptedAt && <Row label="꽃집 수락" value={formatCreatedAt(order.acceptedAt)} />}
+      {order.progress === 'DELIVERED' && order.completedAt && (
+        <Row label="배송 완료" value={formatCreatedAt(order.completedAt)} />
+      )}
       <Row label="접수 시각" value={formatCreatedAt(order.createdAt)} />
       <Row label="꽃집" value={order.vendorPhone ? `${order.vendorName} (${order.vendorPhone})` : order.vendorName} />
       <Row label="상품" value={`${order.productName} · ${formatPrice(order.amount)}`} />
