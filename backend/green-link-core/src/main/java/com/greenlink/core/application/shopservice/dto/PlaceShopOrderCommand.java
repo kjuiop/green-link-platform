@@ -30,6 +30,9 @@ public record PlaceShopOrderCommand(
         String recipientPhone,
         boolean sendPhotoToOrderer,
         boolean sendPhotoToRecipient,
+        String messageSchedule,
+        String scheduledMessageHour,
+        String scheduledMessageMinute,
         String vendorMemo
 ) {
     public record Item(Long productId, int quantity) {}

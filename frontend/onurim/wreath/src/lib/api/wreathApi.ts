@@ -308,13 +308,15 @@ interface OrderResponse {
 
 /** shop 주문 오류 코드 → 고객 문구. 모르는 코드는 서버 메시지 */
 const ORDER_ERRORS: Record<string, string> = {
-  SHOP_ORDER_001: '받는 분·보내는 분 정보와 주소를 확인해 주세요.',
+  SHOP_ORDER_001: '장소 이름·주소·받는 분·보내는 분 정보를 확인해 주세요.',
   SHOP_ORDER_003: '이 상품은 지금 주문할 수 없어요. 꽃집을 다시 골라 주세요.',
   SHOP_ORDER_005: '배송 일시를 지금 이후로 골라 주세요.',
   SHOP_ORDER_006: '요청이 너무 많아요. 잠시 후 다시 시도해 주세요.',
 }
 
-const toOrderStatus = (status: string): OrderStatus => (status === 'EXPIRED' ? 'EXPIRED' : 'PAYMENT_PENDING')
+const ORDER_STATUSES: OrderStatus[] = ['PAYMENT_PENDING', 'EXPIRED', 'PAID', 'ORDERED', 'ORDER_FAILED']
+const toOrderStatus = (status: string): OrderStatus =>
+  ORDER_STATUSES.find((s) => s === status) ?? 'PAYMENT_PENDING'
 
 async function postOrderApi(path: string, body: unknown): Promise<Response> {
   try {

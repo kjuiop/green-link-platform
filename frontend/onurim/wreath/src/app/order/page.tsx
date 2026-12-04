@@ -14,7 +14,7 @@ import { NOTICE_TEXT, NOTICE_VERSION } from '@/lib/privacyNotice'
 import { authStore, updateMember, useMember } from '@/lib/auth/authStore'
 import { draftStore, patchDraft, useDraft } from '@/lib/draft/draftStore'
 import { RIBBON_PRESETS } from '@/lib/ribbonPresets'
-import { eventKindLabel } from '@/lib/event'
+import { eventKindLabel, suggestedReceiver } from '@/lib/event'
 import { formatPhoneInput, formatPrice, formatScheduledAt, isValidPhone } from '@/lib/format'
 import type { EventInfo, Member, OrderForm, SenderInfo } from '@/types/wreath'
 
@@ -33,7 +33,10 @@ const EMPTY_FORM: OrderForm = {
 }
 
 type FormErrors = Partial<
-  Record<'ribbonRight' | 'senderName' | 'senderPhone' | 'address' | 'deliveryAt' | 'receiverName' | 'receiverPhone', string>
+  Record<
+    'placeName' | 'ribbonRight' | 'senderName' | 'senderPhone' | 'address' | 'deliveryAt' | 'receiverName' | 'receiverPhone',
+    string
+  >
 >
 
 /** datetime-local 값(yyyy-MM-ddTHH:mm). 지금 시각 기준 */
@@ -45,6 +48,8 @@ function localNow(): string {
 
 function validate(form: OrderForm, now: string): FormErrors {
   const errors: FormErrors = {}
+  // 온우림 발주 필수값: 장소 이름·주소·배송 일시·받는 분 성함·보내는 분(리본 왼쪽은 비면 보내는 분 성함)
+  if (!form.placeName.trim()) errors.placeName = '장소 이름을 입력해 주세요.'
   if (!form.address.trim()) errors.address = '배송 주소를 입력해 주세요.'
   if (!form.deliveryAt) errors.deliveryAt = '배송 일시를 골라 주세요.'
   else if (form.deliveryAt.slice(0, 16) <= now) errors.deliveryAt = '배송 일시는 지금 이후로 골라 주세요.'
@@ -54,15 +59,6 @@ function validate(form: OrderForm, now: string): FormErrors {
   if (!form.senderName.trim()) errors.senderName = '보내는 분 성함을 입력해 주세요.'
   if (!isValidPhone(form.senderPhone)) errors.senderPhone = '휴대폰 번호를 정확히 입력해 주세요.'
   return errors
-}
-
-/** 받는 분 기본값: 근조는 상주(없으면 유족), 결혼은 혼주(없으면 신랑·신부), 그 외는 대상 */
-function defaultReceiver(event: EventInfo): string {
-  const host = event.hostName.trim()
-  const target = event.targetName.trim()
-  if (event.kind === 'FUNERAL') return host || '유족'
-  if (event.kind === 'WEDDING') return host || target
-  return target || host
 }
 
 function initialForm(member: Member | null, sender: SenderInfo | null | undefined, event: EventInfo): OrderForm {
@@ -75,7 +71,7 @@ function initialForm(member: Member | null, sender: SenderInfo | null | undefine
     placeName: event.venueName,
     address: event.address,
     deliveryAt: scheduled > localNow() ? scheduled : '',
-    receiverName: defaultReceiver(event),
+    receiverName: event.receiverName || suggestedReceiver(event),
   }
 }
 
@@ -156,7 +152,7 @@ function OrderFormView({ draft }: { draft: ReadyDraft }) {
 
         <section className="space-y-4">
           <h2 className="text-sm font-bold text-gray-800 lg:text-base">배송</h2>
-          <Field label="장소 이름 (선택)">
+          <Field label="장소 이름" error={submitted ? errors.placeName : ''}>
             <input
               value={form.placeName}
               onChange={(e) => update({ placeName: e.target.value })}
@@ -203,7 +199,7 @@ function OrderFormView({ draft }: { draft: ReadyDraft }) {
               value={form.receiverName}
               onChange={(e) => update({ receiverName: e.target.value })}
               className={inputClass}
-              placeholder={event.kind === 'FUNERAL' ? '예) 상주 성함 또는 유족' : '예) 신랑·신부 또는 혼주 성함'}
+              placeholder={event.kind === 'FUNERAL' ? '예) 상주 성함' : '예) 혼주 또는 신랑·신부 성함'}
             />
           </Field>
           <Field

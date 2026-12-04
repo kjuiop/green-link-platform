@@ -68,7 +68,7 @@ class ShopOrderServiceTest {
 
     private static PlaceOrderCommand command(PlaceOrderCommand.Line... lines) {
         return new PlaceOrderCommand("홍길동", "010-1234-5678", "김철수", "010-9999-8888", "서울시", null,
-            NOW.plusDays(1), null, null, null, null, null, null, null, List.of(lines));
+            NOW.plusDays(1), null, null, "가상장례식장", "서울", "강남구", "FUNERAL", null, List.of(lines));
     }
 
     private void brand() {

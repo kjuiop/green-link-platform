@@ -119,6 +119,9 @@ class ShopSecurityRulesTest {
         @Bean BrandSaleSettingQueryUseCase saleSettingQueryUseCase() { return mock(BrandSaleSettingQueryUseCase.class); }
         @Bean ShopOrderUseCase shopOrderUseCase() { return mock(ShopOrderUseCase.class); }
         @Bean ShopOrderManagementUseCase shopOrderManagementUseCase() { return mock(ShopOrderManagementUseCase.class); }
+        @Bean com.greenlink.shopcore.application.order.usecase.ShopOrderHandOffUseCase shopOrderHandOffUseCase() {
+            return mock(com.greenlink.shopcore.application.order.usecase.ShopOrderHandOffUseCase.class);
+        }
         @Bean AiReadUseCase aiReadUseCase() { return mock(AiReadUseCase.class); }
         @Bean AiInterpretUseCase aiInterpretUseCase() { return mock(AiInterpretUseCase.class); }
         @Bean AiSettingUseCase aiSettingUseCase() { return mock(AiSettingUseCase.class); }
@@ -155,6 +158,7 @@ class ShopSecurityRulesTest {
     @Autowired BrandSaleSettingQueryUseCase saleSettingQueryUseCase;
     @Autowired ShopOrderUseCase orderUseCase;
     @Autowired ShopOrderManagementUseCase orderManagementUseCase;
+    @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderHandOffUseCase handOffUseCase;
     @Autowired AiReadUseCase aiReadUseCase;
     @Autowired AiInterpretUseCase aiInterpretUseCase;
     @Autowired com.greenlink.shopcore.application.conversation.usecase.ConversationLogUseCase conversationLogUseCase;
@@ -171,7 +175,7 @@ class ShopSecurityRulesTest {
         org.mockito.Mockito.reset(signupUseCase, managementUseCase, brandUseCase, passwordSetupUseCase, onurimUseCase,
             menuManagementUseCase, companyOverviewUseCase, saleSettingManagementUseCase, saleSettingSyncUseCase,
             saleSettingQueryUseCase, orderUseCase, orderManagementUseCase, aiReadUseCase, aiInterpretUseCase, aiSettingUseCase,
-            conversationLogUseCase, placeSearchUseCase, siteSettingUseCase, customerVendorQueryUseCase);
+            conversationLogUseCase, placeSearchUseCase, siteSettingUseCase, customerVendorQueryUseCase, handOffUseCase);
         when(menusUseCase.getMenus(any())).thenReturn(List.of());
         when(managementUseCase.list(any(), any(), any())).thenReturn(List.of());
         when(brandUseCase.list(any(), any())).thenReturn(List.of());
@@ -729,7 +733,7 @@ class ShopSecurityRulesTest {
     private static com.greenlink.shopcore.domain.order.model.ShopOrder order() {
         var now = java.time.LocalDateTime.of(2026, 12, 2, 10, 0);
         var details = new com.greenlink.shopcore.domain.order.model.ShopOrderDetails("홍길동", "01012345678", "김철수",
-            "01099998888", "서울시 강남구", null, now.plusDays(1), "축 발전", null);
+            "01099998888", "서울시 강남구", null, now.plusDays(1), "축 발전", null, "가상장례식장", "서울", "강남구", "FUNERAL", null);
         return com.greenlink.shopcore.domain.order.model.ShopOrder.place(1L, 7L, "S-20261202-ABC234", details,
             List.of(com.greenlink.shopcore.domain.order.model.ShopOrderItem.of(saleSetting(1, 60000L, true), 2)), now, 30);
     }
@@ -841,6 +845,25 @@ class ShopSecurityRulesTest {
             .andExpect(jsonPath("$.items[0].onurimPrice").value(50000))
             .andExpect(jsonPath("$.companyId").doesNotExist())
             .andExpect(jsonPath("$.items[0].vendorCompanyId").doesNotExist());
+    }
+
+    @Test
+    void 테스트_결제와_발주_재시도는_인증이_필요하고_서비스_결과를_그대로_준다() throws Exception {
+        mvc.perform(post("/api/brands/1/orders/5/test-payment")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/brands/1/orders/5/retry-onurim")).andExpect(status().isUnauthorized());
+        verifyNoInteractions(handOffUseCase);
+
+        when(handOffUseCase.markPaidForTest(any(), eq(1L), eq(5L)))
+            .thenThrow(new ShopBusinessException(ShopErrorCode.ORDER_TEST_PAYMENT_DISABLED));
+        mvc.perform(post("/api/brands/1/orders/5/test-payment").header("Authorization", brandAdmin()))
+            .andExpect(status().isForbidden());
+
+        when(handOffUseCase.retryFailed(any(), eq(1L), eq(5L))).thenReturn(order());
+        when(handOffUseCase.testPaymentEnabled()).thenReturn(true);
+        mvc.perform(post("/api/brands/1/orders/5/retry-onurim").header("Authorization", superAdmin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.testPaymentEnabled").value(true))
+            .andExpect(jsonPath("$.orderAttempts").value(0));
     }
 
     @Test

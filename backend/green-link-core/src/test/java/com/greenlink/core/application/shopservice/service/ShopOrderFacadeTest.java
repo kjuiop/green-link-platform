@@ -40,7 +40,7 @@ class ShopOrderFacadeTest {
         return new PlaceShopOrderCommand("shop-1", orderingCompanyId, 1L,
                 List.of(new PlaceShopOrderCommand.Item(10L, 1)), null, "서울특별시", "강남구",
                 "2026-12-24", null, null, null, null, "주소", null, null, null, null, null,
-                null, null, null, "주문자", "010", "받는분", "010", false, false, null);
+                null, null, null, "주문자", "010", "받는분", "010", false, false, null, null, null, null);
     }
 
     private Order existingOrder() {

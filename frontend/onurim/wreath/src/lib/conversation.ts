@@ -18,7 +18,8 @@ export type ChatStep =
   | { type: 'sender'; field: SenderField; back: boolean }
   | { type: 'summary' }
 
-export const SLOT_ORDER: SlotKey[] = ['venueName', 'region', 'scheduledAt', 'targetName']
+// 온우림 발주 필수값(장소 이름·지역·주소·일시·받는 분)은 건너뛸 수 없다. 대상(고인·주인공)만 선택
+export const SLOT_ORDER: SlotKey[] = ['venueName', 'region', 'address', 'scheduledAt', 'targetName', 'receiverName']
 export const SKIPPABLE_SLOTS: SlotKey[] = ['targetName']
 
 export function isFilled(slot: SlotKey, event: EventInfo): boolean {
@@ -27,10 +28,14 @@ export function isFilled(slot: SlotKey, event: EventInfo): boolean {
       return !!event.venueName.trim()
     case 'region':
       return !!event.sido && !!event.sigungu
+    case 'address':
+      return !!event.address.trim()
     case 'scheduledAt':
       return !!event.scheduledAt
     case 'targetName':
       return !!event.targetName.trim()
+    case 'receiverName':
+      return !!(event.receiverName ?? '').trim()
   }
 }
 
@@ -44,6 +49,10 @@ export function slotLabel(slot: SlotKey, kind: EventKind): string {
       return kind === 'FUNERAL' ? '장례식장' : '행사 장소'
     case 'region':
       return '배송 지역'
+    case 'address':
+      return '배송 주소'
+    case 'receiverName':
+      return '받는 분'
     case 'scheduledAt':
       return kind === 'FUNERAL' ? '발인·조문 일시' : '행사 일시'
     case 'targetName':
@@ -57,6 +66,10 @@ export function slotValue(slot: SlotKey, event: EventInfo): string {
       return event.venueName
     case 'region':
       return event.sido && event.sigungu ? `${event.sido} ${event.sigungu}` : ''
+    case 'address':
+      return event.address
+    case 'receiverName':
+      return event.receiverName ?? ''
     case 'scheduledAt':
       return formatScheduledAt(event.scheduledAt)
     case 'targetName':
@@ -74,6 +87,14 @@ export function questionFor(slot: SlotKey, event: EventInfo): string {
       return event.venueName.trim()
         ? `'${event.venueName.trim()}'은(는) 어느 지역에 있나요?`
         : '화환을 보낼 지역을 골라 주세요.'
+    case 'address':
+      return event.venueName.trim()
+        ? `'${event.venueName.trim()}' 주소를 알려 주세요. 꽃집이 배송할 때 써요.`
+        : '화환을 배송할 주소를 알려 주세요.'
+    case 'receiverName':
+      if (event.kind === 'FUNERAL') return '화환을 받으실 분(상주) 성함을 알려 주세요.'
+      if (event.kind === 'WEDDING') return '화환을 받으실 분(혼주 또는 신랑·신부) 성함을 알려 주세요.'
+      return '화환을 받으실 분 성함을 알려 주세요.'
     case 'scheduledAt':
       if (event.scheduleCandidates.length > 0) {
         return '일정이 여러 개 보여요. 화환이 도착해야 하는 시간은 언제인가요?'

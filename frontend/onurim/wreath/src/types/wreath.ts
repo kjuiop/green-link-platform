@@ -1,7 +1,7 @@
 export type EventKind = 'FUNERAL' | 'WEDDING' | 'OTHER'
 export type EventSource = 'PASTE' | 'MANUAL' | 'REGION'
 export type MissingField = 'venueName' | 'address' | 'scheduledAt' | 'targetName'
-export type SlotKey = 'venueName' | 'region' | 'scheduledAt' | 'targetName'
+export type SlotKey = 'venueName' | 'region' | 'address' | 'scheduledAt' | 'targetName' | 'receiverName'
 export type ProductCategory = 'MEMORIAL' | 'ANNIVERSARY' | 'RICE_WREATH' | 'FLOWER'
 
 export interface ScheduleCandidate {
@@ -20,6 +20,8 @@ export interface EventInfo {
   scheduledAt: string
   targetName: string
   hostName: string
+  /** 화환 받는 분(온우림 필수). 대화에서 묻는다. 예전 draft 에는 없을 수 있다 */
+  receiverName?: string
   missingFields: MissingField[]
   evidence: Partial<Record<SlotKey, string>>
   scheduleCandidates: ScheduleCandidate[]
@@ -151,7 +153,7 @@ export interface OrderForm {
 }
 
 /** shop 주문 상태. RECEIVED 는 결제 연동 전 Mock 이력용 */
-export type OrderStatus = 'PAYMENT_PENDING' | 'EXPIRED' | 'RECEIVED'
+export type OrderStatus = 'PAYMENT_PENDING' | 'EXPIRED' | 'PAID' | 'ORDERED' | 'ORDER_FAILED' | 'RECEIVED'
 
 export interface SenderInfo {
   name: string

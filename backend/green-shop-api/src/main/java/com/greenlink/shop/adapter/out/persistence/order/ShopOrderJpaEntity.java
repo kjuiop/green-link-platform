@@ -1,6 +1,7 @@
 package com.greenlink.shop.adapter.out.persistence.order;
 
 import com.greenlink.shopcore.domain.order.model.ShopOrder;
+import com.greenlink.shopcore.domain.order.model.OnurimHandOff;
 import com.greenlink.shopcore.domain.order.model.ShopOrderDetails;
 import com.greenlink.shopcore.domain.order.model.ShopOrderStatus;
 import jakarta.persistence.CascadeType;
@@ -28,6 +29,7 @@ import java.util.List;
     uniqueConstraints = @UniqueConstraint(name = "uk_shop_orders_brand_order_no", columnNames = {"brand_id", "order_no"}),
     indexes = {
         @Index(name = "idx_shop_orders_status_expires", columnList = "status, expires_at"),
+        @Index(name = "idx_shop_orders_status_next_attempt", columnList = "status, next_attempt_at"),
         @Index(name = "idx_shop_orders_company", columnList = "company_id, created_at"),
         @Index(name = "idx_shop_orders_brand_created", columnList = "brand_id, created_at")
     })
@@ -47,7 +49,8 @@ public class ShopOrderJpaEntity {
     private Long companyId;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
+    // MySQL ENUM 으로 만들어지면 상태를 추가할 때마다 컬럼을 바꿔야 해서 VARCHAR 로 고정 (온우림 엔티티와 같은 방식)
+    @Column(nullable = false, length = 20, columnDefinition = "VARCHAR(20) NOT NULL")
     private ShopOrderStatus status;
 
     @Column(name = "orderer_name", nullable = false, length = 50)
@@ -95,6 +98,24 @@ public class ShopOrderJpaEntity {
 
     @Column(name = "total_amount", nullable = false)
     private long totalAmount;
+
+    @Column(name = "paid_at")
+    private LocalDateTime paidAt;
+
+    @Column(name = "onurim_order_id")
+    private Long onurimOrderId;
+
+    @Column(name = "onurim_order_number", length = 50)
+    private String onurimOrderNumber;
+
+    @Column(name = "order_attempts", nullable = false, columnDefinition = "INT DEFAULT 0")
+    private int orderAttempts;
+
+    @Column(name = "next_attempt_at")
+    private LocalDateTime nextAttemptAt;
+
+    @Column(name = "order_fail_reason", length = 200)
+    private String orderFailReason;
 
     @Column(name = "expires_at", nullable = false)
     private LocalDateTime expiresAt;
@@ -144,6 +165,13 @@ public class ShopOrderJpaEntity {
         this.memo = d.memo();
         this.totalAmount = o.getTotalAmount();
         this.expiresAt = o.getExpiresAt();
+        OnurimHandOff h = o.getHandOff();
+        this.paidAt = h.paidAt();
+        this.onurimOrderId = h.onurimOrderId();
+        this.onurimOrderNumber = h.onurimOrderNumber();
+        this.orderAttempts = h.attempts();
+        this.nextAttemptAt = h.nextAttemptAt();
+        this.orderFailReason = h.failReason();
         if (this.id == null && this.items.isEmpty()) {
             o.getItems().forEach(i -> this.items.add(ShopOrderItemJpaEntity.from(this, i)));
         }
@@ -156,6 +184,8 @@ public class ShopOrderJpaEntity {
                 deliveryAddress, deliveryAddressDetail, deliveryAt, ribbonLeft, ribbonRight,
                 placeName, sido, sigungu, eventKind, memo),
             totalAmount, expiresAt, createdAt,
-            items.stream().map(ShopOrderItemJpaEntity::toDomain).toList());
+            items.stream().map(ShopOrderItemJpaEntity::toDomain).toList())
+            .withHandOff(new OnurimHandOff(paidAt, onurimOrderId, onurimOrderNumber, orderAttempts, nextAttemptAt,
+                orderFailReason));
     }
 }

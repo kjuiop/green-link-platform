@@ -33,8 +33,69 @@ public class ShopOrder {
     private LocalDateTime expiresAt;
     private LocalDateTime createdAt;
     private List<ShopOrderItem> items;
+    private OnurimHandOff handOff = OnurimHandOff.NONE;
 
     private ShopOrder() {}
+
+    /** 저장된 발주 진행 상태를 붙인다(영속 계층 복원용). */
+    public ShopOrder withHandOff(OnurimHandOff restored) {
+        this.handOff = restored == null ? OnurimHandOff.NONE : restored;
+        return this;
+    }
+
+    /** 결제 완료. 결제 대기이면서 기한 전일 때만 바뀐다(이미 결제됐거나 만료면 false). 바로 발주를 시도할 수 있게 다음 시도 시각 = 지금. */
+    public boolean markPaid(LocalDateTime now) {
+        if (status != ShopOrderStatus.PAYMENT_PENDING || isExpired(now)) {
+            return false;
+        }
+        status = ShopOrderStatus.PAID;
+        handOff = new OnurimHandOff(now, null, null, 0, now, null);
+        return true;
+    }
+
+    public boolean isAwaitingOnurim() {
+        return status == ShopOrderStatus.PAID;
+    }
+
+    /** 온우림 발주 성공. 결제 완료 상태에서만. */
+    public boolean markOrdered(Long onurimOrderId, String onurimOrderNumber) {
+        if (status != ShopOrderStatus.PAID) {
+            return false;
+        }
+        status = ShopOrderStatus.ORDERED;
+        handOff = new OnurimHandOff(handOff.paidAt(), onurimOrderId, onurimOrderNumber, handOff.attempts() + 1, null, null);
+        return true;
+    }
+
+    /**
+     * 발주 시도 실패. 다시 해 볼 만한 실패(연결·온우림 장애)이고 횟수가 남았으면 결제 완료로 두고 다음 시각을 미룬다.
+     * 아니면 발주 실패 — 운영자가 확인한다.
+     */
+    public boolean markAttemptFailed(String reason, boolean retryable, LocalDateTime now, int maxAttempts,
+                                     java.time.Duration retryDelay) {
+        if (status != ShopOrderStatus.PAID) {
+            return false;
+        }
+        int attempts = handOff.attempts() + 1;
+        String trimmed = reason == null ? null : reason.substring(0, Math.min(reason.length(), 200));
+        if (retryable && attempts < maxAttempts) {
+            handOff = new OnurimHandOff(handOff.paidAt(), null, null, attempts, now.plus(retryDelay), trimmed);
+            return true;
+        }
+        status = ShopOrderStatus.ORDER_FAILED;
+        handOff = new OnurimHandOff(handOff.paidAt(), null, null, attempts, null, trimmed);
+        return true;
+    }
+
+    /** 발주 실패 → 다시 시도(운영자). 횟수를 비우고 바로 시도한다. 실패 이유는 남겨 둔다. */
+    public boolean retryOrder(LocalDateTime now) {
+        if (status != ShopOrderStatus.ORDER_FAILED) {
+            return false;
+        }
+        status = ShopOrderStatus.PAID;
+        handOff = new OnurimHandOff(handOff.paidAt(), null, null, 0, now, handOff.failReason());
+        return true;
+    }
 
     /** companyId는 접수 시점 브랜드의 회사(온우림 발주사)를 복사한 값이다. 요청에서 받지 않는다. */
     public static ShopOrder place(Long brandId, Long companyId, String orderNo, ShopOrderDetails details,
@@ -101,11 +162,12 @@ public class ShopOrder {
         if (!PHONE.matcher(ordererPhone).matches() || (!receiverPhone.isEmpty() && !PHONE.matcher(receiverPhone).matches())) {
             throw new ShopBusinessException(ShopErrorCode.ORDER_INFO_INVALID);
         }
-        String eventKind = optional(d.eventKind(), 20);
-        if (eventKind != null && !EVENT_KINDS.contains(eventKind)) {
+        // 온우림 발주 필수값(장소 이름·지역·행사 종류)은 shop 에서도 필수 — 빠진 주문은 꽃집에 넘길 수 없다
+        String eventKind = required(d.eventKind(), 20);
+        if (!EVENT_KINDS.contains(eventKind)) {
             throw new ShopBusinessException(ShopErrorCode.ORDER_INFO_INVALID);
         }
-        String sido = optional(d.sido(), SIDO_MAX);
+        String sido = required(d.sido(), SIDO_MAX);
         if (d.deliveryAt() == null || !d.deliveryAt().isAfter(now)) {
             throw new ShopBusinessException(ShopErrorCode.ORDER_DELIVERY_AT_INVALID);
         }
@@ -114,9 +176,9 @@ public class ShopOrder {
             required(d.receiverName(), NAME_MAX), receiverPhone.isEmpty() ? null : receiverPhone,
             required(d.deliveryAddress(), ADDRESS_MAX), optional(d.deliveryAddressDetail(), ADDRESS_MAX),
             d.deliveryAt(), optional(d.ribbonLeft(), RIBBON_MAX), optional(d.ribbonRight(), RIBBON_MAX),
-            optional(d.placeName(), PLACE_MAX),
-            sido == null ? null : com.greenlink.shopcore.domain.vendorregion.model.RegionNames.normalizeSido(sido),
-            optional(d.sigungu(), SIGUNGU_MAX), eventKind, optional(d.memo(), MEMO_MAX));
+            required(d.placeName(), PLACE_MAX),
+            com.greenlink.shopcore.domain.vendorregion.model.RegionNames.normalizeSido(sido),
+            required(d.sigungu(), SIGUNGU_MAX), eventKind, optional(d.memo(), MEMO_MAX));
     }
 
     private static void validateItems(List<ShopOrderItem> items) {
@@ -163,4 +225,5 @@ public class ShopOrder {
     public LocalDateTime getExpiresAt() { return expiresAt; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public List<ShopOrderItem> getItems() { return items; }
+    public OnurimHandOff getHandOff() { return handOff; }
 }

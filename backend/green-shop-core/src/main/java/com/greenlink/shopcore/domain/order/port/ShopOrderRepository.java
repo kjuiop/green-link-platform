@@ -17,4 +17,7 @@ public interface ShopOrderRepository {
     boolean existsByBrandIdAndOrderNo(Long brandId, String orderNo);
     /** 결제대기이면서 만료 시각이 지난 주문. 한 번에 최대 500건. */
     List<ShopOrder> findPendingExpired(LocalDateTime now);
+    Optional<ShopOrder> findById(Long id);
+    /** 결제 완료이면서 다음 발주 시도 시각이 지난 주문(오래된 순). */
+    List<ShopOrder> findDueForOnurim(LocalDateTime now, int limit);
 }
