@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import {
   Boxes,
   Building2,
+  KeyRound,
   LayoutDashboard,
   Link2,
   ListTree,
@@ -26,6 +27,7 @@ export const ICON_MAP: Record<string, LucideIcon> = {
   onurim: Link2,
   menus: ListTree,
   companies: Building2,
+  'site-settings': KeyRound,
 }
 
 export const ICON_KEYS = Object.keys(ICON_MAP)

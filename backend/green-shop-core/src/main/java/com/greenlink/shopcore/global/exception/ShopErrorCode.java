@@ -76,7 +76,13 @@ public enum ShopErrorCode implements ErrorCode {
     AI_CREDIT_LOW(503, "SHOP_AI_008", "Anthropic 계정의 크레딧이 부족합니다. Console에서 크레딧을 충전해주세요."),
 
     PLACE_QUERY_INVALID(400, "SHOP_PLACE_001", "찾을 장소 이름을 1~100자로 입력해주세요."),
-    PLACE_RATE_LIMITED(429, "SHOP_PLACE_002", "요청이 너무 많습니다. 잠시 후 다시 시도해주세요.");
+    PLACE_RATE_LIMITED(429, "SHOP_PLACE_002", "요청이 너무 많습니다. 잠시 후 다시 시도해주세요."),
+
+    SITE_SETTING_FORBIDDEN(403, "SHOP_SITE_001", "사이트 설정을 관리할 권한이 없습니다."),
+    SITE_SETTING_KEY_UNKNOWN(404, "SHOP_SITE_002", "알 수 없는 설정 항목입니다."),
+    SITE_SETTING_VALUE_INVALID(400, "SHOP_SITE_003", "설정 값은 500자 이하로, 줄바꿈 없이 입력해주세요."),
+    SITE_SETTING_NOT_SET(400, "SHOP_SITE_004", "먼저 값을 저장해주세요."),
+    SITE_SETTING_TEST_UNSUPPORTED(400, "SHOP_SITE_005", "연결 확인을 지원하지 않는 항목입니다.");
 
     private final int status;
     private final String code;

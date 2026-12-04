@@ -101,7 +101,7 @@ class ShopSecurityRulesTest {
         MenuManagementController.class, CompanyOverviewController.class,
         BrandSaleSettingController.class, ShopCustomerProductController.class, ShopCustomerOrderController.class, ShopAdminOrderController.class,
         ShopCustomerAiController.class, ShopAdminAiSettingController.class, ShopConversationLogController.class,
-        ShopCustomerPlaceController.class})
+        ShopCustomerPlaceController.class, ShopAdminSiteSettingController.class})
     static class TestConfig {
         @Bean ShopLoginUseCase shopLoginUseCase() { return mock(ShopLoginUseCase.class); }
         @Bean RefreshTokenUseCase refreshTokenUseCase() { return mock(RefreshTokenUseCase.class); }
@@ -124,6 +124,9 @@ class ShopSecurityRulesTest {
         @Bean AiSettingUseCase aiSettingUseCase() { return mock(AiSettingUseCase.class); }
         @Bean com.greenlink.shopcore.application.conversation.usecase.ConversationLogUseCase conversationLogUseCase() {
             return mock(com.greenlink.shopcore.application.conversation.usecase.ConversationLogUseCase.class);
+        }
+        @Bean com.greenlink.shopcore.application.sitesetting.usecase.SiteSettingUseCase siteSettingUseCase() {
+            return mock(com.greenlink.shopcore.application.sitesetting.usecase.SiteSettingUseCase.class);
         }
         @Bean com.greenlink.shopcore.application.place.usecase.PlaceSearchUseCase placeSearchUseCase() {
             return mock(com.greenlink.shopcore.application.place.usecase.PlaceSearchUseCase.class);
@@ -153,6 +156,7 @@ class ShopSecurityRulesTest {
     @Autowired AiInterpretUseCase aiInterpretUseCase;
     @Autowired com.greenlink.shopcore.application.conversation.usecase.ConversationLogUseCase conversationLogUseCase;
     @Autowired com.greenlink.shopcore.application.place.usecase.PlaceSearchUseCase placeSearchUseCase;
+    @Autowired com.greenlink.shopcore.application.sitesetting.usecase.SiteSettingUseCase siteSettingUseCase;
     @Autowired AiSettingUseCase aiSettingUseCase;
 
     MockMvc mvc;
@@ -163,7 +167,7 @@ class ShopSecurityRulesTest {
         org.mockito.Mockito.reset(signupUseCase, managementUseCase, brandUseCase, passwordSetupUseCase, onurimUseCase,
             menuManagementUseCase, companyOverviewUseCase, saleSettingManagementUseCase, saleSettingSyncUseCase,
             saleSettingQueryUseCase, orderUseCase, orderManagementUseCase, aiReadUseCase, aiInterpretUseCase, aiSettingUseCase,
-            conversationLogUseCase, placeSearchUseCase);
+            conversationLogUseCase, placeSearchUseCase, siteSettingUseCase);
         when(menusUseCase.getMenus(any())).thenReturn(List.of());
         when(managementUseCase.list(any(), any(), any())).thenReturn(List.of());
         when(brandUseCase.list(any(), any())).thenReturn(List.of());
@@ -1122,5 +1126,43 @@ class ShopSecurityRulesTest {
         mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content("{\"query\":\"" + "가".repeat(101) + "\"}"))
             .andExpect(status().isBadRequest());
         verifyNoInteractions(placeSearchUseCase);
+    }
+
+    @Test
+    void 사이트_설정은_슈퍼관리자만_쓰고_응답에_원문이_없다() throws Exception {
+        var kakao = com.greenlink.shopcore.domain.sitesetting.model.SiteSettingKey.KAKAO_REST_API_KEY;
+        when(siteSettingUseCase.list(any())).thenReturn(List.of(
+            new com.greenlink.shopcore.application.sitesetting.dto.SiteSettingItem(kakao, true, "abcd", null)));
+        when(siteSettingUseCase.put(any(), eq("KAKAO_REST_API_KEY"), eq("plain-secret-abcd"))).thenReturn(
+            new com.greenlink.shopcore.application.sitesetting.dto.SiteSettingItem(kakao, true, "abcd", null));
+        when(siteSettingUseCase.test(any(), eq("KAKAO_REST_API_KEY"))).thenReturn(
+            new com.greenlink.shopcore.application.sitesetting.dto.SiteSettingTestResult(true, "연결됐어요"));
+
+        mvc.perform(get("/api/admin/site-settings").header("Authorization", superAdmin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].key").value("KAKAO_REST_API_KEY"))
+            .andExpect(jsonPath("$[0].provider").value("카카오"))
+            .andExpect(jsonPath("$[0].secret").value(true))
+            .andExpect(jsonPath("$[0].preview").value("abcd"));
+        mvc.perform(put("/api/admin/site-settings/KAKAO_REST_API_KEY").header("Authorization", superAdmin())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"value\":\"plain-secret-abcd\"}"))
+            .andExpect(status().isOk())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("plain-secret"))));
+        mvc.perform(post("/api/admin/site-settings/KAKAO_REST_API_KEY/test").header("Authorization", superAdmin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.ok").value(true));
+    }
+
+    @Test
+    void 사이트_설정은_슈퍼관리자_외에는_막는다() throws Exception {
+        mvc.perform(get("/api/admin/site-settings")).andExpect(status().isUnauthorized());
+        for (String token : List.of(partnerAdmin(), brandAdmin(), limited())) {
+            mvc.perform(get("/api/admin/site-settings").header("Authorization", token)).andExpect(status().isForbidden());
+            mvc.perform(put("/api/admin/site-settings/KAKAO_REST_API_KEY").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"value\":\"x\"}")).andExpect(status().isForbidden());
+            mvc.perform(post("/api/admin/site-settings/KAKAO_REST_API_KEY/test").header("Authorization", token))
+                .andExpect(status().isForbidden());
+        }
+        verifyNoInteractions(siteSettingUseCase);
     }
 }

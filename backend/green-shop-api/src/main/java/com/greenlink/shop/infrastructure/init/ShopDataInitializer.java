@@ -59,6 +59,7 @@ public class ShopDataInitializer implements ApplicationRunner {
         menuRepository.save(ShopMenu.create(groupId, "메뉴 관리", "/settings/menus", "menus", 1, superOnly));
         menuRepository.save(ShopMenu.create(groupId, "업체 계정 관리", "/settings/companies", "companies", 2, superOnly));
         menuRepository.save(ShopMenu.create(groupId, "관리자 관리", "/admins", "admins", 3, superOnly));
+        menuRepository.save(ShopMenu.create(groupId, "사이트 설정", "/settings/site", "site-settings", 4, superOnly));
         log.info("shop 기본 메뉴를 생성했습니다.");
     }
 

@@ -2,10 +2,11 @@ package com.greenlink.shop.adapter.out.place;
 
 import com.greenlink.shopcore.application.place.dto.PlaceCandidate;
 import com.greenlink.shopcore.application.place.port.PlaceSearcher;
+import com.greenlink.shopcore.application.sitesetting.usecase.SiteSettingQuery;
+import com.greenlink.shopcore.domain.sitesetting.model.SiteSettingKey;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -24,7 +25,8 @@ import java.util.Map;
 import java.util.function.LongSupplier;
 
 /**
- * 카카오 로컬 키워드 검색. 키가 없거나 장애·타임아웃이면 빈 목록(고객이 지역을 직접 고른다).
+ * 카카오 로컬 키워드 검색. 키는 사이트 설정(KAKAO_REST_API_KEY, shop-admin 설정 > 사이트 설정)에서 읽는다.
+ * 키가 없거나 장애·타임아웃이면 빈 목록(고객이 지역을 직접 고른다).
  * 같은 검색어는 24시간 메모리에 보관해 다시 부르지 않는다(단일 인스턴스 전제, 재시작하면 비워짐).
  */
 @Component
@@ -39,7 +41,7 @@ class KakaoLocalPlaceSearcher implements PlaceSearcher {
 
     private record Entry(List<PlaceCandidate> places, long expiresAt) {}
 
-    private final String apiKey;
+    private final SiteSettingQuery siteSettings;
     private final HttpClient http;
     private final LongSupplier nowMillis;
     private final Map<String, Entry> cache = new LinkedHashMap<>(16, 0.75f, true) {
@@ -50,18 +52,19 @@ class KakaoLocalPlaceSearcher implements PlaceSearcher {
     };
 
     @Autowired
-    KakaoLocalPlaceSearcher(@Value("${shop.kakao.rest-api-key:}") String apiKey) {
-        this(apiKey, HttpClient.newBuilder().connectTimeout(TIMEOUT).build(), System::currentTimeMillis);
+    KakaoLocalPlaceSearcher(SiteSettingQuery siteSettings) {
+        this(siteSettings, newHttpClient(), System::currentTimeMillis);
     }
 
-    KakaoLocalPlaceSearcher(String apiKey, HttpClient http, LongSupplier nowMillis) {
-        this.apiKey = apiKey == null ? "" : apiKey.trim();
+    KakaoLocalPlaceSearcher(SiteSettingQuery siteSettings, HttpClient http, LongSupplier nowMillis) {
+        this.siteSettings = siteSettings;
         this.http = http;
         this.nowMillis = nowMillis;
     }
 
     @Override
     public List<PlaceCandidate> search(String query, int size) {
+        String apiKey = siteSettings.value(SiteSettingKey.KAKAO_REST_API_KEY).orElse("");
         if (apiKey.isEmpty()) {
             return List.of();
         }
@@ -73,13 +76,7 @@ class KakaoLocalPlaceSearcher implements PlaceSearcher {
             }
         }
         try {
-            HttpRequest request = HttpRequest.newBuilder(URI.create(ENDPOINT + "?size=" + size + "&query="
-                    + URLEncoder.encode(query, StandardCharsets.UTF_8)))
-                .header("Authorization", "KakaoAK " + apiKey)
-                .timeout(TIMEOUT)
-                .GET()
-                .build();
-            HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = send(http, apiKey, query, size);
             if (response.statusCode() != 200) {
                 log.warn("place.search.failed status={}", response.statusCode());
                 return List.of();
@@ -96,6 +93,21 @@ class KakaoLocalPlaceSearcher implements PlaceSearcher {
             log.warn("place.search.failed reason={}", e.getClass().getSimpleName());
             return List.of();
         }
+    }
+
+    static HttpClient newHttpClient() {
+        return HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
+    }
+
+    static HttpResponse<String> send(HttpClient http, String apiKey, String query, int size)
+        throws java.io.IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(ENDPOINT + "?size=" + size + "&query="
+                + URLEncoder.encode(query, StandardCharsets.UTF_8)))
+            .header("Authorization", "KakaoAK " + apiKey)
+            .timeout(TIMEOUT)
+            .GET()
+            .build();
+        return http.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
     static List<PlaceCandidate> parse(String body) {
