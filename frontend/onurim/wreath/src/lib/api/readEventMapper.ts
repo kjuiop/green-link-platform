@@ -57,6 +57,12 @@ const SIDO_ALIASES: Record<string, string> = {
  * 주소에서 시도·시군구를 찾는다. 둘 다 지역 목록에 있을 때만 채우고, 아니면 둘 다 비워 대화에서 지역을 묻는다.
  * 예) "경기 수원시 권선구 세화로 116" → 경기 / 수원시
  */
+/** 주소의 시도 표기(정식 명칭 포함)를 지역 목록의 약칭으로 바꾼다. 예) 서울특별시 → 서울 */
+export function normalizeSido(sido: string): string {
+  const trimmed = sido.trim()
+  return SIDO_ALIASES[trimmed] ?? trimmed
+}
+
 export function deriveRegion(address: string, regions: RegionOption[]): { sido: string; sigungu: string } {
   const [first = '', second = ''] = address.trim().split(/\s+/)
   const sido = SIDO_ALIASES[first] ?? first

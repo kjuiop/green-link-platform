@@ -6,7 +6,7 @@ import { PencilLine } from 'lucide-react'
 import { StepHeader } from '@/components/Header'
 import { DraftGate } from '@/components/DraftGate'
 import { ChatBubble } from '@/components/chat/ChatBubble'
-import { KindAnswer, LoginAnswer, NoticeAnswer, PhoneAnswer, RegionAnswer, ScheduleAnswer, TextAnswer } from '@/components/chat/AnswerInputs'
+import { KindAnswer, LoginAnswer, NoticeAnswer, PhoneAnswer, PlaceAnswer, RegionAnswer, ScheduleAnswer, TextAnswer } from '@/components/chat/AnswerInputs'
 import { EventSummaryCard } from '@/components/chat/EventSummaryCard'
 import {
   KIND_QUESTION,
@@ -81,7 +81,9 @@ function reducer(state: ChatState, action: Action): ChatState {
       if (action.evidence) evidence[action.slot] = action.evidence
       else delete evidence[action.slot]
       if (action.slot === 'venueName' || action.slot === 'region') delete evidence.region
-      const staleAddress = action.slot === 'venueName' || action.slot === 'region' ? { address: '' } : {}
+      // 장소·지역이 바뀌면 이전 주소는 맞지 않는다. 장소 후보를 고른 경우(patch 에 주소)만 새 주소를 쓴다
+      const staleAddress =
+        (action.slot === 'venueName' || action.slot === 'region') && !action.patch.address ? { address: '' } : {}
       const event = { ...state.event, ...action.patch, ...staleAddress, evidence }
       const skipped = state.skipped.filter((slot) => slot !== action.slot)
       const messages: ChatMessage[] = [...state.messages, { role: 'user', text: action.userText }]
@@ -230,15 +232,26 @@ function ChatView({ initial }: { initial: EventInfo }) {
             }
           />
         )
-      case 'region':
+      case 'region': {
+        const pickRegion = (sido: string, sigungu: string) =>
+          dispatch({ type: 'answer', slot: 'region', patch: { sido, sigungu }, userText: `${sido} ${sigungu}` })
+        if (!event.venueName.trim()) return <RegionAnswer key={key} onSubmit={pickRegion} />
         return (
-          <RegionAnswer
+          <PlaceAnswer
             key={key}
-            onSubmit={(sido, sigungu) =>
-              dispatch({ type: 'answer', slot: 'region', patch: { sido, sigungu }, userText: `${sido} ${sigungu}` })
+            venueName={event.venueName}
+            onRegion={pickRegion}
+            onPick={(place) =>
+              dispatch({
+                type: 'answer',
+                slot: 'region',
+                patch: { sido: place.sido, sigungu: place.sigungu, address: place.roadAddress || place.address },
+                userText: `${place.name} (${place.roadAddress || place.address})`,
+              })
             }
           />
         )
+      }
       case 'scheduledAt':
         return (
           <ScheduleAnswer

@@ -11,6 +11,7 @@ const ALLOWED_ROUTES: { method: string; path: RegExp }[] = [
   { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/ai\/read-event$/ },
   { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/ai\/interpret$/ },
   { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/conversations\/[0-9a-f-]{36}\/messages$/ },
+  { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/places\/search$/ },
 ]
 
 const SKIP_REQUEST_HEADERS = ['host', 'connection', 'origin', 'cookie', 'x-shop-client-ip', 'x-shop-proxy-secret', 'x-shop-client-session']

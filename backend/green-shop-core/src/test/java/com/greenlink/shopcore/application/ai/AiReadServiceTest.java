@@ -742,4 +742,20 @@ class AiReadServiceTest {
             () -> service.readEvent(SLUG, UNKNOWN_LINK, "1.1.1.1", USER)), ShopErrorCode.AI_RATE_LIMITED);
         verifyNoInteractions(reader, cipher);
     }
+
+    @Test
+    void 종류를_못_정했으면_장소_이름으로_결혼식_장례를_추정한다() {
+        givenBrandAndSetting(true, null);
+        given(cipher.decrypt("v1:cipher")).willReturn("sk-ant-plain-key-123456");
+        given(reader.read(any(AiCredentials.class), anyString(), any(LocalDate.class))).willReturn(
+            new EventReading("OTHER", "신도림 가상호텔 예식장", "", "", "", "", List.of(), Map.of()),
+            new EventReading("", "가상병원 장례식장", "", "", "", "", List.of(), Map.of()),
+            new EventReading("WEDDING", "가상병원 장례식장", "", "", "", "", List.of(), Map.of()),
+            new EventReading("OTHER", "가상 카페", "", "", "", "", List.of(), Map.of()));
+
+        assertThat(service.readEvent(SLUG, "신도림 가상호텔 예식장 1", "1.1.1.1", USER).kind()).isEqualTo(EventKind.WEDDING);
+        assertThat(service.readEvent(SLUG, "신도림 가상호텔 예식장 2", "1.1.1.1", USER).kind()).isEqualTo(EventKind.FUNERAL);
+        assertThat(service.readEvent(SLUG, "신도림 가상호텔 예식장 3", "1.1.1.1", USER).kind()).isEqualTo(EventKind.WEDDING);
+        assertThat(service.readEvent(SLUG, "신도림 가상호텔 예식장 4", "1.1.1.1", USER).kind()).isEqualTo(EventKind.OTHER);
+    }
 }
