@@ -47,8 +47,7 @@ public class ShopOrderHandOffService implements ShopOrderHandOffUseCase {
         "SHOPSVC_001", "온우림에서 이 브랜드 회사의 SHOP_ORDER 기능이 꺼져 있어요",
         "SHOPSVC_002", "꽃집이 주문을 받을 수 없어요 (영업 중지·노출 꺼짐·배송 지역 밖)",
         "SHOPSVC_003", "온우림 상품 금액이 주문 때와 달라요",
-        "SHOPSVC_005", "같은 주문번호가 다른 발주사로 이미 등록돼 있어요",
-        "SHOPSVC_006", "온우림 발주 규칙에 맞지 않아요 (장소·보내는 이·결혼식 예약 발송)");
+        "SHOPSVC_005", "같은 주문번호가 다른 발주사로 이미 등록돼 있어요");
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd");
     private static final DateTimeFormatter HOUR = DateTimeFormatter.ofPattern("HH");
     private static final DateTimeFormatter MINUTE = DateTimeFormatter.ofPattern("mm");

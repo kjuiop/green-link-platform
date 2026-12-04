@@ -115,20 +115,6 @@ class ShopOrderWriterTest {
     }
 
     @Test
-    void 온우림_발주_규칙_장소_보내는이_필수_결혼식은_예약발송_필수() {
-        for (PlaceShopOrderCommand bad : List.of(
-                with("장례식", " ", "OO 드림", "immediate", null, null),
-                with("장례식", "장소", null, "immediate", null, null),
-                with("결혼식", "장소", "OO 드림", "immediate", null, null),
-                with("결혼식", "장소", "OO 드림", "scheduled", null, null))) {
-            assertThatThrownBy(() -> writer.create(bad))
-                    .isInstanceOf(BusinessException.class)
-                    .extracting("errorCode").isEqualTo(ShopServiceErrorCode.ORDER_RULE_VIOLATED);
-        }
-        verify(createOrderUseCase, never()).createOrder(any());
-    }
-
-    @Test
     void 결혼식_예약발송과_받는분_휴대폰_없는_주문은_그대로_넘긴다() {
         stubVendorAvailable();
         OrderResult order = orderResult();
