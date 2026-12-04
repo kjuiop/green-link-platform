@@ -757,6 +757,23 @@ class ShopSecurityRulesTest {
     }
 
     @Test
+    void 받는_분_휴대폰_없이_행사_정보와_함께_주문하고_대화에_주문을_잇는다() throws Exception {
+        when(orderUseCase.place(eq("ai-flower"), any(), anyString(), any())).thenReturn(order());
+        String body = ORDER_BODY.replace("\"receiverPhone\":\"010-9999-8888\",", "")
+            .replace("\"items\"", "\"placeName\":\"가상장례식장\",\"sido\":\"서울\",\"sigungu\":\"구로구\",\"eventKind\":\"FUNERAL\",\"memo\":\"빈소 3호\",\"items\"");
+
+        mvc.perform(post("/api/shop/brands/ai-flower/orders").contentType(MediaType.APPLICATION_JSON)
+                .header("X-Wreath-Conversation", "0f8fad5b-d9cb-469f-a165-70867728950e").content(body))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.receiverPhone").doesNotExist());
+
+        verify(orderUseCase).place(eq("ai-flower"), argThat(c -> c.receiverPhone() == null && "가상장례식장".equals(c.placeName())
+            && "FUNERAL".equals(c.eventKind()) && "빈소 3호".equals(c.memo())), anyString(), any());
+        verify(conversationLogUseCase).recordOrder(eq("ai-flower"), eq("0f8fad5b-d9cb-469f-a165-70867728950e"), any(),
+            eq("S-20261202-ABC234"), eq(120000L));
+    }
+
+    @Test
     void 고객_주문_접수는_본문이_올바르지_않으면_400이다() throws Exception {
         mvc.perform(post("/api/shop/brands/ai-flower/orders").contentType(MediaType.APPLICATION_JSON)
             .content("{\"items\":[]}")).andExpect(status().isBadRequest());

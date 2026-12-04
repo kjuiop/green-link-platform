@@ -15,6 +15,11 @@ public class ShopOrder {
     private static final int NAME_MAX = 50;
     private static final int ADDRESS_MAX = 200;
     private static final int RIBBON_MAX = 100;
+    private static final int PLACE_MAX = 100;
+    private static final int SIDO_MAX = 20;
+    private static final int SIGUNGU_MAX = 30;
+    private static final int MEMO_MAX = 500;
+    private static final java.util.Set<String> EVENT_KINDS = java.util.Set.of("FUNERAL", "WEDDING", "OTHER");
     private static final Pattern PHONE = Pattern.compile("^01[016789]\\d{7,8}$");
 
     private Long id;
@@ -92,17 +97,26 @@ public class ShopOrder {
     private static ShopOrderDetails normalize(ShopOrderDetails d, LocalDateTime now) {
         String ordererPhone = normalizePhone(d.ordererPhone());
         String receiverPhone = normalizePhone(d.receiverPhone());
-        if (!PHONE.matcher(ordererPhone).matches() || !PHONE.matcher(receiverPhone).matches()) {
+        // 받는 분 휴대폰은 선택(근조는 상주 번호를 모르는 경우가 많다). 적었으면 형식을 본다
+        if (!PHONE.matcher(ordererPhone).matches() || (!receiverPhone.isEmpty() && !PHONE.matcher(receiverPhone).matches())) {
             throw new ShopBusinessException(ShopErrorCode.ORDER_INFO_INVALID);
         }
+        String eventKind = optional(d.eventKind(), 20);
+        if (eventKind != null && !EVENT_KINDS.contains(eventKind)) {
+            throw new ShopBusinessException(ShopErrorCode.ORDER_INFO_INVALID);
+        }
+        String sido = optional(d.sido(), SIDO_MAX);
         if (d.deliveryAt() == null || !d.deliveryAt().isAfter(now)) {
             throw new ShopBusinessException(ShopErrorCode.ORDER_DELIVERY_AT_INVALID);
         }
         return new ShopOrderDetails(
             required(d.ordererName(), NAME_MAX), ordererPhone,
-            required(d.receiverName(), NAME_MAX), receiverPhone,
+            required(d.receiverName(), NAME_MAX), receiverPhone.isEmpty() ? null : receiverPhone,
             required(d.deliveryAddress(), ADDRESS_MAX), optional(d.deliveryAddressDetail(), ADDRESS_MAX),
-            d.deliveryAt(), optional(d.ribbonLeft(), RIBBON_MAX), optional(d.ribbonRight(), RIBBON_MAX));
+            d.deliveryAt(), optional(d.ribbonLeft(), RIBBON_MAX), optional(d.ribbonRight(), RIBBON_MAX),
+            optional(d.placeName(), PLACE_MAX),
+            sido == null ? null : com.greenlink.shopcore.domain.vendorregion.model.RegionNames.normalizeSido(sido),
+            optional(d.sigungu(), SIGUNGU_MAX), eventKind, optional(d.memo(), MEMO_MAX));
     }
 
     private static void validateItems(List<ShopOrderItem> items) {

@@ -65,7 +65,8 @@ public class ConversationLogService implements ConversationLogUseCase {
                 ConversationStage stage = parse(ConversationStage.class, m == null ? null : m.stage());
                 ConversationRole role = parse(ConversationRole.class, m == null ? null : m.role());
                 String text = m == null ? null : clean(m.text(), MAX_MESSAGE_LENGTH);
-                if (stage != null && role != null && text != null) {
+                // SYSTEM 은 서버 기록(주문 접수 등) 전용
+                if (stage != null && role != null && role != ConversationRole.SYSTEM && text != null) {
                     logs.add(new ConversationLog(null, brandId.get(), conversationId, userKey, stage, role,
                         messageKind(m.kind()), text, null, null, now));
                 }
@@ -95,6 +96,25 @@ public class ConversationLogService implements ConversationLogUseCase {
                 LocalDateTime.now(clock))));
         } catch (RuntimeException e) {
             log.warn("conversation.log.failed kind={} reason={}", kind, e.toString());
+        }
+    }
+
+    @Override
+    public void recordOrder(String slug, String conversationId, String userKey, String orderNo, long totalAmount) {
+        try {
+            if (!recordable(conversationId, userKey) || orderNo == null || orderNo.isBlank()) {
+                return;
+            }
+            Optional<Long> brandId = brandId(slug);
+            if (brandId.isEmpty()) {
+                return;
+            }
+            String detail = "{\"orderNo\":\"" + orderNo + "\",\"totalAmount\":" + totalAmount + "}";
+            repository.saveAll(List.of(new ConversationLog(null, brandId.get(), conversationId, userKey,
+                ConversationStage.ORDER, ConversationRole.SYSTEM, ConversationLogKind.ORDER, "주문 접수 " + orderNo,
+                detail, orderNo, LocalDateTime.now(clock))));
+        } catch (RuntimeException e) {
+            log.warn("conversation.log.failed kind=ORDER reason={}", e.toString());
         }
     }
 

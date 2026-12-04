@@ -40,11 +40,16 @@ export interface AdminOrderDetail {
   ordererName: string
   ordererPhone: string
   receiverName: string
-  receiverPhone: string
+  receiverPhone: string | null
   deliveryAddress: string
   deliveryAddressDetail: string | null
   ribbonLeft: string | null
   ribbonRight: string | null
+  placeName: string | null
+  sido: string | null
+  sigungu: string | null
+  eventKind: 'FUNERAL' | 'WEDDING' | 'OTHER' | null
+  memo: string | null
   items: AdminOrderItem[]
 }
 

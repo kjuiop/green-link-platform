@@ -49,7 +49,7 @@ export default function LookupPage() {
           <input
             value={orderNo}
             onChange={(e) => setOrderNo(e.target.value)}
-            placeholder="예) W2611290001"
+            placeholder="예) S-20261204-ABC234"
             autoCapitalize="characters"
             className={inputClass}
           />

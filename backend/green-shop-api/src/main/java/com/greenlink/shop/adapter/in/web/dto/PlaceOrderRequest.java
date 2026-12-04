@@ -16,19 +16,24 @@ public record PlaceOrderRequest(
     @NotBlank @Size(max = 50) String ordererName,
     @NotBlank @Size(max = 20) String ordererPhone,
     @NotBlank @Size(max = 50) String receiverName,
-    @NotBlank @Size(max = 20) String receiverPhone,
+    @Size(max = 20) String receiverPhone,
     @NotBlank @Size(max = 200) String deliveryAddress,
     @Size(max = 200) String deliveryAddressDetail,
     @NotNull LocalDateTime deliveryAt,
     @Size(max = 100) String ribbonLeft,
     @Size(max = 100) String ribbonRight,
+    @Size(max = 100) String placeName,
+    @Size(max = 20) String sido,
+    @Size(max = 30) String sigungu,
+    @Size(max = 20) String eventKind,
+    @Size(max = 500) String memo,
     @NotEmpty @Size(max = 10) List<@Valid @NotNull Item> items
 ) {
     public record Item(@NotNull Long productId, @Min(1) @Max(99) int quantity) {}
 
     public PlaceOrderCommand toCommand() {
         return new PlaceOrderCommand(ordererName, ordererPhone, receiverName, receiverPhone, deliveryAddress,
-            deliveryAddressDetail, deliveryAt, ribbonLeft, ribbonRight,
+            deliveryAddressDetail, deliveryAt, ribbonLeft, ribbonRight, placeName, sido, sigungu, eventKind, memo,
             items.stream().map(i -> new PlaceOrderCommand.Line(i.productId(), i.quantity())).toList());
     }
 

@@ -9,8 +9,8 @@ import { parseNaturalDate } from '@/lib/naturalDate'
 import { parsePreference, type PreferenceIntent } from '@/lib/preferenceParser'
 import { orderStore } from '@/lib/draft/draftStore'
 import { authStore } from '@/lib/auth/authStore'
-import { samePhone } from '@/lib/format'
 import { calcPoints } from '@/lib/points'
+import { emptyEvent } from '@/lib/event'
 import { REGION_TABLE } from '@/lib/regionTable'
 import type {
   PlaceOption,
@@ -18,6 +18,7 @@ import type {
   EventKind,
   Member,
   Order,
+  OrderStatus,
   Product,
   ProductCategory,
   ReadInput,
@@ -257,15 +258,6 @@ export async function listVendors(sido: string, sigungu: string): Promise<Vendor
     .sort((a, b) => a.minPrice - b.minPrice || a.name.localeCompare(b.name, 'ko'))
 }
 
-function newOrderNo(): string {
-  const now = new Date()
-  const yy = String(now.getFullYear()).slice(2)
-  const mm = String(now.getMonth() + 1).padStart(2, '0')
-  const dd = String(now.getDate()).padStart(2, '0')
-  const seq = String(Math.floor(Math.random() * 10000)).padStart(4, '0')
-  return `W${yy}${mm}${dd}${seq}`
-}
-
 export async function loginWithKakao(): Promise<Member> {
   await delay(700)
   authStore.set(MOCK_MEMBER)
@@ -293,31 +285,144 @@ export function attachOrderToMember(orderNo: string, member: Member) {
   )
 }
 
+interface OrderResponse {
+  orderNo: string
+  status: string
+  totalAmount: number
+  expiresAt: string
+  createdAt: string
+  deliveryAt: string
+  receiverName: string
+  deliveryAddress: string
+  deliveryAddressDetail: string | null
+  ribbonLeft: string | null
+  ribbonRight: string | null
+  ordererName: string
+  placeName: string | null
+  sido: string | null
+  sigungu: string | null
+  eventKind: string | null
+  memo: string | null
+  items: { name: string; vendorName: string; quantity: number; unitPrice: number; lineAmount: number }[]
+}
+
+/** shop 주문 오류 코드 → 고객 문구. 모르는 코드는 서버 메시지 */
+const ORDER_ERRORS: Record<string, string> = {
+  SHOP_ORDER_001: '받는 분·보내는 분 정보와 주소를 확인해 주세요.',
+  SHOP_ORDER_003: '이 상품은 지금 주문할 수 없어요. 꽃집을 다시 골라 주세요.',
+  SHOP_ORDER_005: '배송 일시를 지금 이후로 골라 주세요.',
+  SHOP_ORDER_006: '요청이 너무 많아요. 잠시 후 다시 시도해 주세요.',
+}
+
+const toOrderStatus = (status: string): OrderStatus => (status === 'EXPIRED' ? 'EXPIRED' : 'PAYMENT_PENDING')
+
+async function postOrderApi(path: string, body: unknown): Promise<Response> {
+  try {
+    return await fetch(`/api/shop/brands/${BRAND_SLUG}/${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', [CONVERSATION_HEADER]: conversationId() },
+      body: JSON.stringify(body),
+    })
+  } catch {
+    throw new ApiError(0, null, '네트워크 연결을 확인해 주세요.')
+  }
+}
+
+async function orderError(res: Response, fallback: string): Promise<ApiError> {
+  const body = (await res.json().catch(() => null)) as { code?: string; message?: string } | null
+  const code = body?.code ?? null
+  return new ApiError(res.status, code, (code && ORDER_ERRORS[code]) || body?.message || fallback)
+}
+
+/**
+ * shop 에 주문을 저장한다(결제 대기, 결제 연동 전). 완료 화면·내 주문용으로 브라우저에도 사본을 둔다.
+ * 배송 완료 사진은 보내는 분(주문자) 휴대폰으로 간다. 받는 분 휴대폰은 선택.
+ */
 export async function createOrder(input: CreateOrderInput): Promise<Order> {
-  await delay(800)
+  const { event, form, vendor, product } = input
+  const res = await postOrderApi('orders', {
+    ordererName: form.senderName.trim(),
+    ordererPhone: form.senderPhone,
+    receiverName: form.receiverName.trim(),
+    receiverPhone: form.receiverPhone.trim() || null,
+    deliveryAddress: form.address.trim(),
+    deliveryAddressDetail: form.addressDetail.trim() || null,
+    deliveryAt: `${form.deliveryAt.slice(0, 16)}:00`,
+    ribbonLeft: form.ribbonLeft.trim() || form.senderName.trim(),
+    ribbonRight: form.ribbonRight.trim(),
+    placeName: form.placeName.trim() || null,
+    sido: event.sido || null,
+    sigungu: event.sigungu || null,
+    eventKind: event.kind,
+    memo: form.memo.trim() || null,
+    items: [{ productId: Number(product.id), quantity: 1 }],
+  })
+  if (!res.ok) throw await orderError(res, '주문을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.')
+  const saved = (await res.json()) as OrderResponse
   const member = authStore.getSnapshot()
   const order: Order = {
-    orderNo: newOrderNo(),
-    createdAt: new Date().toISOString(),
-    event: input.event,
-    form: input.form,
-    vendorId: input.vendor.id,
-    vendorName: input.vendor.name,
-    vendorPhone: input.vendor.phone,
-    productId: input.product.id,
-    productName: input.product.name,
-    amount: input.product.price,
-    status: 'RECEIVED',
-    ...(member && { memberId: member.id, earnedPoints: calcPoints(input.product.price) }),
+    orderNo: saved.orderNo,
+    createdAt: saved.createdAt,
+    event,
+    form,
+    vendorId: vendor.id,
+    vendorName: vendor.name,
+    vendorPhone: vendor.phone,
+    productId: product.id,
+    productName: product.name,
+    amount: saved.totalAmount,
+    status: toOrderStatus(saved.status),
+    expiresAt: saved.expiresAt,
+    ...(member && { memberId: member.id, earnedPoints: calcPoints(saved.totalAmount) }),
   }
   orderStore.set([order, ...orderStore.getSnapshot()])
   return order
 }
 
+/** 서버 주문 → 화면용. 조회 응답에는 휴대폰·꽃집 ID 가 없다(개인정보·내부 정보) */
+function fromOrderResponse(o: OrderResponse): Order {
+  const item = o.items[0]
+  const kind: EventKind = o.eventKind === 'FUNERAL' || o.eventKind === 'WEDDING' ? o.eventKind : 'OTHER'
+  return {
+    orderNo: o.orderNo,
+    createdAt: o.createdAt,
+    event: {
+      ...emptyEvent('MANUAL'),
+      kind,
+      venueName: o.placeName ?? '',
+      address: o.deliveryAddress,
+      sido: o.sido ?? '',
+      sigungu: o.sigungu ?? '',
+      scheduledAt: '',
+    },
+    form: {
+      ribbonLeft: o.ribbonLeft ?? '',
+      ribbonRight: o.ribbonRight ?? '',
+      senderName: o.ordererName,
+      senderPhone: '',
+      memo: o.memo ?? '',
+      placeName: o.placeName ?? '',
+      address: o.deliveryAddress,
+      addressDetail: o.deliveryAddressDetail ?? '',
+      deliveryAt: o.deliveryAt.slice(0, 16),
+      receiverName: o.receiverName,
+      receiverPhone: '',
+    },
+    vendorId: '',
+    vendorName: item?.vendorName ?? '',
+    vendorPhone: '',
+    productId: '',
+    productName: item?.name ?? '',
+    amount: o.totalAmount,
+    status: toOrderStatus(o.status),
+    expiresAt: o.expiresAt,
+  }
+}
+
+/** 주문번호 + 주문자 휴대폰으로 shop 주문을 찾는다. 없으면 null */
 export async function lookupOrder(orderNo: string, phone: string): Promise<Order | null> {
-  await delay(600)
-  const found = orderStore
-    .getSnapshot()
-    .find((o) => o.orderNo === orderNo.trim().toUpperCase() && samePhone(o.form.senderPhone, phone))
-  return found ?? null
+  const res = await postOrderApi('orders/lookup', { orderNo: orderNo.trim().toUpperCase(), phone })
+  if (res.status === 404) return null
+  if (!res.ok) throw await orderError(res, '주문을 조회하지 못했어요. 잠시 후 다시 시도해 주세요.')
+  return fromOrderResponse((await res.json()) as OrderResponse)
 }

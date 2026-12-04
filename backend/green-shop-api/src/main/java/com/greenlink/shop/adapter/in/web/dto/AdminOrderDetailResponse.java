@@ -11,7 +11,8 @@ public record AdminOrderDetailResponse(Long id, String orderNo, String status, l
                                        LocalDateTime createdAt, LocalDateTime expiresAt, LocalDateTime deliveryAt,
                                        String ordererName, String ordererPhone, String receiverName,
                                        String receiverPhone, String deliveryAddress, String deliveryAddressDetail,
-                                       String ribbonLeft, String ribbonRight, List<Item> items) {
+                                       String ribbonLeft, String ribbonRight, String placeName, String sido,
+                                       String sigungu, String eventKind, String memo, List<Item> items) {
 
     public record Item(String name, String vendorName, int quantity, long unitPrice, long onurimPrice, long lineAmount) {
         static Item from(ShopOrderItem i) {
@@ -25,6 +26,7 @@ public record AdminOrderDetailResponse(Long id, String orderNo, String status, l
         return new AdminOrderDetailResponse(o.getId(), o.getOrderNo(), o.getStatus().name(), o.getTotalAmount(),
             o.getCreatedAt(), o.getExpiresAt(), d.deliveryAt(), d.ordererName(), d.ordererPhone(), d.receiverName(),
             d.receiverPhone(), d.deliveryAddress(), d.deliveryAddressDetail(), d.ribbonLeft(), d.ribbonRight(),
+            d.placeName(), d.sido(), d.sigungu(), d.eventKind(), d.memo(),
             o.getItems().stream().map(Item::from).toList());
     }
 }

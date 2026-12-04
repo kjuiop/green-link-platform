@@ -62,6 +62,33 @@ class ConversationLogServiceTest {
         given(rateLimiter.tryAcquire(Bucket.CONVERSATION_LOG, IP)).willReturn(true);
     }
 
+    @Test
+    void 주문_접수는_SYSTEM_한_줄로_주문번호와_함께_남긴다() {
+        service.recordOrder(SLUG, CONV, USER, "S-20261204-ABC234", 70000);
+
+        ConversationLog log = saved().getFirst();
+        assertThat(log.kind()).isEqualTo(com.greenlink.shopcore.domain.conversation.model.ConversationLogKind.ORDER);
+        assertThat(log.role()).isEqualTo(com.greenlink.shopcore.domain.conversation.model.ConversationRole.SYSTEM);
+        assertThat(log.orderNo()).isEqualTo("S-20261204-ABC234");
+        assertThat(log.detail()).contains("\"totalAmount\":70000");
+    }
+
+    @Test
+    void 주문_접수_기록은_대화_ID나_사용자_키가_없으면_남기지_않는다() {
+        service.recordOrder(SLUG, null, USER, "S-1", 1);
+        service.recordOrder(SLUG, CONV, null, "S-1", 1);
+
+        org.mockito.Mockito.verifyNoInteractions(repository);
+    }
+
+    @Test
+    void 클라이언트는_SYSTEM_메시지를_남길_수_없다() {
+        service.recordMessages(SLUG, CONV, USER, IP, List.of(
+            new com.greenlink.shopcore.application.conversation.dto.ConversationMessageCommand("ORDER", "SYSTEM", null, "주문 접수 위조")));
+
+        org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).saveAll(org.mockito.ArgumentMatchers.any());
+    }
+
     @SuppressWarnings("unchecked")
     private List<ConversationLog> saved() {
         ArgumentCaptor<List<ConversationLog>> captor = ArgumentCaptor.forClass(List.class);

@@ -59,6 +59,7 @@ public class ShopOrderJpaEntity {
     @Column(name = "receiver_name", nullable = false, length = 50)
     private String receiverName;
 
+    /** 받는 분 휴대폰은 선택. 기존 NOT NULL 컬럼을 그대로 쓰려고 없으면 빈 문자열로 저장한다(도메인은 null). */
     @Column(name = "receiver_phone", nullable = false, length = 20)
     private String receiverPhone;
 
@@ -76,6 +77,21 @@ public class ShopOrderJpaEntity {
 
     @Column(name = "ribbon_right", length = 100)
     private String ribbonRight;
+
+    @Column(name = "place_name", length = 100)
+    private String placeName;
+
+    @Column(length = 20)
+    private String sido;
+
+    @Column(length = 30)
+    private String sigungu;
+
+    @Column(name = "event_kind", length = 20)
+    private String eventKind;
+
+    @Column(length = 500)
+    private String memo;
 
     @Column(name = "total_amount", nullable = false)
     private long totalAmount;
@@ -115,12 +131,17 @@ public class ShopOrderJpaEntity {
         this.ordererName = d.ordererName();
         this.ordererPhone = d.ordererPhone();
         this.receiverName = d.receiverName();
-        this.receiverPhone = d.receiverPhone();
+        this.receiverPhone = d.receiverPhone() == null ? "" : d.receiverPhone();
         this.deliveryAddress = d.deliveryAddress();
         this.deliveryAddressDetail = d.deliveryAddressDetail();
         this.deliveryAt = d.deliveryAt();
         this.ribbonLeft = d.ribbonLeft();
         this.ribbonRight = d.ribbonRight();
+        this.placeName = d.placeName();
+        this.sido = d.sido();
+        this.sigungu = d.sigungu();
+        this.eventKind = d.eventKind();
+        this.memo = d.memo();
         this.totalAmount = o.getTotalAmount();
         this.expiresAt = o.getExpiresAt();
         if (this.id == null && this.items.isEmpty()) {
@@ -130,8 +151,10 @@ public class ShopOrderJpaEntity {
 
     ShopOrder toDomain() {
         return ShopOrder.restore(id, version, orderNo, brandId, companyId, status,
-            new ShopOrderDetails(ordererName, ordererPhone, receiverName, receiverPhone,
-                deliveryAddress, deliveryAddressDetail, deliveryAt, ribbonLeft, ribbonRight),
+            new ShopOrderDetails(ordererName, ordererPhone, receiverName,
+                receiverPhone == null || receiverPhone.isEmpty() ? null : receiverPhone,
+                deliveryAddress, deliveryAddressDetail, deliveryAt, ribbonLeft, ribbonRight,
+                placeName, sido, sigungu, eventKind, memo),
             totalAmount, expiresAt, createdAt,
             items.stream().map(ShopOrderItemJpaEntity::toDomain).toList());
     }

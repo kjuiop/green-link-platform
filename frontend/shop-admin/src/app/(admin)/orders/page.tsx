@@ -28,6 +28,7 @@ import {
 
 const SELECT_CLASS = 'h-8 rounded-md border border-gray-200 bg-white px-2 text-sm'
 const PAGE_SIZE = 20
+const EVENT_KIND_LABEL = { FUNERAL: '근조', WEDDING: '결혼', OTHER: '기타' } as const
 
 const won = (n: number) => `${n.toLocaleString('ko-KR')}원`
 
@@ -336,13 +337,24 @@ export default function OrdersPage() {
                   <InfoRow label="결제 만료">{dateTime(detail.expiresAt)}</InfoRow>
                   <InfoRow label="배송일시">{dateTime(detail.deliveryAt)}</InfoRow>
                   <InfoRow label="주문자">{detail.ordererName} · {phone(detail.ordererPhone)}</InfoRow>
-                  <InfoRow label="받는 분">{detail.receiverName} · {phone(detail.receiverPhone)}</InfoRow>
+                  <InfoRow label="받는 분">
+                    {detail.receiverName}
+                    {detail.receiverPhone ? ` · ${phone(detail.receiverPhone)}` : ' · 휴대폰 없음'}
+                  </InfoRow>
+                  {detail.eventKind && <InfoRow label="행사">{EVENT_KIND_LABEL[detail.eventKind]}</InfoRow>}
+                  {detail.placeName && <InfoRow label="장소">{detail.placeName}</InfoRow>}
+                  {detail.sido && (
+                    <InfoRow label="지역">
+                      {detail.sido} {detail.sigungu ?? ''}
+                    </InfoRow>
+                  )}
                   <InfoRow label="배송지">
                     {detail.deliveryAddress}
                     {detail.deliveryAddressDetail ? ` ${detail.deliveryAddressDetail}` : ''}
                   </InfoRow>
                   <InfoRow label="리본 왼쪽">{detail.ribbonLeft || '-'}</InfoRow>
                   <InfoRow label="리본 오른쪽">{detail.ribbonRight || '-'}</InfoRow>
+                  {detail.memo && <InfoRow label="요청 사항">{detail.memo}</InfoRow>}
                 </dl>
 
                 <div>

@@ -18,4 +18,7 @@ public interface ConversationLogUseCase {
     /** 서버가 직접 남기는 AI 요청 기록. input: 고객 원문, detail: 응답(JSON) 또는 실패 코드. */
     void recordAi(String slug, String conversationId, String userKey, ConversationStage stage, ConversationLogKind kind,
                   String input, String detail);
+
+    /** 주문 접수 한 줄(대화와 주문을 잇는다). order_no 컬럼에 주문번호를 남긴다. */
+    void recordOrder(String slug, String conversationId, String userKey, String orderNo, long totalAmount);
 }
