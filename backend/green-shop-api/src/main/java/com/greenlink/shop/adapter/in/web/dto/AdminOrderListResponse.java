@@ -12,7 +12,7 @@ public record AdminOrderListResponse(List<Row> items, long total, int page, int 
     public record Row(Long id, String orderNo, String status, LocalDateTime createdAt, LocalDateTime deliveryAt,
                       String ordererName, String receiverName, long totalAmount, String vendorName,
                       String itemSummary, String onurimStatus, boolean delayed) {
-        static Row from(ShopOrder o, LocalDateTime now) {
+        public static Row from(ShopOrder o, LocalDateTime now) {
             List<ShopOrderItem> items = o.getItems();
             ShopOrderItem first = items.get(0);
             String summary = items.size() == 1 ? first.getName() : first.getName() + " 외 " + (items.size() - 1) + "건";

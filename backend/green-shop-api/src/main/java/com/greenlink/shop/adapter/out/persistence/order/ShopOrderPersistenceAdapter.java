@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -62,7 +63,29 @@ class ShopOrderPersistenceAdapter implements ShopOrderRepository {
 
     @Override
     public ShopOrderPage search(Long brandId, ShopOrderSearch search, int page, int size) {
-        Specification<ShopOrderJpaEntity> spec = (root, query, cb) -> {
+        Page<ShopOrderJpaEntity> result = jpaRepository.findAll(searchSpec(brandId, search),
+            PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id"))));
+        return new ShopOrderPage(result.getContent().stream().map(ShopOrderJpaEntity::toDomain).toList(),
+            result.getTotalElements(), page, size);
+    }
+
+    @Override
+    public long count(Long brandId, ShopOrderSearch search) {
+        return jpaRepository.count(searchSpec(brandId, search));
+    }
+
+    @Override
+    public long countCreatedSince(Long brandId, LocalDateTime from) {
+        return jpaRepository.countByBrandIdAndCreatedAtGreaterThanEqual(brandId, from);
+    }
+
+    @Override
+    public long sumAmountCreatedSince(Long brandId, LocalDateTime from, Collection<ShopOrderStatus> statuses) {
+        return jpaRepository.sumAmountCreatedSince(brandId, from, statuses);
+    }
+
+    private static Specification<ShopOrderJpaEntity> searchSpec(Long brandId, ShopOrderSearch search) {
+        return (root, query, cb) -> {
             List<Predicate> where = new ArrayList<>();
             where.add(cb.equal(root.get("brandId"), brandId));
             if (search.status() != null) {
@@ -84,10 +107,6 @@ class ShopOrderPersistenceAdapter implements ShopOrderRepository {
             }
             return cb.and(where.toArray(new Predicate[0]));
         };
-        Page<ShopOrderJpaEntity> result = jpaRepository.findAll(spec,
-            PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id"))));
-        return new ShopOrderPage(result.getContent().stream().map(ShopOrderJpaEntity::toDomain).toList(),
-            result.getTotalElements(), page, size);
     }
 
     private static String contains(String raw) {
