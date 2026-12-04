@@ -6,11 +6,16 @@ import com.greenlink.shopcore.application.order.usecase.ShopOrderManagementUseCa
 import com.greenlink.shopcore.application.order.usecase.ShopOrderProgressUseCase;
 import com.greenlink.shopcore.domain.order.model.ShopOrder;
 import com.greenlink.shopcore.domain.order.model.ShopOrderPage;
+import com.greenlink.shopcore.domain.order.model.ShopOrderProgressFilter;
+import com.greenlink.shopcore.domain.order.model.ShopOrderSearch;
 import com.greenlink.shopcore.domain.order.model.ShopOrderStatus;
 import com.greenlink.shopcore.domain.order.port.ShopOrderRepository;
 import com.greenlink.shopcore.global.exception.ShopBusinessException;
 import com.greenlink.shopcore.global.exception.ShopErrorCode;
 import org.springframework.stereotype.Service;
+
+import java.time.Clock;
+import java.time.LocalDateTime;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -21,22 +26,25 @@ public class ShopOrderManagementService implements ShopOrderManagementUseCase {
     private final ShopOrderRepository orderRepository;
     private final BrandAccessUseCase brandAccess;
     private final ShopOrderProgressUseCase progress;
+    private final Clock clock;
 
     public ShopOrderManagementService(ShopOrderRepository orderRepository, BrandAccessUseCase brandAccess,
-                                      ShopOrderProgressUseCase progress) {
+                                      ShopOrderProgressUseCase progress, Clock clock) {
         this.orderRepository = orderRepository;
         this.brandAccess = brandAccess;
         this.progress = progress;
+        this.clock = clock;
     }
 
     @Override
     @Transactional(readOnly = true)
-    public ShopOrderPage list(ManagementActor actor, Long brandId, ShopOrderStatus status, String keyword,
-                              int page, int size) {
+    public ShopOrderPage list(ManagementActor actor, Long brandId, ShopOrderStatus status,
+                              ShopOrderProgressFilter progressFilter, String keyword, int page, int size) {
         requireAccess(actor, brandId);
         int safePage = Math.max(page, 0);
         int safeSize = Math.min(Math.max(size, 1), MAX_SIZE);
-        return orderRepository.search(brandId, status, keyword, safePage, safeSize);
+        return orderRepository.search(brandId,
+            new ShopOrderSearch(status, progressFilter, keyword, LocalDateTime.now(clock)), safePage, safeSize);
     }
 
     @Override

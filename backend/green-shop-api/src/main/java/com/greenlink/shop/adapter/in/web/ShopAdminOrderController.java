@@ -5,6 +5,7 @@ import com.greenlink.shop.adapter.in.web.dto.AdminOrderListResponse;
 import com.greenlink.shop.security.ShopPrincipal;
 import com.greenlink.shopcore.application.order.usecase.ShopOrderHandOffUseCase;
 import com.greenlink.shopcore.application.order.usecase.ShopOrderManagementUseCase;
+import com.greenlink.shopcore.domain.order.model.ShopOrderProgressFilter;
 import com.greenlink.shopcore.domain.order.model.ShopOrderStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -38,12 +39,13 @@ public class ShopAdminOrderController {
     @GetMapping
     public AdminOrderListResponse list(@PathVariable Long brandId,
                                        @RequestParam(required = false) ShopOrderStatus status,
+                                       @RequestParam(required = false) ShopOrderProgressFilter progress,
                                        @RequestParam(required = false) String keyword,
                                        @RequestParam(defaultValue = "0") int page,
                                        @RequestParam(defaultValue = "20") int size,
                                        @AuthenticationPrincipal ShopPrincipal principal) {
         return AdminOrderListResponse.from(
-            managementUseCase.list(principal.toActor(), brandId, status, keyword, page, size), now());
+            managementUseCase.list(principal.toActor(), brandId, status, progress, keyword, page, size), now());
     }
 
     @GetMapping("/{orderId}")

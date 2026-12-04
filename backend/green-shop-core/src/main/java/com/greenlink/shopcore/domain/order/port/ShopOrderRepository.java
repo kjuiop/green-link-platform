@@ -2,6 +2,7 @@ package com.greenlink.shopcore.domain.order.port;
 
 import com.greenlink.shopcore.domain.order.model.ShopOrder;
 import com.greenlink.shopcore.domain.order.model.ShopOrderPage;
+import com.greenlink.shopcore.domain.order.model.ShopOrderSearch;
 import com.greenlink.shopcore.domain.order.model.ShopOrderStatus;
 
 import java.time.LocalDateTime;
@@ -13,7 +14,7 @@ public interface ShopOrderRepository {
     Optional<ShopOrder> findByBrandIdAndOrderNo(Long brandId, String orderNo);
     Optional<ShopOrder> findByIdAndBrandId(Long id, Long brandId);
     /** 브랜드 안에서 최신순. status·keyword는 없으면 조건에서 뺀다. keyword는 주문번호·주문자명·주문자 휴대폰 부분 일치. */
-    ShopOrderPage search(Long brandId, ShopOrderStatus status, String keyword, int page, int size);
+    ShopOrderPage search(Long brandId, ShopOrderSearch search, int page, int size);
     boolean existsByBrandIdAndOrderNo(Long brandId, String orderNo);
     /** 결제대기이면서 만료 시각이 지난 주문. 한 번에 최대 500건. */
     List<ShopOrder> findPendingExpired(LocalDateTime now);

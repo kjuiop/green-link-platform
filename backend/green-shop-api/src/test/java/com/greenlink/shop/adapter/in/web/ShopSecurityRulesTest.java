@@ -826,10 +826,10 @@ class ShopSecurityRulesTest {
     @Test
     void 운영자_주문_목록은_연락처_없이_요약만_내려주고_필터를_전달한다() throws Exception {
         var page = new com.greenlink.shopcore.domain.order.model.ShopOrderPage(List.of(order()), 1, 0, 20);
-        when(orderManagementUseCase.list(any(), eq(1L), eq(com.greenlink.shopcore.domain.order.model.ShopOrderStatus.EXPIRED),
-            eq("홍"), eq(0), eq(20))).thenReturn(page);
+        when(orderManagementUseCase.list(any(), eq(1L), eq(com.greenlink.shopcore.domain.order.model.ShopOrderStatus.ORDERED),
+            eq(com.greenlink.shopcore.domain.order.model.ShopOrderProgressFilter.ATTENTION), eq("홍"), eq(0), eq(20))).thenReturn(page);
 
-        mvc.perform(get("/api/brands/1/orders?status=EXPIRED&keyword=홍").header("Authorization", partnerAdmin()))
+        mvc.perform(get("/api/brands/1/orders?status=ORDERED&progress=ATTENTION&keyword=홍").header("Authorization", partnerAdmin()))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.total").value(1))
             .andExpect(jsonPath("$.items[0].orderNo").value("S-20261202-ABC234"))

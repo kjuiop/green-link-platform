@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -21,7 +22,11 @@ import type { Brand } from '@/types/brand'
 import {
   ONURIM_PROGRESS_LABEL,
   ORDER_STATUS_LABEL,
+  ORDER_PROGRESS_OPTIONS,
   ORDER_STATUS_OPTIONS,
+  parseOrderProgress,
+  parseOrderStatus,
+  type OrderProgressFilter,
   type AdminOrderDetail,
   type AdminOrderPage,
   type OrderStatusFilter,
@@ -87,13 +92,24 @@ function InfoRow({ label, children }: { label: string; children: React.ReactNode
 }
 
 export default function OrdersPage() {
+  return (
+    <Suspense>
+      <OrdersView />
+    </Suspense>
+  )
+}
+
+/** ?status=·?progress= 로 필터를 걸어 들어올 수 있다(대시보드 카드) */
+function OrdersView() {
   const { session } = useSession()
+  const searchParams = useSearchParams()
 
   const [brands, setBrands] = useState<Brand[] | null>(null)
   const [brandsError, setBrandsError] = useState(false)
   const [brandId, setBrandId] = useState<number | null>(null)
 
-  const [status, setStatus] = useState<OrderStatusFilter>('ALL')
+  const [status, setStatus] = useState<OrderStatusFilter>(() => parseOrderStatus(searchParams.get('status')))
+  const [progress, setProgress] = useState<OrderProgressFilter>(() => parseOrderProgress(searchParams.get('progress')))
   const [keywordInput, setKeywordInput] = useState('')
   const [keyword, setKeyword] = useState('')
   const [page, setPage] = useState(0)
@@ -116,16 +132,20 @@ export default function OrdersPage() {
       .then((result) => {
         if (cancelled) return
         setBrands(result)
-        setBrandId((current) => current ?? result[0]?.id ?? null)
+        const wanted = Number(searchParams.get('brandId'))
+        const initial = result.find((b) => b.id === wanted)?.id ?? result[0]?.id ?? null
+        setBrandId((current) => current ?? initial)
       })
       .catch(() => { if (!cancelled) setBrandsError(true) })
     return () => { cancelled = true }
+    // 처음 들어올 때의 brandId 쿼리만 쓴다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session])
 
   useEffect(() => {
     if (brandId === null) return
     let cancelled = false
-    fetchOrders(brandId, { status, keyword, page, size: PAGE_SIZE })
+    fetchOrders(brandId, { status, progress, keyword, page, size: PAGE_SIZE })
       .then((result) => {
         if (cancelled) return
         setData(result)
@@ -133,7 +153,7 @@ export default function OrdersPage() {
       })
       .catch((e) => { if (!cancelled) setLoadError(errorMessage(e, '주문 목록을 불러오지 못했습니다.')) })
     return () => { cancelled = true }
-  }, [brandId, status, keyword, page, reloadKey])
+  }, [brandId, status, progress, keyword, page, reloadKey])
 
   useEffect(() => {
     if (brandId === null || selectedId === null) return
@@ -180,6 +200,7 @@ export default function OrdersPage() {
   function changeBrand(next: string) {
     setBrandId(Number(next))
     setStatus('ALL')
+    setProgress('ALL')
     setKeywordInput('')
     setKeyword('')
     setPage(0)
@@ -189,6 +210,12 @@ export default function OrdersPage() {
 
   function changeStatus(next: OrderStatusFilter) {
     setStatus(next)
+    setPage(0)
+    resetView()
+  }
+
+  function changeProgress(next: OrderProgressFilter) {
+    setProgress(next)
     setPage(0)
     resetView()
   }
@@ -249,6 +276,16 @@ export default function OrdersPage() {
                   onChange={(e) => changeStatus(e.target.value as OrderStatusFilter)}
                 >
                   {ORDER_STATUS_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>{o.label}</option>
+                  ))}
+                </select>
+                <select
+                  aria-label="진행 필터"
+                  className={SELECT_CLASS}
+                  value={progress}
+                  onChange={(e) => changeProgress(e.target.value as OrderProgressFilter)}
+                >
+                  {ORDER_PROGRESS_OPTIONS.map((o) => (
                     <option key={o.value} value={o.value}>{o.label}</option>
                   ))}
                 </select>
