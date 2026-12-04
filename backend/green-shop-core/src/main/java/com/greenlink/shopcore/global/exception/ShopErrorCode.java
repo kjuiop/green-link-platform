@@ -78,6 +78,8 @@ public enum ShopErrorCode implements ErrorCode {
     PLACE_QUERY_INVALID(400, "SHOP_PLACE_001", "찾을 장소 이름을 1~100자로 입력해주세요."),
     PLACE_RATE_LIMITED(429, "SHOP_PLACE_002", "요청이 너무 많습니다. 잠시 후 다시 시도해주세요."),
 
+    VENDOR_REGION_INVALID(400, "SHOP_VENDOR_001", "지역을 확인해주세요. (시도 20자, 시군구 30자 이내)"),
+
     SITE_SETTING_FORBIDDEN(403, "SHOP_SITE_001", "사이트 설정을 관리할 권한이 없습니다."),
     SITE_SETTING_KEY_UNKNOWN(404, "SHOP_SITE_002", "알 수 없는 설정 항목입니다."),
     SITE_SETTING_VALUE_INVALID(400, "SHOP_SITE_003", "설정 값은 500자 이하로, 줄바꿈 없이 입력해주세요."),

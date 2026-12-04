@@ -22,7 +22,8 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 class OnurimCatalogClientTest {
 
     private static final String BASE = "http://onurim";
-    private static final String VENDORS = "[{\"companyId\":3,\"companyName\":\"가게A\",\"available\":true,\"regions\":[],\"extra\":1}]";
+    private static final String VENDORS = "[{\"companyId\":3,\"companyName\":\"가게A\",\"available\":true,"
+        + "\"regions\":[{\"sido\":\"서울특별시\",\"sigungu\":\"강남구\"},null],\"extra\":1}]";
 
     private MockRestServiceServer server;
     private OnurimCatalogClient client;
@@ -60,6 +61,7 @@ class OnurimCatalogClientTest {
 
         assertThat(snapshot.vendors()).hasSize(1);
         assertThat(snapshot.vendors().get(0).name()).isEqualTo("가게A");
+        assertThat(snapshot.vendors().get(0).regions()).containsExactly(new CatalogSnapshot.Region("서울특별시", "강남구"));
         assertThat(snapshot.products()).extracting(CatalogSnapshot.Product::productId).containsExactly(10L, 11L, 12L);
         server.verify();
     }
