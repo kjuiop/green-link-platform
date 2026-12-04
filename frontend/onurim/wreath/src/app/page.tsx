@@ -10,6 +10,7 @@ import { PreviousOrders } from '@/components/PreviousOrders'
 import { ApiError, readEvent } from '@/lib/api/wreathApi'
 import { setDraft } from '@/lib/draft/draftStore'
 import { emptyEvent } from '@/lib/event'
+import { handOffInquiry, isClearOrderInquiry, mayBeOrderInquiry } from '@/lib/orderInquiry'
 
 const IMAGE_ONLY_MESSAGE = '캡처 이미지는 아직 읽을 수 없어요. 부고·청첩 문구나 링크를 붙여넣거나 아래 방법으로 직접 알려 주세요.'
 const LINK_UNREADABLE_MESSAGE = '링크를 읽지 못했어요. 부고·청첩 문구를 붙여넣거나 아래 방법으로 직접 알려 주세요.'
@@ -31,10 +32,19 @@ export default function HomePage() {
       setError(IMAGE_ONLY_MESSAGE)
       return
     }
+    // 주문 문의("화환 언제 와요?", 주문번호)는 부고 읽기 없이 문의 대화로
+    if (isClearOrderInquiry(input)) {
+      askOrder(input)
+      return
+    }
     setLoading(true)
     setError(null)
     try {
       const { event, failureReason } = await readEvent({ text: input, imageName })
+      if (failureReason === 'NOT_EVENT' && mayBeOrderInquiry(input)) {
+        askOrder(input)
+        return
+      }
       if (failureReason) {
         setError(failureReason === 'NOT_EVENT' ? NOT_EVENT_MESSAGE : LINK_UNREADABLE_MESSAGE)
         setLoading(false)
@@ -46,6 +56,11 @@ export default function HomePage() {
       setError(e instanceof ApiError && e.code === 'SHOP_AI_002' ? RATE_LIMITED_MESSAGE : FAILED_MESSAGE)
       setLoading(false)
     }
+  }
+
+  function askOrder(input: string) {
+    handOffInquiry(input)
+    router.push('/ask')
   }
 
   function startManual() {
@@ -75,6 +90,10 @@ export default function HomePage() {
           onSubmit={submit}
           loading={loading}
         />
+
+        <p className="mt-3 text-xs text-gray-400 lg:text-center">
+          주문한 화환이 궁금하면 &quot;주문 어떻게 됐어?&quot;라고 물어보세요.
+        </p>
 
         {error && (
           <p role="alert" className="mt-4 text-sm text-red-600">

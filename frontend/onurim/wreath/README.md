@@ -29,6 +29,7 @@ npm run lint && npx tsc --noEmit && npm run build
         └─ 지역으로 찾기 ─▶ /region ─────────────────────────────▶ /vendors
 /chat → "한 번에 직접 입력할래요" → /confirm
 /lookup  주문번호 + 휴대폰으로 비회원 주문 조회
+/ask     홈 입력창의 주문 문의("화환 언제 와요?", 주문번호) → 대화로 진행 상태 답변
 ```
 
 대화 흐름: 읽은 값마다 원문(근거)을 보여 주고, 못 읽은 항목(장소 → 지역 → 일시 → 성함 순)만 질문한다.
@@ -79,6 +80,14 @@ npm run lint && npx tsc --noEmit && npm run build
 - 프록시는 검증한 uuid 만 `X-Shop-Client-Session` 으로 넘긴다(브라우저가 보낸 같은 헤더는 지움). `SHOP_PROXY_SECRET` 이 없으면 쿠키를 발급하지 않고 IP 한도만 적용
 - 한도를 넘으면 읽기는 규칙·파서로 읽은 일부를, 그것도 없으면 429(홈의 다시 시도 안내). 채팅 해석은 되묻기
 - 고객 로그인이 생기면 회원 기준(`member:{id}`)으로 센다(shop-api `ClientIpResolver.userKey`)
+
+## 주문 문의 (`/ask`, AI 호출 없음)
+
+- 홈 입력창: 링크 없는 120자 이하 문장에 주문번호가 있거나, 문의 말(주문한·배송·도착·언제 와·어떻게 됐 등)이 있고
+  행사 말(부고·발인·결혼·예식 등)이 없으면 읽기 없이 `/ask`. 애매하면 읽기 결과가 `NOT_EVENT` 일 때만 넘긴다(`lib/orderInquiry.ts`)
+- 이 기기 주문(보내는 분 휴대폰이 저장된 S- 주문) 1건이면 바로, 여러 건이면 최근 3건 중 고르기, 없으면 주문번호 → 휴대폰을 묻는다
+- 조회는 `lib/orderProgress.ts`(주문 조회 API, IP당 시간당 30회라 결과를 10분간 sessionStorage 에 저장 — 내 주문 목록과 공유)
+- 대화 기록 단계는 `HOME`
 
 ## 대화 기록 (shop-api `shop_conversation_logs`, 기한 없이 보관)
 
