@@ -36,18 +36,23 @@ interface RegionResponse {
 }
 
 const SIDO_ORDER = REGION_TABLE.map((r) => r.sido)
-let regionsPromise: Promise<RegionOption[]> | null = null
+/** 상품 노출·꽃집 지역이 바뀌면(동기화 10분 주기) 새로고침 없이도 반영되도록 5분만 보관한다. */
+const REGIONS_TTL_MS = 5 * 60_000
+let regionsCache: { promise: Promise<RegionOption[]>; at: number } | null = null
 
 /**
- * 주문 가능한 지역(판매 상품이 있는 꽃집의 배송 지역). 한 번 불러와 재사용하고, 실패하면 다음 호출 때 다시 불러온다.
+ * 주문 가능한 지역(판매 상품이 있는 꽃집의 배송 지역). 5분 동안 재사용하고, 실패하면 다음 호출 때 다시 불러온다.
  * 꽃집이 시도 전체를 배송하면(whole) 그 시도의 시군구를 전국 표에서 모두 채운다.
  */
 export function loadRegions(): Promise<RegionOption[]> {
-  regionsPromise ??= fetchRegions().catch((e: unknown) => {
-    regionsPromise = null
-    throw e
-  })
-  return regionsPromise
+  if (!regionsCache || Date.now() - regionsCache.at > REGIONS_TTL_MS) {
+    const promise = fetchRegions().catch((e: unknown) => {
+      if (regionsCache?.promise === promise) regionsCache = null
+      throw e
+    })
+    regionsCache = { promise, at: Date.now() }
+  }
+  return regionsCache.promise
 }
 
 /** 지역 목록이 필요한 해석(주소·지역 변경)용. 불러오지 못하면 빈 목록 → 지역을 다시 묻는다. */
