@@ -33,6 +33,18 @@ class KakaoLocalPlaceSearcherTest {
     }
 
     @Test
+    void 세종은_시군구가_없어_비운다() {
+        String body = """
+            {"documents":[{"place_name":"가상 컨벤션","address_name":"세종특별자치시 가상동 1",
+              "road_address_name":"세종특별자치시 가상대로 10"}]}""";
+
+        PlaceCandidate place = KakaoLocalPlaceSearcher.parse(body).get(0);
+
+        assertThat(place.sido()).isEqualTo("세종특별자치시");
+        assertThat(place.sigungu()).isEmpty();
+    }
+
+    @Test
     void 결과가_없거나_형식이_다르면_빈_목록() {
         assertThat(KakaoLocalPlaceSearcher.parse("{\"documents\":[]}")).isEmpty();
         assertThat(KakaoLocalPlaceSearcher.parse("{}")).isEmpty();

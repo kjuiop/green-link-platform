@@ -105,8 +105,11 @@ class KakaoLocalPlaceSearcher implements PlaceSearcher {
             String address = d.path("address_name").asString("");
             String road = d.path("road_address_name").asString("");
             String[] tokens = (address.isBlank() ? road : address).trim().split("\\s+");
+            String sido = tokens.length > 0 ? tokens[0] : "";
+            // 세종은 시군구가 없어 둘째 토큰이 동·도로명이다. 추측하지 않고 비워 후보에서 빼면 고객이 지역을 고른다
+            String sigungu = tokens.length > 1 && !sido.startsWith("세종") ? tokens[1] : "";
             out.add(new PlaceCandidate(d.path("place_name").asString(""), address.isBlank() ? road : address, road,
-                tokens.length > 0 ? tokens[0] : "", tokens.length > 1 ? tokens[1] : "", d.path("category_name").asString("")));
+                sido, sigungu, d.path("category_name").asString("")));
         }
         return out;
     }
