@@ -99,7 +99,7 @@ class ShopSecurityRulesTest {
     @Import({SecurityConfig.class, ShopJwtProvider.class, GlobalExceptionHandler.class,
         ShopAuthController.class, ShopSignupController.class, ShopPasswordSetupController.class, ClientIpResolver.class, AccessRequestController.class, MemberController.class, BrandController.class, MenuController.class, OnurimApplicationController.class,
         MenuManagementController.class, CompanyOverviewController.class,
-        BrandSaleSettingController.class, ShopCustomerProductController.class, ShopCustomerOrderController.class, ShopAdminOrderController.class,
+        BrandSaleSettingController.class, ShopCustomerProductController.class, ShopCustomerOrderController.class, ShopAdminOrderController.class, ShopAdminDashboardController.class,
         ShopCustomerAiController.class, ShopAdminAiSettingController.class, ShopConversationLogController.class,
         ShopCustomerPlaceController.class, ShopAdminSiteSettingController.class, ShopCustomerVendorController.class})
     static class TestConfig {
@@ -120,6 +120,9 @@ class ShopSecurityRulesTest {
         @Bean BrandSaleSettingQueryUseCase saleSettingQueryUseCase() { return mock(BrandSaleSettingQueryUseCase.class); }
         @Bean ShopOrderUseCase shopOrderUseCase() { return mock(ShopOrderUseCase.class); }
         @Bean ShopOrderManagementUseCase shopOrderManagementUseCase() { return mock(ShopOrderManagementUseCase.class); }
+        @Bean com.greenlink.shopcore.application.order.usecase.ShopDashboardUseCase shopDashboardUseCase() {
+            return mock(com.greenlink.shopcore.application.order.usecase.ShopDashboardUseCase.class);
+        }
         @Bean com.greenlink.shopcore.application.order.usecase.ShopOrderHandOffUseCase shopOrderHandOffUseCase() {
             return mock(com.greenlink.shopcore.application.order.usecase.ShopOrderHandOffUseCase.class);
         }
@@ -159,6 +162,7 @@ class ShopSecurityRulesTest {
     @Autowired BrandSaleSettingQueryUseCase saleSettingQueryUseCase;
     @Autowired ShopOrderUseCase orderUseCase;
     @Autowired ShopOrderManagementUseCase orderManagementUseCase;
+    @Autowired com.greenlink.shopcore.application.order.usecase.ShopDashboardUseCase dashboardUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderHandOffUseCase handOffUseCase;
     @Autowired AiReadUseCase aiReadUseCase;
     @Autowired AiInterpretUseCase aiInterpretUseCase;
@@ -836,6 +840,21 @@ class ShopSecurityRulesTest {
             .andExpect(jsonPath("$.items[0].itemSummary").value("근조화환"))
             .andExpect(jsonPath("$.items[0].vendorName").value("가게A"))
             .andExpect(jsonPath("$.items[0].ordererPhone").doesNotExist());
+    }
+
+    @Test
+    void 대시보드는_인증_필요하고_확인_필요_합계와_최근_주문을_연락처_없이_준다() throws Exception {
+        when(dashboardUseCase.summary(any(), eq(1L))).thenReturn(new com.greenlink.shopcore.domain.order.model.ShopDashboard(
+            3, 180000, 1, 2, 4, 5, 6, 7, 8, 1, List.of(order())));
+
+        mvc.perform(get("/api/brands/1/dashboard")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/brands/1/dashboard").header("Authorization", limited())).andExpect(status().isForbidden());
+        mvc.perform(get("/api/brands/1/dashboard").header("Authorization", partnerAdmin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.todayOrders").value(3))
+            .andExpect(jsonPath("$.attention").value(7))
+            .andExpect(jsonPath("$.recentOrders[0].orderNo").value("S-20261202-ABC234"))
+            .andExpect(jsonPath("$.recentOrders[0].ordererPhone").doesNotExist());
     }
 
     @Test
