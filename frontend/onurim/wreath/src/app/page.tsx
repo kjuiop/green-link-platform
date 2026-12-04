@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { MapPin, PencilLine } from 'lucide-react'
 import { HomeHeader } from '@/components/Header'
 import { PasteBox } from '@/components/PasteBox'
+import { QuickStart } from '@/components/QuickStart'
 import { PreviousOrders } from '@/components/PreviousOrders'
 import { ApiError, readEvent } from '@/lib/api/wreathApi'
 import { setDraft } from '@/lib/draft/draftStore'
@@ -91,9 +92,7 @@ export default function HomePage() {
           loading={loading}
         />
 
-        <p className="mt-3 text-xs text-gray-400 lg:text-center">
-          주문한 화환이 궁금하면 &quot;주문 어떻게 됐어?&quot;라고 물어보세요.
-        </p>
+        <QuickStart disabled={loading} />
 
         {error && (
           <p role="alert" className="mt-4 text-sm text-red-600">

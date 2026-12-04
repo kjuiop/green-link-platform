@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, ImagePlus, Loader2, X } from 'lucide-react'
 import { getDemoSamples } from '@/lib/api/wreathApi'
+import { useDemoVisible } from '@/lib/demo'
 
 // shop-api 읽기 입력 상한과 같다
 const MAX_LENGTH = 2000
@@ -37,6 +38,7 @@ interface PasteBoxProps {
 
 export function PasteBox({ value, onChange, imageName, onImageChange, onSubmit, loading }: PasteBoxProps) {
   const samples = getDemoSamples()
+  const demoVisible = useDemoVisible()
   const fileInput = useRef<HTMLInputElement>(null)
   const canSubmit = (value.trim().length > 0 || !!imageName) && !loading
 
@@ -105,22 +107,24 @@ export function PasteBox({ value, onChange, imageName, onImageChange, onSubmit, 
 
       <div className="mt-3 min-h-6">{loading && <LoadingMessage />}</div>
 
-      <div className="mt-2">
-        <p className="mb-2 text-xs text-gray-500">예시로 입력해 보기 (데모)</p>
-        <div className="flex flex-wrap gap-2">
-          {samples.map((sample) => (
-            <button
-              key={sample.label}
-              type="button"
-              disabled={loading}
-              onClick={() => onChange(sample.text)}
-              className="rounded-full bg-gray-100 px-3 py-1.5 text-xs font-medium text-gray-700 disabled:opacity-50"
-            >
-              {sample.label}
-            </button>
-          ))}
+      {demoVisible && (
+        <div className="mt-2">
+          <p className="mb-2 text-xs text-gray-500">예시로 입력해 보기 (데모 · dev 에서만 보임)</p>
+          <div className="flex flex-wrap gap-2">
+            {samples.map((sample) => (
+              <button
+                key={sample.label}
+                type="button"
+                disabled={loading}
+                onClick={() => onChange(sample.text)}
+                className="rounded-full bg-gray-100 px-3 py-1.5 text-xs font-medium text-gray-700 disabled:opacity-50"
+              >
+                {sample.label}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   )
 }
