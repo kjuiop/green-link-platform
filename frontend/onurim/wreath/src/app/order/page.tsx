@@ -39,9 +39,12 @@ type FormErrors = Partial<
   >
 >
 
-/** datetime-local 값(yyyy-MM-ddTHH:mm). 지금 시각 기준 */
-function localNow(): string {
-  const d = new Date()
+/** 꽃집 준비·배송 시간. shop 서버 shop.order.min-lead-hours 와 같은 값 */
+const MIN_LEAD_HOURS = 3
+
+/** datetime-local 값(yyyy-MM-ddTHH:mm). 가장 이른 배송 일시 = 지금 + MIN_LEAD_HOURS */
+function earliestDelivery(): string {
+  const d = new Date(Date.now() + MIN_LEAD_HOURS * 60 * 60 * 1000)
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
@@ -52,7 +55,7 @@ function validate(form: OrderForm, now: string): FormErrors {
   if (!form.placeName.trim()) errors.placeName = '장소 이름을 입력해 주세요.'
   if (!form.address.trim()) errors.address = '배송 주소를 입력해 주세요.'
   if (!form.deliveryAt) errors.deliveryAt = '배송 일시를 골라 주세요.'
-  else if (form.deliveryAt.slice(0, 16) <= now) errors.deliveryAt = '배송 일시는 지금 이후로 골라 주세요.'
+  else if (form.deliveryAt.slice(0, 16) < now) errors.deliveryAt = `꽃집 준비·배송에 최소 ${MIN_LEAD_HOURS}시간이 필요해요. 그 이후로 골라 주세요.`
   if (!form.receiverName.trim()) errors.receiverName = '받는 분 성함을 입력해 주세요.'
   if (form.receiverPhone.trim() && !isValidPhone(form.receiverPhone)) errors.receiverPhone = '휴대폰 번호를 정확히 입력해 주세요.'
   if (!form.ribbonRight.trim()) errors.ribbonRight = '리본 문구를 입력해 주세요.'
@@ -70,7 +73,7 @@ function initialForm(member: Member | null, sender: SenderInfo | null | undefine
     senderPhone: sender?.phone || member?.phone || '',
     placeName: event.venueName,
     address: event.address,
-    deliveryAt: scheduled > localNow() ? scheduled : '',
+    deliveryAt: scheduled >= earliestDelivery() ? scheduled : '',
     receiverName: event.receiverName || suggestedReceiver(event),
   }
 }
@@ -86,9 +89,9 @@ function OrderFormView({ draft }: { draft: ReadyDraft }) {
   const [submitted, setSubmitted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
-  const [now] = useState(localNow)
+  const [now] = useState(earliestDelivery)
 
-  const errors = validate(form, localNow())
+  const errors = validate(form, earliestDelivery())
   const presets = RIBBON_PRESETS[event.kind]
 
   function update(patch: Partial<OrderForm>) {
@@ -180,7 +183,11 @@ function OrderFormView({ draft }: { draft: ReadyDraft }) {
           <Field
             label="배송 일시"
             error={submitted ? errors.deliveryAt : ''}
-            hint={event.kind === 'FUNERAL' ? '행사 일시보다 앞당겨도 돼요. 빈소가 차려진 뒤 빨리 받는 경우가 많아요.' : undefined}
+            hint={
+              event.kind === 'FUNERAL'
+                ? `행사 일시보다 앞당겨도 돼요. 빈소가 차려진 뒤 빨리 받는 경우가 많아요. (지금부터 ${MIN_LEAD_HOURS}시간 이후)`
+                : `꽃집 준비·배송에 최소 ${MIN_LEAD_HOURS}시간이 필요해요.`
+            }
           >
             <input
               type="datetime-local"

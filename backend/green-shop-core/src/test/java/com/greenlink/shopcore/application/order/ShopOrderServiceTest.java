@@ -58,7 +58,7 @@ class ShopOrderServiceTest {
     void setUp() {
         Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
         service = new ShopOrderService(brandRepository, saleSettingRepository, orderRepository, rateLimiter,
-            orderNoGenerator, aiUsageLimiter, clock, 30);
+            orderNoGenerator, aiUsageLimiter, clock, 30, 3);
     }
 
     private static BrandSaleSetting setting(long id, long vendor, Long salePrice, boolean display, boolean sellable, long onurimPrice) {
@@ -103,6 +103,22 @@ class ShopOrderServiceTest {
         assertThat(order.getExpiresAt()).isEqualTo(NOW.plusMinutes(30));
         verify(rateLimiter).tryAcquire(Bucket.ORDER_CREATE, IP);
         verify(aiUsageLimiter).reset(USER);
+    }
+
+    @Test
+    void 배송_일시가_지금부터_3시간_이내면_거부한다() {
+        allowRate();
+        brand();
+        given(saleSettingRepository.findAllByIdInAndBrandId(any(), eq(1L))).willReturn(List.of(
+            setting(1, 3, 60000L, true, true, 50000)));
+        PlaceOrderCommand soon = new PlaceOrderCommand("홍길동", "010-1234-5678", "김철수", null, "서울시", null,
+            NOW.plusHours(2).plusMinutes(59), null, null, "가상장례식장", "서울", "강남구", "FUNERAL", null,
+            List.of(new PlaceOrderCommand.Line(1L, 1)));
+
+        assertThatThrownBy(() -> service.place("ai-flower", soon, IP, USER))
+            .isInstanceOf(ShopBusinessException.class).extracting("errorCode")
+            .isEqualTo(ShopErrorCode.ORDER_DELIVERY_AT_INVALID);
+        verify(orderRepository, never()).save(any());
     }
 
     @Test

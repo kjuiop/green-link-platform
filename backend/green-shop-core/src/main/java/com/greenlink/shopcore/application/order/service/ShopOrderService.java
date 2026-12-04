@@ -39,11 +39,13 @@ public class ShopOrderService implements ShopOrderUseCase {
     private final AiUsageLimiter aiUsageLimiter;
     private final Clock clock;
     private final long expiryMinutes;
+    private final long minLeadHours;
 
     public ShopOrderService(ShopBrandRepository brandRepository, BrandSaleSettingRepository saleSettingRepository,
                             ShopOrderRepository orderRepository, SignupRateLimiter rateLimiter,
                             OrderNoGenerator orderNoGenerator, AiUsageLimiter aiUsageLimiter, Clock clock,
-                            @Value("${shop.order.expiry-minutes:30}") long expiryMinutes) {
+                            @Value("${shop.order.expiry-minutes:30}") long expiryMinutes,
+                            @Value("${shop.order.min-lead-hours:3}") long minLeadHours) {
         this.brandRepository = brandRepository;
         this.saleSettingRepository = saleSettingRepository;
         this.orderRepository = orderRepository;
@@ -52,6 +54,7 @@ public class ShopOrderService implements ShopOrderUseCase {
         this.aiUsageLimiter = aiUsageLimiter;
         this.clock = clock;
         this.expiryMinutes = expiryMinutes;
+        this.minLeadHours = minLeadHours;
     }
 
     @Override
@@ -61,6 +64,11 @@ public class ShopOrderService implements ShopOrderUseCase {
         ShopBrand brand = findBrand(slug);
         List<ShopOrderItem> items = buildItems(brand, command.items());
         LocalDateTime now = LocalDateTime.now(clock);
+        // 꽃집 준비·배송 시간: 배송 일시는 지금부터 최소 minLeadHours 뒤(당일 임박 주문은 꽃집이 처음부터 지연)
+        LocalDateTime deliveryAt = command.deliveryAt();
+        if (deliveryAt == null || deliveryAt.isBefore(now.plusHours(minLeadHours))) {
+            throw new ShopBusinessException(ShopErrorCode.ORDER_DELIVERY_AT_INVALID);
+        }
         String orderNo = nextOrderNo(brand.getId(), now);
         ShopOrder order = ShopOrder.place(brand.getId(), brand.getCompanyId(), orderNo, command.toDetails(),
             items, now, expiryMinutes);
