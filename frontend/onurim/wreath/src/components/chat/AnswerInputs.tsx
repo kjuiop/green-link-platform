@@ -7,6 +7,7 @@ import { Chips, inputClass } from '@/components/Field'
 import { RegionPicker } from '@/components/RegionPicker'
 import { interpretAnswer } from '@/lib/api/wreathApi'
 import { EVENT_KINDS } from '@/lib/event'
+import { NOTICE_ACK_LABEL } from '@/lib/privacyNotice'
 import { formatPhoneInput, formatScheduledAt, isValidPhone } from '@/lib/format'
 import type { EventKind, Member, ScheduleCandidate } from '@/types/wreath'
 
@@ -74,6 +75,18 @@ export function LoginAnswer({ onLoggedIn, onGuest }: { onLoggedIn: (member: Memb
         아니요, 직접 입력할게요
       </button>
     </div>
+  )
+}
+
+export function NoticeAnswer({ onAck }: { onAck: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onAck}
+      className="w-full rounded-xl bg-gray-900 py-3 text-sm font-semibold text-white"
+    >
+      {NOTICE_ACK_LABEL}
+    </button>
   )
 }
 

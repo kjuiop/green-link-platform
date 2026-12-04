@@ -1069,10 +1069,12 @@ class ShopSecurityRulesTest {
     void 대화_메시지_저장은_토큰없이_POST만_열려있고_204를_준다() throws Exception {
         mvc.perform(post("/api/shop/brands/ai-flower/conversations/" + CONVERSATION + "/messages")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"messages\":[{\"stage\":\"EVENT\",\"role\":\"CUSTOMER\",\"text\":\"내일 오후 3시\"}]}"))
+                .content("{\"messages\":[{\"stage\":\"EVENT\",\"role\":\"CUSTOMER\",\"text\":\"내일 오후 3시\"},"
+                    + "{\"stage\":\"EVENT\",\"role\":\"CUSTOMER\",\"kind\":\"NOTICE_ACK\",\"text\":\"[v1] 안내\"}]}"))
             .andExpect(status().isNoContent());
         verify(conversationLogUseCase).recordMessages(eq("ai-flower"), eq(CONVERSATION), isNull(), anyString(),
-            argThat(list -> list.size() == 1 && list.get(0).text().equals("내일 오후 3시")));
+            argThat(list -> list.size() == 2 && list.get(0).text().equals("내일 오후 3시") && list.get(0).kind() == null
+                && "NOTICE_ACK".equals(list.get(1).kind())));
         mvc.perform(get("/api/shop/brands/ai-flower/conversations/" + CONVERSATION + "/messages"))
             .andExpect(status().isUnauthorized());
     }

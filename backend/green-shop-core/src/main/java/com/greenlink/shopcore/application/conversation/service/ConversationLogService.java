@@ -3,7 +3,6 @@ package com.greenlink.shopcore.application.conversation.service;
 import com.greenlink.shopcore.application.auth.port.SignupRateLimiter;
 import com.greenlink.shopcore.application.auth.port.SignupRateLimiter.Bucket;
 import com.greenlink.shopcore.application.conversation.dto.ConversationMessageCommand;
-import com.greenlink.shopcore.application.conversation.support.PhoneMasker;
 import com.greenlink.shopcore.application.conversation.usecase.ConversationLogUseCase;
 import com.greenlink.shopcore.domain.brand.model.ShopBrand;
 import com.greenlink.shopcore.domain.brand.port.ShopBrandRepository;
@@ -68,7 +67,7 @@ public class ConversationLogService implements ConversationLogUseCase {
                 String text = m == null ? null : clean(m.text(), MAX_MESSAGE_LENGTH);
                 if (stage != null && role != null && text != null) {
                     logs.add(new ConversationLog(null, brandId.get(), conversationId, userKey, stage, role,
-                        ConversationLogKind.MESSAGE, text, null, null, now));
+                        messageKind(m.kind()), text, null, null, now));
                 }
             }
             if (!logs.isEmpty()) {
@@ -115,7 +114,13 @@ public class ConversationLogService implements ConversationLogUseCase {
             return null;
         }
         String trimmed = text.strip();
-        return PhoneMasker.mask(trimmed.length() > max ? trimmed.substring(0, max) : trimmed);
+        return trimmed.length() > max ? trimmed.substring(0, max) : trimmed;
+    }
+
+    /** 클라이언트는 MESSAGE·NOTICE_ACK 만 남길 수 있다(READ_EVENT·INTERPRET 는 서버 기록). */
+    private static ConversationLogKind messageKind(String value) {
+        return parse(ConversationLogKind.class, value) == ConversationLogKind.NOTICE_ACK
+            ? ConversationLogKind.NOTICE_ACK : ConversationLogKind.MESSAGE;
     }
 
     private static <E extends Enum<E>> E parse(Class<E> type, String value) {

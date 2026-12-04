@@ -10,6 +10,8 @@ export interface Draft {
   vendorChat?: VendorChat | null
   reorder?: boolean
   sender?: SenderInfo | null
+  /** 개인정보 안내 [확인했어요] 시각(ISO). 새 주문이면 비워져 다시 안내한다 */
+  noticeAckAt?: string | null
 }
 
 const EMPTY_DRAFT: Draft = { event: null, vendor: null, product: null }

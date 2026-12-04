@@ -8,13 +8,13 @@ import jakarta.validation.constraints.Size;
 
 import java.util.List;
 
-/** wreath 화면 메시지 묶음. 서버가 1,000자로 자르고 휴대폰 번호를 가려 저장한다. */
+/** wreath 화면 메시지 묶음. 서버가 1,000자로 잘라 저장한다. kind 는 선택(MESSAGE 기본 | NOTICE_ACK). */
 public record ConversationMessagesRequest(@NotEmpty @Size(max = 20) List<@Valid Message> messages) {
 
     public record Message(@NotBlank @Size(max = 10) String stage, @NotBlank @Size(max = 10) String role,
-                          @NotBlank @Size(max = 2000) String text) {}
+                          @Size(max = 20) String kind, @NotBlank @Size(max = 2000) String text) {}
 
     public List<ConversationMessageCommand> toCommands() {
-        return messages.stream().map(m -> new ConversationMessageCommand(m.stage(), m.role(), m.text())).toList();
+        return messages.stream().map(m -> new ConversationMessageCommand(m.stage(), m.role(), m.kind(), m.text())).toList();
     }
 }

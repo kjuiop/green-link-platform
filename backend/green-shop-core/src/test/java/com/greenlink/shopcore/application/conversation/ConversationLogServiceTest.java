@@ -70,16 +70,16 @@ class ConversationLogServiceTest {
     }
 
     @Test
-    void 메시지를_순서대로_저장하고_휴대폰은_가리며_잘못된_항목은_건너뛴다() {
+    void 메시지를_순서대로_원본_그대로_저장하고_잘못된_항목은_건너뛴다() {
         service.recordMessages(" AI-Flower ", CONV, USER, IP, List.of(
-            new ConversationMessageCommand("event", "ai", "배송 완료 사진을 받을 휴대폰 번호를 알려 주세요."),
-            new ConversationMessageCommand("EVENT", "CUSTOMER", "010-1234-5678"),
-            new ConversationMessageCommand("NOPE", "CUSTOMER", "무시"),
-            new ConversationMessageCommand("VENDOR", "CUSTOMER", "   ")));
+            new ConversationMessageCommand("event", "ai", null, "배송 완료 사진을 받을 휴대폰 번호를 알려 주세요."),
+            new ConversationMessageCommand("EVENT", "CUSTOMER", null, "010-1234-5678"),
+            new ConversationMessageCommand("NOPE", "CUSTOMER", null, "무시"),
+            new ConversationMessageCommand("VENDOR", "CUSTOMER", null, "   ")));
 
         List<ConversationLog> logs = saved();
         assertThat(logs).extracting(ConversationLog::content)
-            .containsExactly("배송 완료 사진을 받을 휴대폰 번호를 알려 주세요.", "010-****-5678");
+            .containsExactly("배송 완료 사진을 받을 휴대폰 번호를 알려 주세요.", "010-1234-5678");
         assertThat(logs.get(0).stage()).isEqualTo(ConversationStage.EVENT);
         assertThat(logs.get(0).role()).isEqualTo(ConversationRole.AI);
         assertThat(logs.get(1).kind()).isEqualTo(ConversationLogKind.MESSAGE);
@@ -93,7 +93,7 @@ class ConversationLogServiceTest {
     void 긴_메시지는_1000자로_자르고_20개까지만_받는다() {
         List<ConversationMessageCommand> many = new ArrayList<>();
         for (int i = 0; i < 25; i++) {
-            many.add(new ConversationMessageCommand("VENDOR", "AI", "가".repeat(1500)));
+            many.add(new ConversationMessageCommand("VENDOR", "AI", null, "가".repeat(1500)));
         }
 
         service.recordMessages(SLUG, CONV, USER, IP, many);
@@ -105,7 +105,7 @@ class ConversationLogServiceTest {
 
     @Test
     void 사용자_키가_없거나_대화_ID가_UUID가_아니거나_한도를_넘으면_저장하지_않는다() {
-        List<ConversationMessageCommand> one = List.of(new ConversationMessageCommand("EVENT", "AI", "질문"));
+        List<ConversationMessageCommand> one = List.of(new ConversationMessageCommand("EVENT", "AI", null, "질문"));
         given(rateLimiter.tryAcquire(Bucket.CONVERSATION_LOG, "9.9.9.9")).willReturn(false);
 
         service.recordMessages(SLUG, CONV, null, IP, one);
@@ -122,19 +122,19 @@ class ConversationLogServiceTest {
         doThrow(new IllegalStateException("db down")).when(repository).saveAll(anyList());
 
         assertThatCode(() -> service.recordMessages(SLUG, CONV, USER, IP,
-            List.of(new ConversationMessageCommand("EVENT", "AI", "질문")))).doesNotThrowAnyException();
+            List.of(new ConversationMessageCommand("EVENT", "AI", null, "질문")))).doesNotThrowAnyException();
         assertThatCode(() -> service.recordAi(SLUG, CONV, USER, ConversationStage.HOME, ConversationLogKind.READ_EVENT,
             "부고", "{}")).doesNotThrowAnyException();
     }
 
     @Test
-    void AI_기록은_원문과_응답을_남기고_응답의_휴대폰도_가린다() {
+    void AI_기록은_원문과_응답을_그대로_남긴다() {
         service.recordAi(SLUG, CONV, USER, ConversationStage.HOME, ConversationLogKind.READ_EVENT,
             "부고 상주 연락처 01012345678", "{\"status\":\"READ\",\"hostPhone\":\"010-9876-5432\"}");
 
         ConversationLog log = saved().get(0);
-        assertThat(log.content()).isEqualTo("부고 상주 연락처 010-****-5678");
-        assertThat(log.detail()).isEqualTo("{\"status\":\"READ\",\"hostPhone\":\"010-****-5432\"}");
+        assertThat(log.content()).isEqualTo("부고 상주 연락처 01012345678");
+        assertThat(log.detail()).isEqualTo("{\"status\":\"READ\",\"hostPhone\":\"010-9876-5432\"}");
         assertThat(log.role()).isEqualTo(ConversationRole.CUSTOMER);
         assertThat(log.kind()).isEqualTo(ConversationLogKind.READ_EVENT);
         verifyNoInteractions(rateLimiter);
@@ -146,5 +146,16 @@ class ConversationLogServiceTest {
         service.recordAi(SLUG, CONV, null, ConversationStage.HOME, ConversationLogKind.READ_EVENT, "부고", "{}");
 
         verify(repository, org.mockito.Mockito.never()).saveAll(any());
+    }
+
+    @Test
+    void 안내_확인은_NOTICE_ACK로_남기고_클라이언트가_보낸_서버_전용_종류는_MESSAGE로_바꾼다() {
+        service.recordMessages(SLUG, CONV, USER, IP, List.of(
+            new ConversationMessageCommand("EVENT", "CUSTOMER", "notice_ack", "[v1] 안내 문구"),
+            new ConversationMessageCommand("EVENT", "CUSTOMER", "READ_EVENT", "위조"),
+            new ConversationMessageCommand("EVENT", "AI", "BOGUS", "질문")));
+
+        assertThat(saved()).extracting(ConversationLog::kind).containsExactly(ConversationLogKind.NOTICE_ACK,
+            ConversationLogKind.MESSAGE, ConversationLogKind.MESSAGE);
     }
 }
