@@ -46,9 +46,6 @@ shop:
       max-entries: 2000
     # 사용자(비로그인은 브라우저 쿠키)별 AI 호출 한도. AI 를 실제로 부를 때만 세고, 주문 접수 성공 시 초기화
     user-limit-per-hour: 100
-  kakao:
-    # 카카오 로컬 장소 검색(wreath 장소 → 주소·지역). 비우면 검색 결과 없음 → 고객이 지역을 직접 고른다
-    rest-api-key: ${KAKAO_REST_API_KEY:}
   proxy:
     # shop-admin 앱(Vercel) 서버가 실제 사용자 IP를 X-Shop-Client-Ip 로 전달할 때 쓰는 공유 시크릿. 비우면 비활성
     secret: ${SHOP_PROXY_SECRET:}
