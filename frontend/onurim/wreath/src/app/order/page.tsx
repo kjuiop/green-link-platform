@@ -8,7 +8,7 @@ import { BottomBar } from '@/components/BottomBar'
 import { StepHeader } from '@/components/Header'
 import { Field, inputClass } from '@/components/Field'
 import { DraftGate, type ReadyDraft } from '@/components/DraftGate'
-import { createOrder } from '@/lib/api/wreathApi'
+import { ApiError, createOrder } from '@/lib/api/wreathApi'
 import { logNoticeAck } from '@/lib/conversationLog'
 import { NOTICE_TEXT, NOTICE_VERSION } from '@/lib/privacyNotice'
 import { authStore, updateMember, useMember } from '@/lib/auth/authStore'
@@ -16,26 +16,66 @@ import { draftStore, patchDraft, useDraft } from '@/lib/draft/draftStore'
 import { RIBBON_PRESETS } from '@/lib/ribbonPresets'
 import { eventKindLabel } from '@/lib/event'
 import { formatPhoneInput, formatPrice, formatScheduledAt, isValidPhone } from '@/lib/format'
-import type { Member, OrderForm, SenderInfo } from '@/types/wreath'
+import type { EventInfo, Member, OrderForm, SenderInfo } from '@/types/wreath'
 
-const EMPTY_FORM: OrderForm = { ribbonLeft: '', ribbonRight: '', senderName: '', senderPhone: '', memo: '' }
+const EMPTY_FORM: OrderForm = {
+  ribbonLeft: '',
+  ribbonRight: '',
+  senderName: '',
+  senderPhone: '',
+  memo: '',
+  placeName: '',
+  address: '',
+  addressDetail: '',
+  deliveryAt: '',
+  receiverName: '',
+  receiverPhone: '',
+}
 
-type FormErrors = Partial<Record<'ribbonRight' | 'senderName' | 'senderPhone', string>>
+type FormErrors = Partial<
+  Record<'ribbonRight' | 'senderName' | 'senderPhone' | 'address' | 'deliveryAt' | 'receiverName' | 'receiverPhone', string>
+>
 
-function validate(form: OrderForm): FormErrors {
+/** datetime-local 값(yyyy-MM-ddTHH:mm). 지금 시각 기준 */
+function localNow(): string {
+  const d = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+function validate(form: OrderForm, now: string): FormErrors {
   const errors: FormErrors = {}
+  if (!form.address.trim()) errors.address = '배송 주소를 입력해 주세요.'
+  if (!form.deliveryAt) errors.deliveryAt = '배송 일시를 골라 주세요.'
+  else if (form.deliveryAt.slice(0, 16) <= now) errors.deliveryAt = '배송 일시는 지금 이후로 골라 주세요.'
+  if (!form.receiverName.trim()) errors.receiverName = '받는 분 성함을 입력해 주세요.'
+  if (form.receiverPhone.trim() && !isValidPhone(form.receiverPhone)) errors.receiverPhone = '휴대폰 번호를 정확히 입력해 주세요.'
   if (!form.ribbonRight.trim()) errors.ribbonRight = '리본 문구를 입력해 주세요.'
   if (!form.senderName.trim()) errors.senderName = '보내는 분 성함을 입력해 주세요.'
   if (!isValidPhone(form.senderPhone)) errors.senderPhone = '휴대폰 번호를 정확히 입력해 주세요.'
   return errors
 }
 
-function initialForm(member: Member | null, sender: SenderInfo | null | undefined): OrderForm {
+/** 받는 분 기본값: 근조는 상주(없으면 유족), 결혼은 혼주(없으면 신랑·신부), 그 외는 대상 */
+function defaultReceiver(event: EventInfo): string {
+  const host = event.hostName.trim()
+  const target = event.targetName.trim()
+  if (event.kind === 'FUNERAL') return host || '유족'
+  if (event.kind === 'WEDDING') return host || target
+  return target || host
+}
+
+function initialForm(member: Member | null, sender: SenderInfo | null | undefined, event: EventInfo): OrderForm {
+  const scheduled = event.scheduledAt.slice(0, 16)
   return {
     ...EMPTY_FORM,
     ribbonLeft: member?.ribbonLeft ?? '',
     senderName: sender?.name || member?.name || '',
     senderPhone: sender?.phone || member?.phone || '',
+    placeName: event.venueName,
+    address: event.address,
+    deliveryAt: scheduled > localNow() ? scheduled : '',
+    receiverName: defaultReceiver(event),
   }
 }
 
@@ -43,13 +83,16 @@ function OrderFormView({ draft }: { draft: ReadyDraft }) {
   const router = useRouter()
   const { event, vendor, product } = draft
   const member = useMember()
-  const [form, setForm] = useState<OrderForm>(() => initialForm(authStore.getSnapshot(), draftStore.getSnapshot().sender))
+  const [form, setForm] = useState<OrderForm>(() =>
+    initialForm(authStore.getSnapshot(), draftStore.getSnapshot().sender, event),
+  )
   const hasChatSender = !!useDraft().sender?.name
   const [submitted, setSubmitted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const [failure, setFailure] = useState<string | null>(null)
+  const [now] = useState(localNow)
 
-  const errors = validate(form)
+  const errors = validate(form, localNow())
   const presets = RIBBON_PRESETS[event.kind]
 
   function update(patch: Partial<OrderForm>) {
@@ -69,7 +112,7 @@ function OrderFormView({ draft }: { draft: ReadyDraft }) {
     setSubmitted(true)
     if (Object.keys(errors).length > 0 || submitting || !vendor || !product) return
     setSubmitting(true)
-    setFailed(false)
+    setFailure(null)
     // 채팅에서 안내를 확인하지 않고 바로 주문서로 온 경우, 안내 문구를 보고 주문하기를 누른 시각을 확인 일시로 남긴다
     if (!draftStore.getSnapshot().noticeAckAt) {
       patchDraft({ noticeAckAt: new Date().toISOString() })
@@ -79,8 +122,8 @@ function OrderFormView({ draft }: { draft: ReadyDraft }) {
       const order = await createOrder({ event, vendor, product, form })
       if (member) updateMember({ phone: member.phone ?? form.senderPhone, ribbonLeft: form.ribbonLeft.trim() || member.ribbonLeft })
       router.replace(`/done/${order.orderNo}`)
-    } catch {
-      setFailed(true)
+    } catch (e) {
+      setFailure(e instanceof ApiError ? e.message : '주문을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.')
       setSubmitting(false)
     }
   }
@@ -110,6 +153,73 @@ function OrderFormView({ draft }: { draft: ReadyDraft }) {
         ) : (
           !hasChatSender && <LoginPrompt onLoggedIn={fillFromMember} />
         )}
+
+        <section className="space-y-4">
+          <h2 className="text-sm font-bold text-gray-800 lg:text-base">배송</h2>
+          <Field label="장소 이름 (선택)">
+            <input
+              value={form.placeName}
+              onChange={(e) => update({ placeName: e.target.value })}
+              className={inputClass}
+              placeholder="예) 서울아산병원 장례식장"
+            />
+          </Field>
+          <Field label="배송 주소" error={submitted ? errors.address : ''}>
+            <input
+              value={form.address}
+              onChange={(e) => update({ address: e.target.value })}
+              className={inputClass}
+              placeholder="도로명 또는 지번 주소"
+              autoComplete="street-address"
+            />
+          </Field>
+          <Field label="상세 위치 (선택)">
+            <input
+              value={form.addressDetail}
+              onChange={(e) => update({ addressDetail: e.target.value })}
+              className={inputClass}
+              placeholder={event.kind === 'FUNERAL' ? '예) 3호실 빈소' : '예) 3층 그랜드홀'}
+            />
+          </Field>
+          <Field
+            label="배송 일시"
+            error={submitted ? errors.deliveryAt : ''}
+            hint={event.kind === 'FUNERAL' ? '행사 일시보다 앞당겨도 돼요. 빈소가 차려진 뒤 빨리 받는 경우가 많아요.' : undefined}
+          >
+            <input
+              type="datetime-local"
+              value={form.deliveryAt}
+              min={now}
+              onChange={(e) => update({ deliveryAt: e.target.value })}
+              className={inputClass}
+            />
+          </Field>
+        </section>
+
+        <section className="space-y-4">
+          <h2 className="text-sm font-bold text-gray-800 lg:text-base">받는 분</h2>
+          <Field label="받는 분 성함" error={submitted ? errors.receiverName : ''}>
+            <input
+              value={form.receiverName}
+              onChange={(e) => update({ receiverName: e.target.value })}
+              className={inputClass}
+              placeholder={event.kind === 'FUNERAL' ? '예) 상주 성함 또는 유족' : '예) 신랑·신부 또는 혼주 성함'}
+            />
+          </Field>
+          <Field
+            label="받는 분 휴대폰 (선택)"
+            error={submitted ? errors.receiverPhone : ''}
+            hint="적으시면 배송 완료 사진을 받는 분께도 보내드려요."
+          >
+            <input
+              value={form.receiverPhone}
+              onChange={(e) => update({ receiverPhone: formatPhoneInput(e.target.value) })}
+              inputMode="numeric"
+              placeholder="010-0000-0000"
+              className={inputClass}
+            />
+          </Field>
+        </section>
 
         <Field label="리본 문구 (오른쪽)" error={submitted ? errors.ribbonRight : ''} hint="화환 리본에 크게 들어가는 문구예요.">
           <input
@@ -181,10 +291,12 @@ function OrderFormView({ draft }: { draft: ReadyDraft }) {
           />
         </Field>
 
-        <p className="text-xs text-gray-500 lg:text-sm">로그인 없이도 주문할 수 있어요. 결제 연동 전 데모라 실제 결제는 일어나지 않아요.</p>
-        {failed && (
+        <p className="text-xs text-gray-500 lg:text-sm">
+          로그인 없이도 주문할 수 있어요. 결제 연동 전이라 주문서만 저장되고, 결제 연동 후 꽃집에 전달돼요.
+        </p>
+        {failure && (
           <p role="alert" className="text-sm text-red-600">
-            주문을 접수하지 못했어요. 잠시 후 다시 시도해 주세요.
+            {failure}
           </p>
         )}
       </main>

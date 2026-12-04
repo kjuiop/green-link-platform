@@ -138,7 +138,20 @@ export interface OrderForm {
   senderName: string
   senderPhone: string
   memo: string
+  /** 배송 장소 이름(예: 서울아산병원 장례식장) */
+  placeName: string
+  address: string
+  /** 호실·빈소 등 */
+  addressDetail: string
+  /** yyyy-MM-ddTHH:mm */
+  deliveryAt: string
+  receiverName: string
+  /** 선택. 적으면 배송 완료 사진을 받는 분께도 보낸다 */
+  receiverPhone: string
 }
+
+/** shop 주문 상태. RECEIVED 는 결제 연동 전 Mock 이력용 */
+export type OrderStatus = 'PAYMENT_PENDING' | 'EXPIRED' | 'RECEIVED'
 
 export interface SenderInfo {
   name: string
@@ -164,7 +177,9 @@ export interface Order {
   productId: string
   productName: string
   amount: number
-  status: 'RECEIVED'
+  status: OrderStatus
+  /** 결제 대기 주문의 결제 기한 */
+  expiresAt?: string
   memberId?: string
   earnedPoints?: number
 }

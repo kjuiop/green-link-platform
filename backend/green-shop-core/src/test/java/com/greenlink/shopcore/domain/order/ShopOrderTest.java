@@ -50,6 +50,37 @@ class ShopOrderTest {
     }
 
     @Test
+    void 받는_분_휴대폰은_비워도_되고_적으면_형식을_본다() {
+        List<ShopOrderItem> items = List.of(ShopOrderItem.of(setting(1, 3, 60000L), 1));
+        LocalDateTime at = NOW.plusDays(1);
+
+        ShopOrder o = ShopOrder.place(1L, 7L, "S-1", new ShopOrderDetails("홍", "01012345678", "유족", " ", "주소", null,
+            at, null, null), items, NOW, 30);
+        assertThat(o.getDetails().receiverPhone()).isNull();
+
+        assertCode(() -> ShopOrder.place(1L, 7L, "S-1", new ShopOrderDetails("홍", "01012345678", "유족", "123", "주소",
+            null, at, null, null), items, NOW, 30), ShopErrorCode.ORDER_INFO_INVALID);
+    }
+
+    @Test
+    void 행사_정보는_다듬어_저장하고_시도는_약칭_행사_종류는_정해진_값만() {
+        List<ShopOrderItem> items = List.of(ShopOrderItem.of(setting(1, 3, 60000L), 1));
+        LocalDateTime at = NOW.plusDays(1);
+
+        ShopOrder o = ShopOrder.place(1L, 7L, "S-1", new ShopOrderDetails("홍", "01012345678", "유족", null, "주소", null,
+            at, null, null, " 가상장례식장 ", "서울특별시", "구로구", "FUNERAL", " 빈소 3호 "), items, NOW, 30);
+        assertThat(o.getDetails().placeName()).isEqualTo("가상장례식장");
+        assertThat(o.getDetails().sido()).isEqualTo("서울");
+        assertThat(o.getDetails().eventKind()).isEqualTo("FUNERAL");
+        assertThat(o.getDetails().memo()).isEqualTo("빈소 3호");
+
+        assertCode(() -> ShopOrder.place(1L, 7L, "S-1", new ShopOrderDetails("홍", "01012345678", "유족", null, "주소", null,
+            at, null, null, null, null, null, "PARTY", null), items, NOW, 30), ShopErrorCode.ORDER_INFO_INVALID);
+        assertCode(() -> ShopOrder.place(1L, 7L, "S-1", new ShopOrderDetails("홍", "01012345678", "유족", null, "주소", null,
+            at, null, null, null, null, null, null, "가".repeat(501)), items, NOW, 30), ShopErrorCode.ORDER_INFO_INVALID);
+    }
+
+    @Test
     void 연락처는_숫자만_남기고_공백은_다듬고_빈_선택값은_null이다() {
         ShopOrder o = place(List.of(ShopOrderItem.of(setting(1, 3, 60000L), 1)));
 
