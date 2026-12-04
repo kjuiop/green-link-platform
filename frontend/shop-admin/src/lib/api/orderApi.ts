@@ -1,10 +1,11 @@
-import type { AdminOrderDetail, AdminOrderPage, OrderStatusFilter } from '@/types/order'
+import type { AdminOrderDetail, AdminOrderPage, OrderProgressFilter, OrderStatusFilter } from '@/types/order'
 import { apiFetch } from './client'
 
 const base = (brandId: number) => `/api/brands/${brandId}/orders`
 
 export interface OrderQuery {
   status: OrderStatusFilter
+  progress: OrderProgressFilter
   keyword: string
   page: number
   size: number
@@ -13,6 +14,7 @@ export interface OrderQuery {
 export function fetchOrders(brandId: number, q: OrderQuery): Promise<AdminOrderPage> {
   const params = new URLSearchParams({ page: String(q.page), size: String(q.size) })
   if (q.status !== 'ALL') params.set('status', q.status)
+  if (q.progress !== 'ALL') params.set('progress', q.progress)
   if (q.keyword.trim()) params.set('keyword', q.keyword.trim())
   return apiFetch<AdminOrderPage>(`${base(brandId)}?${params}`)
 }

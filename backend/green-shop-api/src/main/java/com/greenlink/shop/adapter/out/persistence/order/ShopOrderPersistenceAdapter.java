@@ -3,9 +3,14 @@ package com.greenlink.shop.adapter.out.persistence.order;
 import com.greenlink.shopcore.domain.order.model.OnurimProgress;
 import com.greenlink.shopcore.domain.order.model.ShopOrder;
 import com.greenlink.shopcore.domain.order.model.ShopOrderPage;
+import com.greenlink.shopcore.domain.order.model.ShopOrderProgressFilter;
+import com.greenlink.shopcore.domain.order.model.ShopOrderSearch;
 import com.greenlink.shopcore.domain.order.model.ShopOrderStatus;
 import com.greenlink.shopcore.domain.order.port.ShopOrderRepository;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -56,14 +61,17 @@ class ShopOrderPersistenceAdapter implements ShopOrderRepository {
     }
 
     @Override
-    public ShopOrderPage search(Long brandId, ShopOrderStatus status, String keyword, int page, int size) {
+    public ShopOrderPage search(Long brandId, ShopOrderSearch search, int page, int size) {
         Specification<ShopOrderJpaEntity> spec = (root, query, cb) -> {
             List<Predicate> where = new ArrayList<>();
             where.add(cb.equal(root.get("brandId"), brandId));
-            if (status != null) {
-                where.add(cb.equal(root.get("status"), status));
+            if (search.status() != null) {
+                where.add(cb.equal(root.get("status"), search.status()));
             }
-            String kw = keyword == null ? "" : keyword.trim();
+            if (search.progress() != null) {
+                where.add(progressPredicate(root, cb, search.progress(), search.now()));
+            }
+            String kw = search.keyword() == null ? "" : search.keyword().trim();
             if (!kw.isEmpty()) {
                 List<Predicate> any = new ArrayList<>();
                 any.add(cb.like(root.get("orderNo"), contains(kw.toUpperCase(Locale.ROOT)), ESCAPE));
@@ -114,6 +122,23 @@ class ShopOrderPersistenceAdapter implements ShopOrderRepository {
             cb.or(cb.isNull(root.get("onurimCheckedAt")), cb.lessThanOrEqualTo(root.get("onurimCheckedAt"), checkedBefore)));
         return jpaRepository.findAll(spec, PageRequest.of(0, limit, Sort.by(Sort.Direction.ASC, "onurimCheckedAt")))
             .getContent().stream().map(ShopOrderJpaEntity::toDomain).toList();
+    }
+
+    /** {@link ShopOrderProgressFilter#matches} 와 같은 규칙 */
+    static Predicate progressPredicate(Root<ShopOrderJpaEntity> root, CriteriaBuilder cb,
+                                       ShopOrderProgressFilter filter, LocalDateTime now) {
+        Path<String> onurim = root.get("onurimStatus");
+        Predicate ordered = cb.equal(root.get("status"), ShopOrderStatus.ORDERED);
+        Predicate notFinal = cb.or(cb.isNull(onurim), onurim.in(OnurimProgress.PENDING, OnurimProgress.ACCEPTED));
+        Predicate delayed = cb.and(ordered, notFinal, cb.lessThan(root.get("deliveryAt"), now));
+        Predicate rejected = cb.and(ordered, onurim.in(OnurimProgress.REJECTED, OnurimProgress.CANCELLED));
+        return switch (filter) {
+            case DELAYED -> delayed;
+            case REJECTED_OR_CANCELLED -> rejected;
+            case ATTENTION -> cb.or(cb.equal(root.get("status"), ShopOrderStatus.ORDER_FAILED), rejected, delayed);
+            case WAITING -> cb.and(ordered, cb.or(cb.isNull(onurim), cb.equal(onurim, OnurimProgress.PENDING)));
+            case PREPARING -> cb.and(ordered, cb.equal(onurim, OnurimProgress.ACCEPTED));
+        };
     }
 
     @Override

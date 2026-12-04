@@ -1,5 +1,25 @@
 export type OrderStatusFilter = 'ALL' | 'PAYMENT_PENDING' | 'EXPIRED' | 'PAID' | 'ORDERED' | 'ORDER_FAILED'
 
+/** 온우림 진행 필터. ATTENTION = 발주 실패 + 거절·취소 + 지연 */
+export type OrderProgressFilter = 'ALL' | 'ATTENTION' | 'DELAYED' | 'REJECTED_OR_CANCELLED' | 'WAITING' | 'PREPARING'
+
+export const ORDER_PROGRESS_OPTIONS: { value: OrderProgressFilter; label: string }[] = [
+  { value: 'ALL', label: '전체 진행' },
+  { value: 'ATTENTION', label: '확인 필요' },
+  { value: 'DELAYED', label: '지연' },
+  { value: 'REJECTED_OR_CANCELLED', label: '거절·취소' },
+  { value: 'WAITING', label: '수락 대기' },
+  { value: 'PREPARING', label: '준비 중' },
+]
+
+export function parseOrderStatus(value: string | null): OrderStatusFilter {
+  return ORDER_STATUS_OPTIONS.some((o) => o.value === value) ? (value as OrderStatusFilter) : 'ALL'
+}
+
+export function parseOrderProgress(value: string | null): OrderProgressFilter {
+  return ORDER_PROGRESS_OPTIONS.some((o) => o.value === value) ? (value as OrderProgressFilter) : 'ALL'
+}
+
 export interface AdminOrderRow {
   id: number
   orderNo: string

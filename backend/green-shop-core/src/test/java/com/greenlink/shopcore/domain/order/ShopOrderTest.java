@@ -5,6 +5,7 @@ import com.greenlink.shopcore.domain.order.model.ShopOrderDetails;
 import com.greenlink.shopcore.domain.order.model.ShopOrderItem;
 import com.greenlink.shopcore.domain.order.model.CustomerProgress;
 import com.greenlink.shopcore.domain.order.model.OnurimProgress;
+import com.greenlink.shopcore.domain.order.model.ShopOrderProgressFilter;
 import com.greenlink.shopcore.domain.order.model.ShopOrderStatus;
 import com.greenlink.shopcore.domain.salesetting.model.BrandSaleSetting;
 import com.greenlink.shopcore.global.exception.ShopBusinessException;
@@ -321,5 +322,39 @@ class ShopOrderTest {
         assertThat(o.isDelayed(deliveryAt.plusMinutes(1))).isTrue();
         o.applyProgress(new OnurimProgress("DELIVERED", NOW, deliveryAt, deliveryAt));
         assertThat(o.isDelayed(deliveryAt.plusMinutes(1))).isFalse();
+    }
+
+    @Test
+    void 운영자_진행_필터는_발주_실패_거절_취소_지연을_확인_필요로_묶는다() {
+        ShopOrder waiting = ordered();
+        LocalDateTime late = waiting.getDetails().deliveryAt().plusMinutes(1);
+        LocalDateTime early = waiting.getDetails().deliveryAt().minusMinutes(1);
+        assertThat(ShopOrderProgressFilter.WAITING.matches(waiting, early)).isTrue();
+        assertThat(ShopOrderProgressFilter.ATTENTION.matches(waiting, early)).isFalse();
+        assertThat(ShopOrderProgressFilter.DELAYED.matches(waiting, late)).isTrue();
+        assertThat(ShopOrderProgressFilter.ATTENTION.matches(waiting, late)).isTrue();
+
+        ShopOrder preparing = ordered();
+        preparing.applyProgress(new OnurimProgress("ACCEPTED", NOW, null, NOW));
+        assertThat(ShopOrderProgressFilter.PREPARING.matches(preparing, early)).isTrue();
+        assertThat(ShopOrderProgressFilter.WAITING.matches(preparing, early)).isFalse();
+
+        ShopOrder rejected = ordered();
+        rejected.applyProgress(new OnurimProgress("REJECTED", null, null, NOW));
+        assertThat(ShopOrderProgressFilter.REJECTED_OR_CANCELLED.matches(rejected, early)).isTrue();
+        assertThat(ShopOrderProgressFilter.DELAYED.matches(rejected, late)).isFalse();
+        assertThat(ShopOrderProgressFilter.ATTENTION.matches(rejected, early)).isTrue();
+
+        ShopOrder delivered = ordered();
+        delivered.applyProgress(new OnurimProgress("DELIVERED", NOW, NOW, NOW));
+        for (ShopOrderProgressFilter f : ShopOrderProgressFilter.values()) {
+            assertThat(f.matches(delivered, late)).as(f.name()).isFalse();
+        }
+
+        ShopOrder failed = place(List.of(ShopOrderItem.of(setting(1, 3, 60000L), 1)));
+        failed.markPaid(NOW);
+        failed.markAttemptFailed("거절", false, NOW, 12, java.time.Duration.ofMinutes(5));
+        assertThat(ShopOrderProgressFilter.ATTENTION.matches(failed, early)).isTrue();
+        assertThat(ShopOrderProgressFilter.WAITING.matches(failed, early)).isFalse();
     }
 }
