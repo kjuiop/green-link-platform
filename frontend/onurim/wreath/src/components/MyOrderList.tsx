@@ -2,40 +2,13 @@
 
 import { useEffect, useState } from 'react'
 import { OrderSummary, orderStatusText } from '@/components/OrderSummary'
-import { lookupOrder } from '@/lib/api/wreathApi'
 import { useMember, useMyOrders } from '@/lib/auth/authStore'
 import { formatCreatedAt, formatPrice } from '@/lib/format'
+import { lookupWithCache, mergeLatest, refreshable } from '@/lib/orderProgress'
 import type { Order } from '@/types/wreath'
 
-/**
- * 목록을 열 때 최신 진행 상태를 다시 묻는 최근 주문 수와 재사용 시간.
- * 주문 조회 API 는 IP당 시간당 30회라(장례식장 와이파이처럼 IP 공유), 확인 결과를 10분간 이 탭에 저장해 다시 묻지 않는다.
- */
+/** 목록을 열 때 최신 진행 상태를 다시 묻는 최근 주문 수(조회 결과는 lib/orderProgress 가 10분 저장) */
 const REFRESH_LIMIT = 3
-const CACHE_TTL_MS = 10 * 60 * 1000
-const CACHE_KEY = 'wreath.orderProgress.v1'
-
-type Cached = Record<string, { at: number; order: Order }>
-
-function readCache(): Cached {
-  try {
-    return JSON.parse(sessionStorage.getItem(CACHE_KEY) ?? '{}') as Cached
-  } catch {
-    return {}
-  }
-}
-
-function writeCache(cache: Cached) {
-  try {
-    sessionStorage.setItem(CACHE_KEY, JSON.stringify(cache))
-  } catch {
-    // 저장 못 해도 화면은 그대로
-  }
-}
-
-function refreshable(order: Order): boolean {
-  return order.orderNo.startsWith('S-') && !!order.form.senderPhone
-}
 
 export function MyOrderList() {
   const member = useMember()
@@ -52,25 +25,14 @@ export function MyOrderList() {
   useEffect(() => {
     if (!refreshKey) return
     let alive = true
-    const cache = readCache()
-    const now = Date.now()
     const keys = refreshKey.split(',')
-    const fresh = Object.fromEntries(
-      keys.filter((no) => cache[no] && now - cache[no].at < CACHE_TTL_MS).map((no) => [no, cache[no].order]),
-    )
-    const targets = orders.filter((o) => keys.includes(o.orderNo) && !fresh[o.orderNo])
-    // 저장된 결과만 있어도 비동기로 한 번에 반영한다(대상이 없으면 바로 끝남)
-    Promise.allSettled(targets.map((o) => lookupOrder(o.orderNo, o.form.senderPhone))).then((results) => {
+    const targets = orders.filter((o) => keys.includes(o.orderNo))
+    Promise.allSettled(targets.map((o) => lookupWithCache(o.orderNo, o.form.senderPhone))).then((results) => {
       if (!alive) return
-      const next: Record<string, Order> = { ...fresh }
-      const updated = readCache()
+      const next: Record<string, Order> = {}
       results.forEach((r, i) => {
-        if (r.status === 'fulfilled' && r.value) {
-          next[targets[i].orderNo] = r.value
-          updated[targets[i].orderNo] = { at: Date.now(), order: r.value }
-        }
+        if (r.status === 'fulfilled' && r.value) next[targets[i].orderNo] = r.value
       })
-      writeCache(updated)
       setLatest(next)
     })
     return () => {
@@ -82,14 +44,6 @@ export function MyOrderList() {
 
   if (orders.length === 0) return null
 
-  /** 브라우저 사본(연락처·상품)에 서버의 최신 상태·진행만 덮는다 */
-  const withLatest = (order: Order): Order => {
-    const fresh = latest[order.orderNo]
-    return fresh
-      ? { ...order, status: fresh.status, progress: fresh.progress, acceptedAt: fresh.acceptedAt, completedAt: fresh.completedAt }
-      : order
-  }
-
   return (
     <section aria-label="내 주문" className="space-y-2">
       <h2 className="text-sm font-semibold text-gray-700 lg:text-base">
@@ -97,7 +51,7 @@ export function MyOrderList() {
       </h2>
       <ul className="space-y-2">
         {orders.map((raw) => {
-          const order = withLatest(raw)
+          const order = mergeLatest(raw, latest[raw.orderNo])
           const open = openNo === order.orderNo
           return (
             <li key={order.orderNo}>

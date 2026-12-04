@@ -6,7 +6,7 @@ import { BRAND_SLUG } from '@/lib/brand'
 const KEY = 'wreath.conversation.v1'
 export const CONVERSATION_HEADER = 'X-Wreath-Conversation'
 
-export type ConversationStage = 'EVENT' | 'VENDOR' | 'ORDER'
+export type ConversationStage = 'HOME' | 'EVENT' | 'VENDOR' | 'ORDER'
 
 export interface LoggedMessage {
   role: 'ai' | 'user'
