@@ -12,6 +12,7 @@ import {
   KIND_QUESTION,
   SUMMARY_MESSAGE,
   initChat,
+  nextSlot,
   isSenderFilled,
   nextStep,
   questionFor,
@@ -90,7 +91,8 @@ function reducer(state: ChatState, action: Action): ChatState {
       const skipped = state.skipped.filter((slot) => slot !== action.slot)
       const messages: ChatMessage[] = [...state.messages, { role: 'user', text: action.userText }]
       if (action.echo) messages.push({ role: 'ai', text: action.echo })
-      if (state.step.type === 'asking' && state.step.back) {
+      // 요약에서 고친 경우 요약으로 돌아간다. 단 장소·지역을 바꿔 주소가 비는 등 필수 항목이 비면 그 질문부터 이어간다
+      if (state.step.type === 'asking' && state.step.back && nextSlot(event, skipped) === null) {
         return { ...state, event, skipped, messages: [...messages, { role: 'ai', text: SUMMARY_MESSAGE }], step: { type: 'summary' } }
       }
       return advance({ ...state, event, skipped }, messages)

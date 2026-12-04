@@ -104,7 +104,14 @@ public class ShopOrderHandOffService implements ShopOrderHandOffUseCase {
     @Override
     public int handOffDue() {
         List<ShopOrder> due = orderRepository.findDueForOnurim(LocalDateTime.now(clock), DUE_BATCH);
-        due.forEach(o -> handOff(o.getId()));
+        for (ShopOrder o : due) {
+            // 한 주문의 예상 못 한 오류가 같은 배치의 나머지 발주를 막지 않게 한다(다음 주기에 다시 시도)
+            try {
+                handOff(o.getId());
+            } catch (RuntimeException e) {
+                log.error("shop.order.handoff.unexpected orderId={}", o.getId(), e);
+            }
+        }
         return due.size();
     }
 

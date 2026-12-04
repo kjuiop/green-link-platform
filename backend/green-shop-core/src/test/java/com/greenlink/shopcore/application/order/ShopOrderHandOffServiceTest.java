@@ -241,6 +241,22 @@ class ShopOrderHandOffServiceTest {
     }
 
     @Test
+    void 스케줄러는_한_주문의_예상_못_한_오류에도_나머지를_계속_보낸다() {
+        ShopOrder broken = wedding();
+        broken.markPaid(NOW.minusMinutes(10));
+        ShopOrder ok = ShopOrder.restore(6L, 0L, "S-20261205-XYZ789", 1L, 7L, ShopOrderStatus.PAYMENT_PENDING,
+            broken.getDetails(), broken.getTotalAmount(), NOW.plusMinutes(30), NOW, broken.getItems());
+        ok.markPaid(NOW.minusMinutes(10));
+        given(orderRepository.findDueForOnurim(NOW, 50)).willReturn(List.of(broken, ok));
+        given(orderRepository.findById(5L)).willThrow(new IllegalStateException("db"));
+        given(orderRepository.findById(6L)).willReturn(Optional.of(ok));
+        given(gateway.place(any())).willReturn(new OnurimOrderGateway.Placed(501L, "DF-501"));
+
+        assertThat(service(false).handOffDue()).isEqualTo(2);
+        assertThat(ok.getStatus()).isEqualTo(ShopOrderStatus.ORDERED);
+    }
+
+    @Test
     void 지역이_없는_예전_주문은_보내지_않고_발주_실패로_둔다() {
         ShopOrder legacy = ShopOrder.restore(5L, 0L, "S-OLD", 1L, 7L, ShopOrderStatus.PAID,
             new ShopOrderDetails("홍", "01012345678", "김", null, "주소", null, NOW.plusDays(1), null, null,
