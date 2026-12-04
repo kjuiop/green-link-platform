@@ -7,7 +7,7 @@ import { orderStatusText } from '@/components/OrderSummary'
 import type { Order } from '@/types/wreath'
 
 const CACHE_TTL_MS = 10 * 60 * 1000
-const CACHE_KEY = 'wreath.orderProgress.v1'
+const CACHE_KEY = 'wreath.orderProgress.v2'
 
 type Cached = Record<string, { at: number; order: Order }>
 
@@ -27,9 +27,14 @@ function writeCache(cache: Cached) {
   }
 }
 
-/** 10분 안에 확인한 결과(없으면 null) */
-export function cachedOrder(orderNo: string): Order | null {
-  const hit = readCache()[orderNo]
+/** 저장 키: 주문번호 + 휴대폰(숫자만) — 휴대폰이 다르면 저장된 결과를 쓰지 않는다(본인 확인 유지) */
+function cacheKey(orderNo: string, phone: string): string {
+  return `${orderNo}|${phone.replace(/\D/g, '')}`
+}
+
+/** 10분 안에 같은 주문번호·휴대폰으로 확인한 결과(없으면 null) */
+function cachedOrder(key: string): Order | null {
+  const hit = readCache()[key]
   return hit && Date.now() - hit.at < CACHE_TTL_MS ? hit.order : null
 }
 
@@ -41,12 +46,13 @@ export function refreshable(order: Order): boolean {
 /** 저장된 결과가 있으면 그대로, 없으면 조회. 찾지 못하면 null, 조회 실패는 예외 */
 export async function lookupWithCache(orderNo: string, phone: string): Promise<Order | null> {
   const no = orderNo.trim().toUpperCase()
-  const hit = cachedOrder(no)
+  const key = cacheKey(no, phone)
+  const hit = cachedOrder(key)
   if (hit) return hit
   const found = await lookupOrder(no, phone)
   if (found) {
     const cache = readCache()
-    cache[no] = { at: Date.now(), order: found }
+    cache[key] = { at: Date.now(), order: found }
     writeCache(cache)
   }
   return found
