@@ -12,6 +12,7 @@ import {
   KIND_QUESTION,
   SUMMARY_MESSAGE,
   initChat,
+  nextSlot,
   isSenderFilled,
   nextStep,
   questionFor,
@@ -24,7 +25,7 @@ import { useMember } from '@/lib/auth/authStore'
 import { draftStore, patchDraft } from '@/lib/draft/draftStore'
 import { logMessages, logNoticeAck } from '@/lib/conversationLog'
 import { NOTICE_ACK_LABEL, NOTICE_TEXT, NOTICE_VERSION } from '@/lib/privacyNotice'
-import { computeMissing, eventKindLabel } from '@/lib/event'
+import { computeMissing, eventKindLabel, suggestedReceiver } from '@/lib/event'
 import { formatScheduledAt } from '@/lib/format'
 import type { EventInfo, EventKind, Member, SenderInfo, SlotKey } from '@/types/wreath'
 
@@ -55,7 +56,9 @@ type Action =
   | { type: 'sender'; field: SenderField; value: string }
   | { type: 'editSender'; field: SenderField }
 
-function init({ event, member }: ChatInit): ChatState {
+function init({ event: initial, member }: ChatInit): ChatState {
+  // 읽은 상주·혼주가 있으면 받는 분으로 미리 채운다(없으면 대화에서 묻는다)
+  const event = { ...initial, receiverName: initial.receiverName || suggestedReceiver(initial) }
   const saved = draftStore.getSnapshot().sender
   const base: SenderInfo = saved ?? { name: '', phone: '' }
   const sender: SenderInfo = member
@@ -88,7 +91,8 @@ function reducer(state: ChatState, action: Action): ChatState {
       const skipped = state.skipped.filter((slot) => slot !== action.slot)
       const messages: ChatMessage[] = [...state.messages, { role: 'user', text: action.userText }]
       if (action.echo) messages.push({ role: 'ai', text: action.echo })
-      if (state.step.type === 'asking' && state.step.back) {
+      // 요약에서 고친 경우 요약으로 돌아간다. 단 장소·지역을 바꿔 주소가 비는 등 필수 항목이 비면 그 질문부터 이어간다
+      if (state.step.type === 'asking' && state.step.back && nextSlot(event, skipped) === null) {
         return { ...state, event, skipped, messages: [...messages, { role: 'ai', text: SUMMARY_MESSAGE }], step: { type: 'summary' } }
       }
       return advance({ ...state, event, skipped }, messages)
@@ -287,6 +291,26 @@ function ChatView({ initial }: { initial: EventInfo }) {
               dispatch({ type: 'answer', slot: 'targetName', patch: { targetName: value }, userText: value })
             }
             onSkip={() => dispatch({ type: 'skip', slot: 'targetName' })}
+          />
+        )
+      case 'address':
+        return (
+          <TextAnswer
+            key={key}
+            placeholder="예) 서울 송파구 올림픽로43길 88"
+            onSubmit={(value) =>
+              dispatch({ type: 'answer', slot: 'address', patch: { address: value }, userText: value })
+            }
+          />
+        )
+      case 'receiverName':
+        return (
+          <TextAnswer
+            key={key}
+            placeholder="성함"
+            onSubmit={(value) =>
+              dispatch({ type: 'answer', slot: 'receiverName', patch: { receiverName: value }, userText: value })
+            }
           />
         )
     }

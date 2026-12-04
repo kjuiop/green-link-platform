@@ -3,10 +3,12 @@ package com.greenlink.shop.adapter.in.web;
 import com.greenlink.shop.adapter.in.web.dto.AdminOrderDetailResponse;
 import com.greenlink.shop.adapter.in.web.dto.AdminOrderListResponse;
 import com.greenlink.shop.security.ShopPrincipal;
+import com.greenlink.shopcore.application.order.usecase.ShopOrderHandOffUseCase;
 import com.greenlink.shopcore.application.order.usecase.ShopOrderManagementUseCase;
 import com.greenlink.shopcore.domain.order.model.ShopOrderStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -17,9 +19,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class ShopAdminOrderController {
 
     private final ShopOrderManagementUseCase managementUseCase;
+    private final ShopOrderHandOffUseCase handOffUseCase;
 
-    public ShopAdminOrderController(ShopOrderManagementUseCase managementUseCase) {
+    public ShopAdminOrderController(ShopOrderManagementUseCase managementUseCase,
+                                    ShopOrderHandOffUseCase handOffUseCase) {
         this.managementUseCase = managementUseCase;
+        this.handOffUseCase = handOffUseCase;
     }
 
     @GetMapping
@@ -36,6 +41,23 @@ public class ShopAdminOrderController {
     @GetMapping("/{orderId}")
     public AdminOrderDetailResponse get(@PathVariable Long brandId, @PathVariable Long orderId,
                                         @AuthenticationPrincipal ShopPrincipal principal) {
-        return AdminOrderDetailResponse.from(managementUseCase.get(principal.toActor(), brandId, orderId));
+        return AdminOrderDetailResponse.from(managementUseCase.get(principal.toActor(), brandId, orderId),
+            handOffUseCase.testPaymentEnabled());
+    }
+
+    /** 결제 완료로 처리(테스트) → 바로 온우림 발주. 슈퍼관리자 + 개발 서버 설정일 때만. */
+    @PostMapping("/{orderId}/test-payment")
+    public AdminOrderDetailResponse testPayment(@PathVariable Long brandId, @PathVariable Long orderId,
+                                                @AuthenticationPrincipal ShopPrincipal principal) {
+        return AdminOrderDetailResponse.from(handOffUseCase.markPaidForTest(principal.toActor(), brandId, orderId),
+            handOffUseCase.testPaymentEnabled());
+    }
+
+    /** 발주 실패 → 온우림 발주 다시 시도. 슈퍼관리자만. */
+    @PostMapping("/{orderId}/retry-onurim")
+    public AdminOrderDetailResponse retryOnurim(@PathVariable Long brandId, @PathVariable Long orderId,
+                                                @AuthenticationPrincipal ShopPrincipal principal) {
+        return AdminOrderDetailResponse.from(handOffUseCase.retryFailed(principal.toActor(), brandId, orderId),
+            handOffUseCase.testPaymentEnabled());
     }
 }

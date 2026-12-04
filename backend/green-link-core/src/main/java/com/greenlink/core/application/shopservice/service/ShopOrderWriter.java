@@ -93,9 +93,9 @@ public class ShopOrderWriter {
                 c.recipientPhone(),
                 c.sendPhotoToOrderer(),
                 c.sendPhotoToRecipient(),
-                null,
-                null,
-                null,
+                c.messageSchedule(),
+                c.scheduledMessageHour(),
+                c.scheduledMessageMinute(),
                 null,
                 c.vendorMemo());
     }

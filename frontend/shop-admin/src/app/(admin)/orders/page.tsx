@@ -15,7 +15,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { fetchBrands } from '@/lib/api/brandApi'
-import { fetchOrder, fetchOrders } from '@/lib/api/orderApi'
+import { fetchOrder, fetchOrders, markTestPayment, retryOnurimOrder } from '@/lib/api/orderApi'
 import { useSession } from '@/lib/useSession'
 import type { Brand } from '@/types/brand'
 import {
@@ -86,6 +86,9 @@ export default function OrdersPage() {
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [detail, setDetail] = useState<AdminOrderDetail | null>(null)
   const [detailError, setDetailError] = useState('')
+  const [acting, setActing] = useState(false)
+  const [actionError, setActionError] = useState('')
+  const isSuperAdmin = session?.role === 'SUPER_ADMIN'
 
   useEffect(() => {
     if (!session) return
@@ -131,11 +134,27 @@ export default function OrdersPage() {
     setSelectedId(null)
     setDetail(null)
     setDetailError('')
+    setActionError('')
+  }
+
+  async function runAction(action: (brandId: number, orderId: number) => Promise<AdminOrderDetail>) {
+    if (brandId === null || detail === null || acting) return
+    setActing(true)
+    setActionError('')
+    try {
+      setDetail(await action(brandId, detail.id))
+      setReloadKey((k) => k + 1)
+    } catch (e) {
+      setActionError(errorMessage(e, '처리하지 못했습니다.'))
+    } finally {
+      setActing(false)
+    }
   }
 
   function openDetail(id: number) {
     setDetail(null)
     setDetailError('')
+    setActionError('')
     setSelectedId(id)
   }
 
@@ -332,9 +351,45 @@ export default function OrdersPage() {
                   <StatusBadge status={detail.status} />
                 </div>
 
+                {(detail.status === 'PAID' || detail.status === 'ORDERED' || detail.status === 'ORDER_FAILED') && (
+                  <div className="rounded-md border border-gray-100 bg-gray-50 px-3 py-2 text-sm">
+                    <p className="font-medium">온우림 발주</p>
+                    {detail.status === 'ORDERED' && (
+                      <p className="mt-1 text-gray-700">온우림 주문번호 {detail.onurimOrderNumber}</p>
+                    )}
+                    {detail.status === 'PAID' && (
+                      <p className="mt-1 text-gray-700">
+                        보내는 중{detail.orderAttempts > 0 ? ` · ${detail.orderAttempts}번 실패, 다음 시도 ${dateTime(detail.nextAttemptAt ?? '')}` : ''}
+                      </p>
+                    )}
+                    {detail.orderFailReason && detail.status !== 'ORDERED' && (
+                      <p className="mt-1 text-red-600">
+                        {detail.orderFailReason}
+                        {detail.status === 'ORDER_FAILED' ? ` (시도 ${detail.orderAttempts}번)` : ''}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {isSuperAdmin && detail.status === 'PAYMENT_PENDING' && detail.testPaymentEnabled && (
+                  <Button size="sm" variant="outline" disabled={acting} onClick={() => runAction(markTestPayment)}>
+                    결제 완료로 처리(테스트) → 온우림 발주
+                  </Button>
+                )}
+                {isSuperAdmin && detail.status === 'ORDER_FAILED' && (
+                  <Button size="sm" variant="outline" disabled={acting} onClick={() => runAction(retryOnurimOrder)}>
+                    온우림 발주 다시 시도
+                  </Button>
+                )}
+                {actionError && <p className="text-sm text-red-500">{actionError}</p>}
+
                 <dl className="divide-y divide-gray-100">
                   <InfoRow label="접수일시">{dateTime(detail.createdAt)}</InfoRow>
-                  <InfoRow label="결제 만료">{dateTime(detail.expiresAt)}</InfoRow>
+                  {detail.paidAt ? (
+                    <InfoRow label="결제일시">{dateTime(detail.paidAt)}</InfoRow>
+                  ) : (
+                    <InfoRow label="결제 만료">{dateTime(detail.expiresAt)}</InfoRow>
+                  )}
                   <InfoRow label="배송일시">{dateTime(detail.deliveryAt)}</InfoRow>
                   <InfoRow label="주문자">{detail.ordererName} · {phone(detail.ordererPhone)}</InfoRow>
                   <InfoRow label="받는 분">

@@ -5,6 +5,9 @@ import type { Order, OrderStatus } from '@/types/wreath'
 const STATUS_LABEL: Record<OrderStatus, string> = {
   PAYMENT_PENDING: '결제 대기',
   EXPIRED: '결제 기한 지남',
+  PAID: '결제 완료 · 꽃집에 전달 중',
+  ORDERED: '꽃집에 전달됐어요',
+  ORDER_FAILED: '확인 중이에요 (곧 연락드려요)',
   RECEIVED: '접수',
 }
 

@@ -44,7 +44,7 @@ class ShopOrderExpiryServiceTest {
         BrandSaleSetting s = BrandSaleSetting.of(1L, 1L, 101L, 3L, 60000L, true, "가게", "상품", null, 0, null,
             50000, true, false, true, true, PLACED);
         return ShopOrder.place(1L, 7L, "S-1", new ShopOrderDetails("홍", "01012345678", "김", "01099998888", "주소",
-            null, PLACED.plusDays(1), null, null), List.of(ShopOrderItem.of(s, 1)), PLACED, 30);
+            null, PLACED.plusDays(1), null, null, "가상장례식장", "서울", "강남구", "FUNERAL", null), List.of(ShopOrderItem.of(s, 1)), PLACED, 30);
     }
 
     @Test

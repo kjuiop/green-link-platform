@@ -13,4 +13,7 @@ interface ShopOrderJpaRepository extends JpaRepository<ShopOrderJpaEntity, Long>
     Optional<ShopOrderJpaEntity> findByBrandIdAndOrderNo(Long brandId, String orderNo);
     boolean existsByBrandIdAndOrderNo(Long brandId, String orderNo);
     List<ShopOrderJpaEntity> findTop500ByStatusAndExpiresAtLessThanEqualOrderByExpiresAtAsc(ShopOrderStatus status, LocalDateTime now);
+    List<ShopOrderJpaEntity> findByStatusAndNextAttemptAtLessThanEqualOrderByNextAttemptAtAsc(ShopOrderStatus status,
+                                                                                            LocalDateTime now,
+                                                                                            org.springframework.data.domain.Pageable page);
 }

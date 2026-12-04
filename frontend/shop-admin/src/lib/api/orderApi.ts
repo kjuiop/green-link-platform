@@ -17,6 +17,16 @@ export function fetchOrders(brandId: number, q: OrderQuery): Promise<AdminOrderP
   return apiFetch<AdminOrderPage>(`${base(brandId)}?${params}`)
 }
 
+/** 결제 완료로 처리(테스트) → 바로 온우림 발주. 슈퍼관리자 + 개발 서버만 */
+export function markTestPayment(brandId: number, orderId: number): Promise<AdminOrderDetail> {
+  return apiFetch<AdminOrderDetail>(`${base(brandId)}/${orderId}/test-payment`, { method: 'POST' })
+}
+
+/** 발주 실패 → 온우림 발주 다시 시도. 슈퍼관리자만 */
+export function retryOnurimOrder(brandId: number, orderId: number): Promise<AdminOrderDetail> {
+  return apiFetch<AdminOrderDetail>(`${base(brandId)}/${orderId}/retry-onurim`, { method: 'POST' })
+}
+
 export function fetchOrder(brandId: number, orderId: number): Promise<AdminOrderDetail> {
   return apiFetch<AdminOrderDetail>(`${base(brandId)}/${orderId}`)
 }

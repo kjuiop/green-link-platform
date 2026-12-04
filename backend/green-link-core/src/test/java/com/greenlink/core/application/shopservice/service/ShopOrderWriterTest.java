@@ -62,7 +62,7 @@ class ShopOrderWriterTest {
                 List.of(new PlaceShopOrderCommand.Item(10L, 2)), expectedTotal, "서울특별시", "강남구",
                 "2026-12-24", "TIME", "10", "00", null, "서울 강남구 1", "2층", "OPENING", "장소", "룸", "정보",
                 "축 발전", "OO 드림", null, "주문자", "010-1111-1111", "받는분", "010-2222-2222",
-                true, false, "메모");
+                true, false, null, null, null, "메모");
     }
 
     private OrderResult orderResult() {
@@ -103,6 +103,31 @@ class ShopOrderWriterTest {
         assertThat(link.getValue().getExternalRef()).isEqualTo("shop-1");
         assertThat(link.getValue().getOrderId()).isEqualTo(500L);
         assertThat(link.getValue().getOrderingCompanyId()).isEqualTo(ORDERING);
+    }
+
+    private PlaceShopOrderCommand with(String eventType, String placeName, String ribbonLeft, String schedule,
+                                       String hour, String recipientPhone) {
+        return new PlaceShopOrderCommand("shop-1", ORDERING, VENDOR_COMPANY,
+                List.of(new PlaceShopOrderCommand.Item(10L, 2)), null, "서울특별시", "강남구",
+                "2026-12-24", "까지", "12", "00", null, "서울 강남구 1", null, eventType, placeName, null, null,
+                ribbonLeft, "축 결혼", null, "주문자", "010-1111-1111", "받는분", recipientPhone,
+                true, recipientPhone != null, schedule, hour, hour == null ? null : "00", null);
+    }
+
+    @Test
+    void 결혼식_예약발송과_받는분_휴대폰_없는_주문은_그대로_넘긴다() {
+        stubVendorAvailable();
+        OrderResult order = orderResult();
+        given(createOrderUseCase.createOrder(any(CreateOrderCommand.class))).willReturn(order);
+
+        writer.create(with("결혼식", "가상웨딩홀", "OO 드림", "scheduled", "12", null));
+
+        ArgumentCaptor<CreateOrderCommand> cmd = ArgumentCaptor.forClass(CreateOrderCommand.class);
+        verify(createOrderUseCase).createOrder(cmd.capture());
+        assertThat(cmd.getValue().messageSchedule()).isEqualTo("scheduled");
+        assertThat(cmd.getValue().scheduledMessageHour()).isEqualTo("12");
+        assertThat(cmd.getValue().recipientPhone()).isNull();
+        assertThat(cmd.getValue().sendPhotoToRecipient()).isFalse();
     }
 
     @Test

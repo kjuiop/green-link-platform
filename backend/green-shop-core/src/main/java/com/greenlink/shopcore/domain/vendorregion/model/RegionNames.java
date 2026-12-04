@@ -24,7 +24,29 @@ public final class RegionNames {
         Map.entry("경상북도", "경북"), Map.entry("경상남도", "경남"),
         Map.entry("제주특별자치도", "제주"), Map.entry("제주도", "제주"));
 
+    private static final Map<String, String> FULL = Map.ofEntries(
+        Map.entry("서울", "서울특별시"), Map.entry("부산", "부산광역시"), Map.entry("대구", "대구광역시"),
+        Map.entry("인천", "인천광역시"), Map.entry("광주", "광주광역시"), Map.entry("대전", "대전광역시"),
+        Map.entry("울산", "울산광역시"), Map.entry(SEJONG, "세종특별자치시"), Map.entry("경기", "경기도"),
+        Map.entry("강원", "강원특별자치도"), Map.entry("충북", "충청북도"), Map.entry("충남", "충청남도"),
+        Map.entry("전북", "전북특별자치도"), Map.entry("전남", "전라남도"), Map.entry("경북", "경상북도"),
+        Map.entry("경남", "경상남도"), Map.entry("제주", "제주특별자치도"));
+
     private RegionNames() {}
+
+    /** 약칭 → 온우림 지역 표기(정식 명칭). 정식 명칭·모르는 값은 그대로. */
+    public static String fullSido(String sido) {
+        String s = normalizeSido(sido);
+        return FULL.getOrDefault(s, sido == null ? "" : sido.trim());
+    }
+
+    /** 온우림 시군구 표기. 세종은 '세종시' 하나. */
+    public static String onurimSigungu(String sido, String sigungu) {
+        if (SEJONG.equals(normalizeSido(sido))) {
+            return "세종시";
+        }
+        return sigungu == null ? "" : sigungu.trim();
+    }
 
     /** 정식 명칭이면 약칭으로, 모르는 표기는 앞뒤 공백만 지운다. null 은 빈 문자열. */
     public static String normalizeSido(String sido) {

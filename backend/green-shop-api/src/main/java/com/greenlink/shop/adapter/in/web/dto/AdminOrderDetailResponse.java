@@ -12,7 +12,9 @@ public record AdminOrderDetailResponse(Long id, String orderNo, String status, l
                                        String ordererName, String ordererPhone, String receiverName,
                                        String receiverPhone, String deliveryAddress, String deliveryAddressDetail,
                                        String ribbonLeft, String ribbonRight, String placeName, String sido,
-                                       String sigungu, String eventKind, String memo, List<Item> items) {
+                                       String sigungu, String eventKind, String memo, List<Item> items,
+                                       LocalDateTime paidAt, String onurimOrderNumber, int orderAttempts,
+                                       LocalDateTime nextAttemptAt, String orderFailReason, boolean testPaymentEnabled) {
 
     public record Item(String name, String vendorName, int quantity, long unitPrice, long onurimPrice, long lineAmount) {
         static Item from(ShopOrderItem i) {
@@ -21,12 +23,15 @@ public record AdminOrderDetailResponse(Long id, String orderNo, String status, l
         }
     }
 
-    public static AdminOrderDetailResponse from(ShopOrder o) {
+    /** testPaymentEnabled: 이 서버에서 [결제 완료로 처리(테스트)] 를 쓸 수 있는지(dev 만 true). */
+    public static AdminOrderDetailResponse from(ShopOrder o, boolean testPaymentEnabled) {
         var d = o.getDetails();
+        var h = o.getHandOff();
         return new AdminOrderDetailResponse(o.getId(), o.getOrderNo(), o.getStatus().name(), o.getTotalAmount(),
             o.getCreatedAt(), o.getExpiresAt(), d.deliveryAt(), d.ordererName(), d.ordererPhone(), d.receiverName(),
             d.receiverPhone(), d.deliveryAddress(), d.deliveryAddressDetail(), d.ribbonLeft(), d.ribbonRight(),
             d.placeName(), d.sido(), d.sigungu(), d.eventKind(), d.memo(),
-            o.getItems().stream().map(Item::from).toList());
+            o.getItems().stream().map(Item::from).toList(),
+            h.paidAt(), h.onurimOrderNumber(), h.attempts(), h.nextAttemptAt(), h.failReason(), testPaymentEnabled);
     }
 }

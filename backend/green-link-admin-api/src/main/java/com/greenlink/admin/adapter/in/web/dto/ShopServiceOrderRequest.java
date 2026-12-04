@@ -36,9 +36,12 @@ public record ShopServiceOrderRequest(
         @NotBlank @Size(max = 50) String ordererName,
         @NotBlank @Size(max = 20) String ordererPhone,
         @NotBlank @Size(max = 50) String recipientName,
-        @NotBlank @Size(max = 20) String recipientPhone,
+        @Size(max = 20) String recipientPhone,
         Boolean sendPhotoToOrderer,
         Boolean sendPhotoToRecipient,
+        @Size(max = 20) String messageSchedule,
+        @Size(max = 5) String scheduledMessageHour,
+        @Size(max = 5) String scheduledMessageMinute,
         @Size(max = 500) String vendorMemo
 ) {
     public record Item(@NotNull Long productId, @Min(1) @Max(999) int quantity) {}
@@ -52,6 +55,7 @@ public record ShopServiceOrderRequest(
                 address, addressDetail, eventType, placeName, roomName, eventInfo,
                 ribbonLeft, ribbonRight, ribbonExtras,
                 ordererName, ordererPhone, recipientName, recipientPhone,
-                Boolean.TRUE.equals(sendPhotoToOrderer), Boolean.TRUE.equals(sendPhotoToRecipient), vendorMemo);
+                Boolean.TRUE.equals(sendPhotoToOrderer), Boolean.TRUE.equals(sendPhotoToRecipient),
+                messageSchedule, scheduledMessageHour, scheduledMessageMinute, vendorMemo);
     }
 }

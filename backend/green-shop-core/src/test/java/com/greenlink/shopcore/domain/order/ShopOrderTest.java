@@ -26,7 +26,7 @@ class ShopOrderTest {
 
     private static ShopOrderDetails details(String ordererPhone, LocalDateTime deliveryAt) {
         return new ShopOrderDetails("홍길동", ordererPhone, "김철수", "010-9999-8888", "서울시 강남구", " 3층 ",
-            deliveryAt, "축 발전", null);
+            deliveryAt, "축 발전", null, "가상장례식장", "서울", "강남구", "FUNERAL", null);
     }
 
     private static ShopOrder place(List<ShopOrderItem> items) {
@@ -55,11 +55,11 @@ class ShopOrderTest {
         LocalDateTime at = NOW.plusDays(1);
 
         ShopOrder o = ShopOrder.place(1L, 7L, "S-1", new ShopOrderDetails("홍", "01012345678", "유족", " ", "주소", null,
-            at, null, null), items, NOW, 30);
+            at, null, null, "가상장례식장", "서울", "강남구", "FUNERAL", null), items, NOW, 30);
         assertThat(o.getDetails().receiverPhone()).isNull();
 
         assertCode(() -> ShopOrder.place(1L, 7L, "S-1", new ShopOrderDetails("홍", "01012345678", "유족", "123", "주소",
-            null, at, null, null), items, NOW, 30), ShopErrorCode.ORDER_INFO_INVALID);
+            null, at, null, null, "가상장례식장", "서울", "강남구", "FUNERAL", null), items, NOW, 30), ShopErrorCode.ORDER_INFO_INVALID);
     }
 
     @Test
@@ -75,9 +75,21 @@ class ShopOrderTest {
         assertThat(o.getDetails().memo()).isEqualTo("빈소 3호");
 
         assertCode(() -> ShopOrder.place(1L, 7L, "S-1", new ShopOrderDetails("홍", "01012345678", "유족", null, "주소", null,
-            at, null, null, null, null, null, "PARTY", null), items, NOW, 30), ShopErrorCode.ORDER_INFO_INVALID);
+            at, null, null, "장소", "서울", "구로구", "PARTY", null), items, NOW, 30), ShopErrorCode.ORDER_INFO_INVALID);
         assertCode(() -> ShopOrder.place(1L, 7L, "S-1", new ShopOrderDetails("홍", "01012345678", "유족", null, "주소", null,
-            at, null, null, null, null, null, null, "가".repeat(501)), items, NOW, 30), ShopErrorCode.ORDER_INFO_INVALID);
+            at, null, null, "장소", "서울", "구로구", "FUNERAL", "가".repeat(501)), items, NOW, 30), ShopErrorCode.ORDER_INFO_INVALID);
+    }
+
+    @Test
+    void 온우림_발주_필수값_장소이름_지역_행사종류가_없으면_거절한다() {
+        LocalDateTime at = NOW.plusDays(1);
+        List<ShopOrderItem> items = List.of(ShopOrderItem.of(setting(1, 3, 60000L), 1));
+        for (String[] v : new String[][]{
+            {" ", "서울", "구로구", "FUNERAL"}, {"장소", null, "구로구", "FUNERAL"},
+            {"장소", "서울", "", "FUNERAL"}, {"장소", "서울", "구로구", null}}) {
+            assertCode(() -> ShopOrder.place(1L, 7L, "S-1", new ShopOrderDetails("홍", "01012345678", "유족", null, "주소",
+                null, at, null, null, v[0], v[1], v[2], v[3], null), items, NOW, 30), ShopErrorCode.ORDER_INFO_INVALID);
+        }
     }
 
     @Test
@@ -168,13 +180,13 @@ class ShopOrderTest {
         LocalDateTime at = NOW.plusDays(1);
 
         assertCode(() -> ShopOrder.place(1L, 7L, "N",
-            new ShopOrderDetails(" ", "01012345678", "김", "01012345678", "주소", null, at, null, null), items, NOW, 30),
+            new ShopOrderDetails(" ", "01012345678", "김", "01012345678", "주소", null, at, null, null, "가상장례식장", "서울", "강남구", "FUNERAL", null), items, NOW, 30),
             ShopErrorCode.ORDER_INFO_INVALID);
         assertCode(() -> ShopOrder.place(1L, 7L, "N",
-            new ShopOrderDetails("홍", "01012345678", "김", "01012345678", "가".repeat(201), null, at, null, null), items, NOW, 30),
+            new ShopOrderDetails("홍", "01012345678", "김", "01012345678", "가".repeat(201), null, at, null, null, "가상장례식장", "서울", "강남구", "FUNERAL", null), items, NOW, 30),
             ShopErrorCode.ORDER_INFO_INVALID);
         assertCode(() -> ShopOrder.place(1L, 7L, "N",
-            new ShopOrderDetails("홍", "01012345678", "김", "01012345678", "주소", null, at, "가".repeat(101), null), items, NOW, 30),
+            new ShopOrderDetails("홍", "01012345678", "김", "01012345678", "주소", null, at, "가".repeat(101), null, "가상장례식장", "서울", "강남구", "FUNERAL", null), items, NOW, 30),
             ShopErrorCode.ORDER_INFO_INVALID);
     }
 
@@ -210,5 +222,48 @@ class ShopOrderTest {
         assertThat(o.matchesOrdererPhone("010 1234 5678")).isTrue();
         assertThat(o.matchesOrdererPhone("010-1234-0000")).isFalse();
         assertThat(o.matchesOrdererPhone(null)).isFalse();
+    }
+
+    @Test
+    void 결제_완료는_결제_대기이면서_기한_전일_때만() {
+        ShopOrder o = place(List.of(ShopOrderItem.of(setting(1, 3, 60000L), 1)));
+        assertThat(o.markPaid(NOW.plusMinutes(30))).isFalse();
+        assertThat(o.markPaid(NOW.plusMinutes(1))).isTrue();
+        assertThat(o.getStatus()).isEqualTo(ShopOrderStatus.PAID);
+        assertThat(o.getHandOff().nextAttemptAt()).isEqualTo(NOW.plusMinutes(1));
+        assertThat(o.markPaid(NOW.plusMinutes(2))).isFalse();
+        assertThat(o.expire(NOW.plusHours(1))).isFalse();
+    }
+
+    @Test
+    void 연결_실패는_12번째에_발주_실패가_되고_거절은_바로_발주_실패() {
+        ShopOrder o = place(List.of(ShopOrderItem.of(setting(1, 3, 60000L), 1)));
+        o.markPaid(NOW);
+        for (int i = 1; i < 12; i++) {
+            assertThat(o.markAttemptFailed("연결", true, NOW, 12, java.time.Duration.ofMinutes(5))).isTrue();
+            assertThat(o.getStatus()).isEqualTo(ShopOrderStatus.PAID);
+            assertThat(o.getHandOff().attempts()).isEqualTo(i);
+        }
+        o.markAttemptFailed("연결", true, NOW, 12, java.time.Duration.ofMinutes(5));
+        assertThat(o.getStatus()).isEqualTo(ShopOrderStatus.ORDER_FAILED);
+        assertThat(o.getHandOff().nextAttemptAt()).isNull();
+
+        assertThat(o.retryOrder(NOW)).isTrue();
+        assertThat(o.getStatus()).isEqualTo(ShopOrderStatus.PAID);
+        assertThat(o.getHandOff().attempts()).isZero();
+        o.markAttemptFailed("거절", false, NOW, 12, java.time.Duration.ofMinutes(5));
+        assertThat(o.getStatus()).isEqualTo(ShopOrderStatus.ORDER_FAILED);
+        assertThat(o.getHandOff().failReason()).isEqualTo("거절");
+    }
+
+    @Test
+    void 발주_완료는_결제_완료에서만_되고_이후_실패_기록은_무시된다() {
+        ShopOrder o = place(List.of(ShopOrderItem.of(setting(1, 3, 60000L), 1)));
+        assertThat(o.markOrdered(1L, "DF-1")).isFalse();
+        o.markPaid(NOW);
+        assertThat(o.markOrdered(500L, "DF-500")).isTrue();
+        assertThat(o.getStatus()).isEqualTo(ShopOrderStatus.ORDERED);
+        assertThat(o.markAttemptFailed("늦은 실패", true, NOW, 12, java.time.Duration.ofMinutes(5))).isFalse();
+        assertThat(o.getHandOff().onurimOrderNumber()).isEqualTo("DF-500");
     }
 }

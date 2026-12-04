@@ -10,6 +10,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -18,6 +19,9 @@ import java.util.Locale;
 import java.util.Optional;
 
 @Repository
+// 발주 연동(ShopOrderHandOffService)은 온우림 호출을 트랜잭션 밖에서 하므로, 읽기·저장이 각자 트랜잭션 안에서 품목(지연 로딩)까지 읽게 한다.
+// 바깥 트랜잭션이 있으면 거기에 합류한다.
+@Transactional
 class ShopOrderPersistenceAdapter implements ShopOrderRepository {
 
     private static final char ESCAPE = '\\';
@@ -84,6 +88,19 @@ class ShopOrderPersistenceAdapter implements ShopOrderRepository {
     @Override
     public boolean existsByBrandIdAndOrderNo(Long brandId, String orderNo) {
         return jpaRepository.existsByBrandIdAndOrderNo(brandId, orderNo);
+    }
+
+    @Override
+    public Optional<ShopOrder> findById(Long id) {
+        return jpaRepository.findById(id).map(ShopOrderJpaEntity::toDomain);
+    }
+
+    @Override
+    public List<ShopOrder> findDueForOnurim(LocalDateTime now, int limit) {
+        return jpaRepository
+            .findByStatusAndNextAttemptAtLessThanEqualOrderByNextAttemptAtAsc(ShopOrderStatus.PAID, now,
+                PageRequest.of(0, limit))
+            .stream().map(ShopOrderJpaEntity::toDomain).toList();
     }
 
     @Override

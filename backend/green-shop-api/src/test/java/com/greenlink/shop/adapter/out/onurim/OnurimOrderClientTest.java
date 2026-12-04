@@ -1,0 +1,97 @@
+package com.greenlink.shop.adapter.out.onurim;
+
+import com.greenlink.shopcore.application.order.dto.OnurimOrderRequest;
+import com.greenlink.shopcore.application.order.port.OnurimOrderGateway;
+import com.greenlink.shopcore.application.order.port.OnurimOrderGateway.OnurimOrderException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
+
+import java.io.IOException;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+
+class OnurimOrderClientTest {
+
+    private static final String URL = "http://onurim/internal/shop/orders";
+
+    private MockRestServiceServer server;
+    private OnurimOrderClient client;
+
+    @BeforeEach
+    void setUp() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("http://onurim");
+        server = MockRestServiceServer.bindTo(builder).build();
+        client = new OnurimOrderClient(builder.build(), "s3cret");
+    }
+
+    private static OnurimOrderRequest request() {
+        return new OnurimOrderRequest("S-20261205-ABC234", 7L, 3L, List.of(new OnurimOrderRequest.Item(10L, 1)), 50000L,
+            "서울특별시", "강남구", "2026-12-06", "까지", "12", "30", "서울 강남구 1", null, "결혼식", "가상웨딩홀",
+            "홍길동", "축 결혼", "홍길동", "010-1234-5678", "혼주", "", true, false, "scheduled", "12", "00", null);
+    }
+
+    @Test
+    void 성공하면_온우림_주문_ID와_번호를_돌려주고_시크릿과_본문을_보낸다() {
+        server.expect(requestTo(URL))
+            .andExpect(method(HttpMethod.POST))
+            .andExpect(header("X-Internal-Secret", "s3cret"))
+            .andExpect(jsonPath("$.externalRef").value("S-20261205-ABC234"))
+            .andExpect(jsonPath("$.messageSchedule").value("scheduled"))
+            .andExpect(jsonPath("$.recipientPhone").value(""))
+            .andRespond(withSuccess("{\"orderId\":500,\"orderNumber\":\"DF-1\",\"status\":\"PENDING\",\"x\":1}",
+                MediaType.APPLICATION_JSON));
+
+        OnurimOrderGateway.Placed placed = client.place(request());
+
+        assertThat(placed.orderId()).isEqualTo(500L);
+        assertThat(placed.orderNumber()).isEqualTo("DF-1");
+        server.verify();
+    }
+
+    @Test
+    void 거절_4xx는_다시_시도하지_않고_오류_코드를_넘긴다() {
+        server.expect(requestTo(URL)).andRespond(withStatus(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON)
+            .body("{\"code\":\"SHOPSVC_003\",\"message\":\"상품 금액이 변경되었습니다.\"}"));
+
+        OnurimOrderException e = catchThrowableOfType(OnurimOrderException.class, () -> client.place(request()));
+
+        assertThat(e.isRetryable()).isFalse();
+        assertThat(e.getCode()).isEqualTo("SHOPSVC_003");
+        assertThat(e.getMessage()).isEqualTo("상품 금액이 변경되었습니다.");
+    }
+
+    @Test
+    void 온우림_장애_429_연결_실패는_다시_시도한다() {
+        server.expect(requestTo(URL)).andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR).body("oops"));
+        server.expect(requestTo(URL)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+        server.expect(requestTo(URL)).andRespond(withException(new IOException("connection refused")));
+
+        for (int i = 0; i < 3; i++) {
+            OnurimOrderException e = catchThrowableOfType(OnurimOrderException.class, () -> client.place(request()));
+            assertThat(e.isRetryable()).isTrue();
+        }
+    }
+
+    @Test
+    void 시크릿이_없으면_호출하지_않고_다시_시도_대상으로_둔다() {
+        OnurimOrderClient noSecret = new OnurimOrderClient(RestClient.builder().build(), "");
+
+        OnurimOrderException e = catchThrowableOfType(OnurimOrderException.class, () -> noSecret.place(request()));
+
+        assertThat(e.isRetryable()).isTrue();
+    }
+}
