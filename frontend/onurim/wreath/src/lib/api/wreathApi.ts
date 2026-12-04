@@ -1,6 +1,4 @@
 import { delay } from './mockDelay'
-import { MOCK_REGIONS } from '@/mocks/regions'
-import { MOCK_VENDORS } from '@/mocks/vendors'
 import { MOCK_MEMBER } from '@/mocks/member'
 import { DEMO_SAMPLES } from '@/mocks/samples'
 import { BRAND_SLUG } from '@/lib/brand'
@@ -13,6 +11,7 @@ import { orderStore } from '@/lib/draft/draftStore'
 import { authStore } from '@/lib/auth/authStore'
 import { samePhone } from '@/lib/format'
 import { calcPoints } from '@/lib/points'
+import { REGION_TABLE } from '@/lib/regionTable'
 import type {
   PlaceOption,
   CreateOrderInput,
@@ -20,16 +19,66 @@ import type {
   Member,
   Order,
   Product,
+  ProductCategory,
   ReadInput,
   ReadResult,
   RegionOption,
   ScheduleCandidate,
   Vendor,
+  VendorStats,
   VendorSummary,
 } from '@/types/wreath'
 
-export function getRegionOptions(): RegionOption[] {
-  return MOCK_REGIONS
+interface RegionResponse {
+  sido: string
+  whole: boolean
+  sigunguList: string[]
+}
+
+const SIDO_ORDER = REGION_TABLE.map((r) => r.sido)
+/** 상품 노출·꽃집 지역이 바뀌면(동기화 10분 주기) 새로고침 없이도 반영되도록 5분만 보관한다. */
+const REGIONS_TTL_MS = 5 * 60_000
+let regionsCache: { promise: Promise<RegionOption[]>; at: number } | null = null
+
+/**
+ * 주문 가능한 지역(판매 상품이 있는 꽃집의 배송 지역). 5분 동안 재사용하고, 실패하면 다음 호출 때 다시 불러온다.
+ * 꽃집이 시도 전체를 배송하면(whole) 그 시도의 시군구를 전국 표에서 모두 채운다.
+ */
+export function loadRegions(): Promise<RegionOption[]> {
+  if (!regionsCache || Date.now() - regionsCache.at > REGIONS_TTL_MS) {
+    const promise = fetchRegions().catch((e: unknown) => {
+      if (regionsCache?.promise === promise) regionsCache = null
+      throw e
+    })
+    regionsCache = { promise, at: Date.now() }
+  }
+  return regionsCache.promise
+}
+
+/** 지역 목록이 필요한 해석(주소·지역 변경)용. 불러오지 못하면 빈 목록 → 지역을 다시 묻는다. */
+async function regionsOrEmpty(): Promise<RegionOption[]> {
+  return loadRegions().catch(() => [])
+}
+
+async function fetchRegions(): Promise<RegionOption[]> {
+  const res = await fetch(`/api/shop/brands/${BRAND_SLUG}/regions`)
+  if (!res.ok) throw new ApiError(res.status, null, '지역 목록을 불러오지 못했어요.')
+  const data = (await res.json()) as RegionResponse[]
+  return data
+    .map((r) => {
+      const all = REGION_TABLE.find((t) => t.sido === r.sido)?.sigunguList ?? []
+      const listed = r.whole ? all : all.filter((name) => r.sigunguList.includes(name))
+      // 표에 없는 시군구(온우림에 직접 적힌 이름)도 버리지 않고 뒤에 붙인다
+      const extra = r.whole ? [] : r.sigunguList.filter((name) => !all.includes(name))
+      return { sido: r.sido, sigunguList: [...listed, ...extra] }
+    })
+    .filter((r) => r.sigunguList.length > 0)
+    .sort((a, b) => sidoRank(a.sido) - sidoRank(b.sido))
+}
+
+function sidoRank(sido: string): number {
+  const i = SIDO_ORDER.indexOf(sido)
+  return i < 0 ? SIDO_ORDER.length : i
 }
 
 export function getDemoSamples(): { label: string; text: string }[] {
@@ -63,7 +112,7 @@ export async function readEvent(input: ReadInput): Promise<ReadResult> {
     const body = (await res.json().catch(() => null)) as { code?: string; message?: string } | null
     throw new ApiError(res.status, body?.code ?? null, body?.message ?? '읽는 중 문제가 생겼어요.')
   }
-  return toReadResult((await res.json()) as ReadEventResponse, MOCK_REGIONS)
+  return toReadResult((await res.json()) as ReadEventResponse, await regionsOrEmpty())
 }
 
 const MAX_INTERPRET_TEXT = 300
@@ -85,8 +134,12 @@ export async function searchPlaces(query: string): Promise<PlaceOption[]> {
     if (!res.ok) return []
     const data = (await res.json()) as { places?: PlaceOption[] }
     return (data.places ?? [])
+      .map((p) => {
+        const sido = normalizeSido(p?.sido ?? '')
+        // 세종은 시군구가 없다(서버가 비워 보냄) → 지역 표의 '세종시'
+        return { ...p, sido, sigungu: sido === '세종' && !p.sigungu ? '세종시' : p.sigungu }
+      })
       .filter((p) => p?.name && p.address && p.sido && p.sigungu)
-      .map((p) => ({ ...p, sido: normalizeSido(p.sido) }))
   } catch {
     return []
   }
@@ -137,7 +190,7 @@ export async function interpretAnswer(slot: 'scheduledAt', text: string, context
 
 /** 업체 고르기 문장. 규칙(preferenceParser)으로 읽으면 AI 를 부르지 않는다. 해석 불가면 unrecognized(안내 문구). */
 export async function interpretPreference(text: string): Promise<PreferenceIntent> {
-  const ruled = parsePreference(text, MOCK_REGIONS)
+  const ruled = parsePreference(text, await regionsOrEmpty())
   if (!ruled.unrecognized) return ruled
   const res = await postInterpret({ kind: 'PREFERENCE', text: text.trim() })
   if (!res?.understood) return ruled
@@ -145,11 +198,63 @@ export async function interpretPreference(text: string): Promise<PreferenceInten
   return intent.unrecognized ? ruled : intent
 }
 
+interface VendorResponse {
+  id: number
+  name: string
+  minPrice: number
+  products: { id: number; name: string; category: string | null; salePrice: number }[]
+}
+
+/** 화환 사이트라 근조·축하·쌀화환·꽃만 보여 준다(난·관엽 등은 제외). */
+const WREATH_CATEGORIES: ProductCategory[] = ['MEMORIAL', 'ANNIVERSARY', 'RICE_WREATH', 'FLOWER']
+
+/** 꽃집별 배송 기록(성적)은 아직 없다. 생기면 서버 응답으로 채운다. */
+const NO_STATS: VendorStats = {
+  totalDeliveries: 0,
+  onTimeRate: null,
+  avgAcceptMinutes: null,
+  accuracyRate: null,
+  minLeadHours: null,
+}
+
+function toVendor(v: VendorResponse): Vendor | null {
+  const products: Product[] = v.products
+    .filter((p) => WREATH_CATEGORIES.includes(p.category as ProductCategory))
+    .map((p) => ({
+      id: String(p.id),
+      name: p.name,
+      category: p.category as ProductCategory,
+      price: p.salePrice,
+      imageUrl: null,
+    }))
+  if (products.length === 0) return null
+  return {
+    id: String(v.id),
+    name: v.name,
+    phone: '',
+    regions: [],
+    products,
+    minPrice: Math.min(...products.map((p) => p.price)),
+    stats: NO_STATS,
+    recentPhotos: [],
+  }
+}
+
+/** 그 지역을 배송하는 꽃집(실제 판매 상품·판매가). 오류는 throw → 화면이 "불러오지 못했어요". */
 export async function listVendors(sido: string, sigungu: string): Promise<Vendor[]> {
-  await delay(700)
-  return MOCK_VENDORS.filter((v) =>
-    v.regions.some((r) => r.sido === sido && (r.sigungu === '전체' || r.sigungu === sigungu)),
-  )
+  const query = new URLSearchParams({ sido, sigungu })
+  let res: Response
+  try {
+    res = await fetch(`/api/shop/brands/${BRAND_SLUG}/vendors?${query}`)
+  } catch {
+    throw new ApiError(0, null, '네트워크 연결을 확인해 주세요.')
+  }
+  if (!res.ok) throw new ApiError(res.status, null, '꽃집 목록을 불러오지 못했어요.')
+  const data = (await res.json()) as VendorResponse[]
+  return data
+    .map(toVendor)
+    .filter((v): v is Vendor => v !== null)
+    .sort((a, b) => a.minPrice - b.minPrice || a.name.localeCompare(b.name, 'ko'))
 }
 
 function newOrderNo(): string {
@@ -167,12 +272,14 @@ export async function loginWithKakao(): Promise<Member> {
   return MOCK_MEMBER
 }
 
+/** 이전 주문 다시 담기. 주문 지역의 꽃집 목록에서 같은 꽃집·상품을 찾는다(판매가는 지금 값). */
 export async function getVendorProduct(
   vendorId: string,
   productId: string,
+  sido: string,
+  sigungu: string,
 ): Promise<{ vendor: VendorSummary; product: Product } | null> {
-  await delay(300)
-  const vendor = MOCK_VENDORS.find((v) => v.id === vendorId)
+  const vendor = (await listVendors(sido, sigungu)).find((v) => v.id === vendorId)
   const product = vendor?.products.find((p) => p.id === productId)
   if (!vendor || !product) return null
   return { vendor: { id: vendor.id, name: vendor.name, phone: vendor.phone }, product }

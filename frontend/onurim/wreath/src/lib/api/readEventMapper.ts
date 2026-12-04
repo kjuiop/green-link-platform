@@ -67,8 +67,10 @@ export function deriveRegion(address: string, regions: RegionOption[]): { sido: 
   const [first = '', second = ''] = address.trim().split(/\s+/)
   const sido = SIDO_ALIASES[first] ?? first
   const option = regions.find((r) => r.sido === sido)
-  if (!option || !option.sigunguList.includes(second)) return { sido: '', sigungu: '' }
-  return { sido, sigungu: second }
+  // 세종 주소는 시군구 없이 도로명이 바로 온다(세종특별자치시 한누리대로 …) → 지역 표의 '세종시'
+  const sigungu = sido === '세종' ? '세종시' : second
+  if (!option || !option.sigunguList.includes(sigungu)) return { sido: '', sigungu: '' }
+  return { sido, sigungu }
 }
 
 const KINDS: EventKind[] = ['FUNERAL', 'WEDDING', 'OTHER']
