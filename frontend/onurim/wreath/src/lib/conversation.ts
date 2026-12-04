@@ -1,3 +1,4 @@
+import { eventKindLabel } from '@/lib/event'
 import { formatScheduledAt, isValidPhone } from '@/lib/format'
 import { NOTICE_TEXT } from '@/lib/privacyNotice'
 import type { EventInfo, EventKind, SenderInfo, SlotKey } from '@/types/wreath'
@@ -153,6 +154,17 @@ export interface ChatSeed {
 export function initChat(event: EventInfo, sender: SenderInfo, loginAsked: boolean, noticeAcked: boolean): ChatSeed {
   const filled = SLOT_ORDER.filter((slot) => isFilled(slot, event))
   const hasHint = filled.length > 0 || event.scheduleCandidates.length > 0
+
+  if (!hasHint && event.kindPreset) {
+    const next = nextStep(event, [], sender, loginAsked, noticeAcked)
+    return {
+      messages: [
+        { role: 'ai', text: `${eventKindLabel(event.kind)} 화환을 보내실 곳과 일시를 여쭤볼게요.` },
+        { role: 'ai', text: next.text },
+      ],
+      step: next.step,
+    }
+  }
 
   if (!hasHint) {
     return {

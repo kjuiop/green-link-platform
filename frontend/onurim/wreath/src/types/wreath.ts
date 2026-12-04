@@ -22,6 +22,8 @@ export interface EventInfo {
   hostName: string
   /** 화환 받는 분(온우림 필수). 대화에서 묻는다. 예전 draft 에는 없을 수 있다 */
   receiverName?: string
+  /** 홈 '자주 쓰는 말' 버튼으로 행사 종류를 정하고 시작(대화에서 종류를 다시 묻지 않음) */
+  kindPreset?: boolean
   missingFields: MissingField[]
   evidence: Partial<Record<SlotKey, string>>
   scheduleCandidates: ScheduleCandidate[]
