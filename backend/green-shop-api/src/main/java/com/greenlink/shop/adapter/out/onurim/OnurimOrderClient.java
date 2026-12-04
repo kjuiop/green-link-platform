@@ -79,6 +79,45 @@ public class OnurimOrderClient implements OnurimOrderGateway {
         }
     }
 
+    @Override
+    public java.util.Optional<Status> status(String externalRef) {
+        if (secret == null || secret.isBlank()) {
+            throw new OnurimOrderException(true, null, "shop.identity.secret 미설정");
+        }
+        try {
+            StatusBody body = restClient.get()
+                .uri("/internal/shop/orders/{externalRef}", externalRef)
+                .header(SECRET_HEADER, secret)
+                .retrieve()
+                .body(StatusBody.class);
+            if (body == null || body.status() == null) {
+                throw new OnurimOrderException(true, null, "빈 응답");
+            }
+            return java.util.Optional.of(new Status(body.status(), parseTime(body.acceptedAt()), parseTime(body.completedAt())));
+        } catch (OnurimOrderException e) {
+            throw e;
+        } catch (RestClientResponseException e) {
+            if (e.getStatusCode().value() == 404) {
+                return java.util.Optional.empty();
+            }
+            throw fromResponse(e.getStatusCode(), e.getResponseBodyAsString());
+        } catch (RuntimeException e) {
+            throw new OnurimOrderException(true, null, e.getClass().getSimpleName());
+        }
+    }
+
+    /** 온우림 시각 문자열(ISO, 초·소수점 유무 무관). 읽지 못하면 null. */
+    static java.time.LocalDateTime parseTime(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return java.time.LocalDateTime.parse(raw.trim().replace(' ', 'T')).withNano(0);
+        } catch (java.time.format.DateTimeParseException e) {
+            return null;
+        }
+    }
+
     static OnurimOrderException fromResponse(HttpStatusCode status, String body) {
         ErrorBody error = parse(body);
         String code = error == null ? null : error.code();
@@ -100,6 +139,9 @@ public class OnurimOrderClient implements OnurimOrderGateway {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record ResultBody(Long orderId, String orderNumber, String status, Long totalAmount, Boolean alreadyExisted) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record StatusBody(String status, String vendorCompanyName, String acceptedAt, String completedAt) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record ErrorBody(String code, String message) {}

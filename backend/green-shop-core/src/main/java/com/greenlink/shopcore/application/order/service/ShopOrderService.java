@@ -4,6 +4,7 @@ import com.greenlink.shopcore.application.ai.port.AiUsageLimiter;
 import com.greenlink.shopcore.application.auth.port.SignupRateLimiter;
 import com.greenlink.shopcore.application.auth.port.SignupRateLimiter.Bucket;
 import com.greenlink.shopcore.application.order.dto.PlaceOrderCommand;
+import com.greenlink.shopcore.application.order.usecase.ShopOrderProgressUseCase;
 import com.greenlink.shopcore.application.order.usecase.ShopOrderUseCase;
 import com.greenlink.shopcore.domain.brand.model.ShopBrand;
 import com.greenlink.shopcore.domain.brand.port.ShopBrandRepository;
@@ -40,12 +41,14 @@ public class ShopOrderService implements ShopOrderUseCase {
     private final Clock clock;
     private final long expiryMinutes;
     private final long minLeadHours;
+    private final ShopOrderProgressUseCase progress;
 
     public ShopOrderService(ShopBrandRepository brandRepository, BrandSaleSettingRepository saleSettingRepository,
                             ShopOrderRepository orderRepository, SignupRateLimiter rateLimiter,
                             OrderNoGenerator orderNoGenerator, AiUsageLimiter aiUsageLimiter, Clock clock,
                             @Value("${shop.order.expiry-minutes:30}") long expiryMinutes,
-                            @Value("${shop.order.min-lead-hours:3}") long minLeadHours) {
+                            @Value("${shop.order.min-lead-hours:3}") long minLeadHours,
+                            ShopOrderProgressUseCase progress) {
         this.brandRepository = brandRepository;
         this.saleSettingRepository = saleSettingRepository;
         this.orderRepository = orderRepository;
@@ -55,6 +58,7 @@ public class ShopOrderService implements ShopOrderUseCase {
         this.clock = clock;
         this.expiryMinutes = expiryMinutes;
         this.minLeadHours = minLeadHours;
+        this.progress = progress;
     }
 
     @Override
@@ -78,15 +82,20 @@ public class ShopOrderService implements ShopOrderUseCase {
         return saved;
     }
 
+    /** 트랜잭션 없음: 본인 확인 후 온우림 진행 상태를 가져와(트랜잭션 밖 호출) 다시 읽는다. */
     @Override
-    @Transactional(readOnly = true)
     public ShopOrder lookup(String slug, String orderNo, String phone, String clientKey) {
         acquire(Bucket.ORDER_LOOKUP, clientKey);
         ShopBrand brand = findBrand(slug);
         String normalizedNo = orderNo == null ? "" : orderNo.trim().toUpperCase(Locale.ROOT);
-        return orderRepository.findByBrandIdAndOrderNo(brand.getId(), normalizedNo)
+        ShopOrder found = orderRepository.findByBrandIdAndOrderNo(brand.getId(), normalizedNo)
             .filter(o -> o.matchesOrdererPhone(phone))
             .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.ORDER_NOT_FOUND));
+        if (!found.needsProgressRefresh(LocalDateTime.now(clock), java.time.Duration.ofMinutes(1))) {
+            return found;
+        }
+        progress.refresh(found.getId());
+        return orderRepository.findByBrandIdAndOrderNo(brand.getId(), normalizedNo).orElse(found);
     }
 
     private List<ShopOrderItem> buildItems(ShopBrand brand, List<PlaceOrderCommand.Line> lines) {

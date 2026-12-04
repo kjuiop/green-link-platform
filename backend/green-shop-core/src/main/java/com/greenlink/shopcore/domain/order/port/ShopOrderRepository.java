@@ -20,4 +20,6 @@ public interface ShopOrderRepository {
     Optional<ShopOrder> findById(Long id);
     /** 결제 완료이면서 다음 발주 시도 시각이 지난 주문(오래된 순). */
     List<ShopOrder> findDueForOnurim(LocalDateTime now, int limit);
+    /** 발주 완료 + 진행이 끝나지 않음 + 배송 일시가 [from, to] + 마지막 확인이 checkedBefore 이전(또는 미확인). 오래 확인 안 한 순. */
+    List<ShopOrder> findProgressDue(LocalDateTime from, LocalDateTime to, LocalDateTime checkedBefore, int limit);
 }

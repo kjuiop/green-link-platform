@@ -94,4 +94,24 @@ class OnurimOrderClientTest {
 
         assertThat(e.isRetryable()).isTrue();
     }
+
+    @Test
+    void 진행_상태를_가져오고_시각을_읽는다_연결이_없으면_empty() {
+        server.expect(requestTo(URL + "/S-1"))
+            .andExpect(method(HttpMethod.GET))
+            .andExpect(header("X-Internal-Secret", "s3cret"))
+            .andRespond(withSuccess("{\"orderId\":500,\"status\":\"ACCEPTED\",\"acceptedAt\":\"2026-12-05T10:15:30.123\","
+                + "\"completedAt\":null,\"vendorCompanyName\":\"가게\"}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(URL + "/S-2")).andRespond(withStatus(HttpStatus.NOT_FOUND)
+            .contentType(MediaType.APPLICATION_JSON).body("{\"code\":\"SHOPSVC_004\",\"message\":\"없음\"}"));
+        server.expect(requestTo(URL + "/S-3")).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
+
+        var s = client.status("S-1").orElseThrow();
+        assertThat(s.status()).isEqualTo("ACCEPTED");
+        assertThat(s.acceptedAt()).isEqualTo(java.time.LocalDateTime.of(2026, 12, 5, 10, 15, 30));
+        assertThat(s.completedAt()).isNull();
+        assertThat(client.status("S-2")).isEmpty();
+        assertThat(catchThrowableOfType(OnurimOrderException.class, () -> client.status("S-3")).isRetryable()).isTrue();
+        assertThat(OnurimOrderClient.parseTime("이상한 값")).isNull();
+    }
 }

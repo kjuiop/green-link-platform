@@ -34,8 +34,56 @@ public class ShopOrder {
     private LocalDateTime createdAt;
     private List<ShopOrderItem> items;
     private OnurimHandOff handOff = OnurimHandOff.NONE;
+    private OnurimProgress progress = OnurimProgress.NONE;
 
     private ShopOrder() {}
+
+    /** 저장된 온우림 진행 상태를 붙인다(영속 계층 복원용). */
+    public ShopOrder withProgress(OnurimProgress restored) {
+        this.progress = restored == null ? OnurimProgress.NONE : restored;
+        return this;
+    }
+
+    /** 온우림에서 확인한 진행 상태. 발주 완료 주문에만 반영한다. */
+    public boolean applyProgress(OnurimProgress latest) {
+        if (status != ShopOrderStatus.ORDERED || latest == null) {
+            return false;
+        }
+        progress = latest;
+        return true;
+    }
+
+    /** 온우림에 진행 상태를 물어볼 때인가(발주 완료 + 끝나지 않음 + 마지막 확인 후 minInterval 지남). */
+    public boolean needsProgressRefresh(LocalDateTime now, java.time.Duration minInterval) {
+        return status == ShopOrderStatus.ORDERED && progress.needsRefresh(now, minInterval);
+    }
+
+    /**
+     * 고객에게 보여줄 진행 단계. 거절·취소·발주 실패는 CHECKING("확인 중이에요, 곧 연락드릴게요") 로 묶어 내부 사정을 드러내지 않는다.
+     */
+    public CustomerProgress customerProgress() {
+        return switch (status) {
+            case PAYMENT_PENDING -> CustomerProgress.PAYMENT_PENDING;
+            case EXPIRED -> CustomerProgress.EXPIRED;
+            case PAID -> CustomerProgress.PAID;
+            case ORDER_FAILED -> CustomerProgress.CHECKING;
+            case ORDERED -> {
+                String s = progress.status();
+                if (OnurimProgress.ACCEPTED.equals(s)) yield CustomerProgress.PREPARING;
+                if (OnurimProgress.DELIVERED.equals(s)) yield CustomerProgress.DELIVERED;
+                if (OnurimProgress.REJECTED.equals(s) || OnurimProgress.CANCELLED.equals(s)) yield CustomerProgress.CHECKING;
+                yield CustomerProgress.WAITING;
+            }
+        };
+    }
+
+    /** 운영자용 지연: 발주 완료인데 꽃집이 아직 배송 완료하지 않았고(수락 대기·준비 중·미확인) 배송 일시가 지났다. */
+    public boolean isDelayed(LocalDateTime now) {
+        if (status != ShopOrderStatus.ORDERED || progress.isFinal()) {
+            return false;
+        }
+        return details.deliveryAt() != null && details.deliveryAt().isBefore(now);
+    }
 
     /** 저장된 발주 진행 상태를 붙인다(영속 계층 복원용). */
     public ShopOrder withHandOff(OnurimHandOff restored) {
@@ -226,4 +274,5 @@ public class ShopOrder {
     public LocalDateTime getCreatedAt() { return createdAt; }
     public List<ShopOrderItem> getItems() { return items; }
     public OnurimHandOff getHandOff() { return handOff; }
+    public OnurimProgress getProgress() { return progress; }
 }

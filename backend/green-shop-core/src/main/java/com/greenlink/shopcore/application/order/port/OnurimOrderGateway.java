@@ -10,6 +10,12 @@ public interface OnurimOrderGateway {
 
     record Placed(Long orderId, String orderNumber) {}
 
+    /** 온우림 진행 상태. 연결된 주문이 없으면(404) empty, 그 외 실패는 {@link OnurimOrderException}. */
+    java.util.Optional<Status> status(String externalRef);
+
+    /** status: PENDING·ACCEPTED·DELIVERED·REJECTED·CANCELLED. 시각은 없거나 읽지 못하면 null. */
+    record Status(String status, java.time.LocalDateTime acceptedAt, java.time.LocalDateTime completedAt) {}
+
     /** retryable: 연결 실패·온우림 장애(5xx·429)처럼 다시 해 볼 만한 실패. code 는 온우림 오류 코드(SHOPSVC_xxx), 없으면 null. */
     class OnurimOrderException extends RuntimeException {
         private final boolean retryable;

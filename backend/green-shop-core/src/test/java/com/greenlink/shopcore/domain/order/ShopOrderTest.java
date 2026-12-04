@@ -3,6 +3,8 @@ package com.greenlink.shopcore.domain.order;
 import com.greenlink.shopcore.domain.order.model.ShopOrder;
 import com.greenlink.shopcore.domain.order.model.ShopOrderDetails;
 import com.greenlink.shopcore.domain.order.model.ShopOrderItem;
+import com.greenlink.shopcore.domain.order.model.CustomerProgress;
+import com.greenlink.shopcore.domain.order.model.OnurimProgress;
 import com.greenlink.shopcore.domain.order.model.ShopOrderStatus;
 import com.greenlink.shopcore.domain.salesetting.model.BrandSaleSetting;
 import com.greenlink.shopcore.global.exception.ShopBusinessException;
@@ -265,5 +267,59 @@ class ShopOrderTest {
         assertThat(o.getStatus()).isEqualTo(ShopOrderStatus.ORDERED);
         assertThat(o.markAttemptFailed("늦은 실패", true, NOW, 12, java.time.Duration.ofMinutes(5))).isFalse();
         assertThat(o.getHandOff().onurimOrderNumber()).isEqualTo("DF-500");
+    }
+
+    private static ShopOrder ordered() {
+        ShopOrder o = place(List.of(ShopOrderItem.of(setting(1, 3, 60000L), 1)));
+        o.markPaid(NOW);
+        o.markOrdered(500L, "DF-500");
+        return o;
+    }
+
+    @Test
+    void 고객_진행_단계는_온우림_상태를_단순하게_보여주고_거절_취소_발주실패는_확인중() {
+        ShopOrder pending = place(List.of(ShopOrderItem.of(setting(1, 3, 60000L), 1)));
+        assertThat(pending.customerProgress()).isEqualTo(CustomerProgress.PAYMENT_PENDING);
+
+        ShopOrder o = ordered();
+        assertThat(o.customerProgress()).isEqualTo(CustomerProgress.WAITING);
+        String[][] cases = {{"PENDING", "WAITING"}, {"ACCEPTED", "PREPARING"}, {"DELIVERED", "DELIVERED"},
+            {"REJECTED", "CHECKING"}, {"CANCELLED", "CHECKING"}};
+        for (String[] c : cases) {
+            o.applyProgress(new OnurimProgress(c[0], null, null, NOW));
+            assertThat(o.customerProgress()).isEqualTo(CustomerProgress.valueOf(c[1]));
+        }
+
+        ShopOrder failed = place(List.of(ShopOrderItem.of(setting(1, 3, 60000L), 1)));
+        failed.markPaid(NOW);
+        failed.markAttemptFailed("거절", false, NOW, 12, java.time.Duration.ofMinutes(5));
+        assertThat(failed.customerProgress()).isEqualTo(CustomerProgress.CHECKING);
+    }
+
+    @Test
+    void 진행_상태는_발주_완료에만_반영되고_끝난_상태는_다시_묻지_않는다() {
+        ShopOrder pending = place(List.of(ShopOrderItem.of(setting(1, 3, 60000L), 1)));
+        assertThat(pending.applyProgress(new OnurimProgress("ACCEPTED", NOW, null, NOW))).isFalse();
+        assertThat(pending.needsProgressRefresh(NOW, java.time.Duration.ofMinutes(1))).isFalse();
+
+        ShopOrder o = ordered();
+        assertThat(o.needsProgressRefresh(NOW, java.time.Duration.ofMinutes(1))).isTrue();
+        o.applyProgress(new OnurimProgress("ACCEPTED", NOW, null, NOW));
+        assertThat(o.needsProgressRefresh(NOW.plusSeconds(59), java.time.Duration.ofMinutes(1))).isFalse();
+        assertThat(o.needsProgressRefresh(NOW.plusMinutes(1), java.time.Duration.ofMinutes(1))).isTrue();
+        o.applyProgress(new OnurimProgress("DELIVERED", NOW, NOW.plusHours(1), NOW.plusHours(1)));
+        assertThat(o.needsProgressRefresh(NOW.plusDays(1), java.time.Duration.ofMinutes(1))).isFalse();
+    }
+
+    @Test
+    void 지연은_발주_완료이면서_배송_완료_전에_배송_일시가_지났을_때만() {
+        ShopOrder o = ordered();
+        LocalDateTime deliveryAt = o.getDetails().deliveryAt();
+        assertThat(o.isDelayed(deliveryAt.minusMinutes(1))).isFalse();
+        assertThat(o.isDelayed(deliveryAt.plusMinutes(1))).isTrue();
+        o.applyProgress(new OnurimProgress("ACCEPTED", NOW, null, NOW));
+        assertThat(o.isDelayed(deliveryAt.plusMinutes(1))).isTrue();
+        o.applyProgress(new OnurimProgress("DELIVERED", NOW, deliveryAt, deliveryAt));
+        assertThat(o.isDelayed(deliveryAt.plusMinutes(1))).isFalse();
     }
 }

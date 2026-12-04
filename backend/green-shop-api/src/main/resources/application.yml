@@ -37,6 +37,8 @@ shop:
     handoff-interval-ms: 60000
     # 배송 일시는 지금부터 최소 몇 시간 뒤(꽃집 준비·배송). 오류 문구(SHOP_ORDER_005)·wreath 주문서와 같이 바꿀 것
     min-lead-hours: 3
+    # 발주 완료 주문의 온우림 진행 상태(수락·배송 완료) 확인 주기. 주문을 열 때도 1분 간격으로 가져온다
+    progress-interval-ms: 600000
   catalog-sync:
     enabled: ${SHOP_CATALOG_SYNC_ENABLED:false}
     interval-ms: ${SHOP_CATALOG_SYNC_INTERVAL_MS:600000}

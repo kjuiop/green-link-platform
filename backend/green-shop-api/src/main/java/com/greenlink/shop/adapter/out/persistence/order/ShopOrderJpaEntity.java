@@ -2,6 +2,7 @@ package com.greenlink.shop.adapter.out.persistence.order;
 
 import com.greenlink.shopcore.domain.order.model.ShopOrder;
 import com.greenlink.shopcore.domain.order.model.OnurimHandOff;
+import com.greenlink.shopcore.domain.order.model.OnurimProgress;
 import com.greenlink.shopcore.domain.order.model.ShopOrderDetails;
 import com.greenlink.shopcore.domain.order.model.ShopOrderStatus;
 import jakarta.persistence.CascadeType;
@@ -117,6 +118,18 @@ public class ShopOrderJpaEntity {
     @Column(name = "order_fail_reason", length = 200)
     private String orderFailReason;
 
+    @Column(name = "onurim_status", length = 20)
+    private String onurimStatus;
+
+    @Column(name = "onurim_accepted_at")
+    private LocalDateTime onurimAcceptedAt;
+
+    @Column(name = "onurim_completed_at")
+    private LocalDateTime onurimCompletedAt;
+
+    @Column(name = "onurim_checked_at")
+    private LocalDateTime onurimCheckedAt;
+
     @Column(name = "expires_at", nullable = false)
     private LocalDateTime expiresAt;
 
@@ -172,6 +185,11 @@ public class ShopOrderJpaEntity {
         this.orderAttempts = h.attempts();
         this.nextAttemptAt = h.nextAttemptAt();
         this.orderFailReason = h.failReason();
+        OnurimProgress p = o.getProgress();
+        this.onurimStatus = p.status();
+        this.onurimAcceptedAt = p.acceptedAt();
+        this.onurimCompletedAt = p.completedAt();
+        this.onurimCheckedAt = p.checkedAt();
         if (this.id == null && this.items.isEmpty()) {
             o.getItems().forEach(i -> this.items.add(ShopOrderItemJpaEntity.from(this, i)));
         }
@@ -186,6 +204,7 @@ public class ShopOrderJpaEntity {
             totalAmount, expiresAt, createdAt,
             items.stream().map(ShopOrderItemJpaEntity::toDomain).toList())
             .withHandOff(new OnurimHandOff(paidAt, onurimOrderId, onurimOrderNumber, orderAttempts, nextAttemptAt,
-                orderFailReason));
+                orderFailReason))
+            .withProgress(new OnurimProgress(onurimStatus, onurimAcceptedAt, onurimCompletedAt, onurimCheckedAt));
     }
 }

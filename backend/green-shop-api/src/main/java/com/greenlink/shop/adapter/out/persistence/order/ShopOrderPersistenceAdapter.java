@@ -1,5 +1,6 @@
 package com.greenlink.shop.adapter.out.persistence.order;
 
+import com.greenlink.shopcore.domain.order.model.OnurimProgress;
 import com.greenlink.shopcore.domain.order.model.ShopOrder;
 import com.greenlink.shopcore.domain.order.model.ShopOrderPage;
 import com.greenlink.shopcore.domain.order.model.ShopOrderStatus;
@@ -101,6 +102,18 @@ class ShopOrderPersistenceAdapter implements ShopOrderRepository {
             .findByStatusAndNextAttemptAtLessThanEqualOrderByNextAttemptAtAsc(ShopOrderStatus.PAID, now,
                 PageRequest.of(0, limit))
             .stream().map(ShopOrderJpaEntity::toDomain).toList();
+    }
+
+    @Override
+    public List<ShopOrder> findProgressDue(LocalDateTime from, LocalDateTime to, LocalDateTime checkedBefore, int limit) {
+        Specification<ShopOrderJpaEntity> spec = (root, query, cb) -> cb.and(
+            cb.equal(root.get("status"), ShopOrderStatus.ORDERED),
+            cb.or(cb.isNull(root.get("onurimStatus")),
+                root.get("onurimStatus").in(OnurimProgress.PENDING, OnurimProgress.ACCEPTED)),
+            cb.between(root.get("deliveryAt"), from, to),
+            cb.or(cb.isNull(root.get("onurimCheckedAt")), cb.lessThanOrEqualTo(root.get("onurimCheckedAt"), checkedBefore)));
+        return jpaRepository.findAll(spec, PageRequest.of(0, limit, Sort.by(Sort.Direction.ASC, "onurimCheckedAt")))
+            .getContent().stream().map(ShopOrderJpaEntity::toDomain).toList();
     }
 
     @Override

@@ -19,6 +19,7 @@ import { fetchOrder, fetchOrders, markTestPayment, retryOnurimOrder } from '@/li
 import { useSession } from '@/lib/useSession'
 import type { Brand } from '@/types/brand'
 import {
+  ONURIM_PROGRESS_LABEL,
   ORDER_STATUS_LABEL,
   ORDER_STATUS_OPTIONS,
   type AdminOrderDetail,
@@ -55,6 +56,24 @@ function StatusBadge({ status }: { status: string }) {
     >
       {s?.label ?? status}
     </span>
+  )
+}
+
+function ProgressBadge({ status, delayed }: { status: string | null; delayed: boolean }) {
+  const s = status ? ONURIM_PROGRESS_LABEL[status] : null
+  return (
+    <>
+      {s && (
+        <span className={`ml-1 inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${s.className}`}>
+          {s.label}
+        </span>
+      )}
+      {delayed && (
+        <span className="ml-1 inline-block whitespace-nowrap rounded-full bg-red-600 px-2 py-0.5 text-xs font-medium text-white">
+          지연
+        </span>
+      )}
+    </>
   )
 }
 
@@ -296,7 +315,10 @@ export default function OrdersPage() {
                           onKeyDown={(e) => e.key === 'Enter' && openDetail(o.id)}
                         >
                           <TableCell className="whitespace-nowrap font-medium">{o.orderNo}</TableCell>
-                          <TableCell><StatusBadge status={o.status} /></TableCell>
+                          <TableCell>
+                            <StatusBadge status={o.status} />
+                            {o.status === 'ORDERED' && <ProgressBadge status={o.onurimStatus} delayed={o.delayed} />}
+                          </TableCell>
                           <TableCell className="whitespace-nowrap">{dateTime(o.createdAt)}</TableCell>
                           <TableCell className="whitespace-nowrap">{dateTime(o.deliveryAt)}</TableCell>
                           <TableCell className="whitespace-nowrap">{o.ordererName}</TableCell>
@@ -355,7 +377,29 @@ export default function OrdersPage() {
                   <div className="rounded-md border border-gray-100 bg-gray-50 px-3 py-2 text-sm">
                     <p className="font-medium">온우림 발주</p>
                     {detail.status === 'ORDERED' && (
-                      <p className="mt-1 text-gray-700">온우림 주문번호 {detail.onurimOrderNumber}</p>
+                      <>
+                        <p className="mt-1 text-gray-700">온우림 주문번호 {detail.onurimOrderNumber}</p>
+                        <p className="mt-1 text-gray-700">
+                          진행
+                          <ProgressBadge status={detail.onurimStatus ?? 'PENDING'} delayed={detail.delayed} />
+                        </p>
+                        {detail.onurimAcceptedAt && (
+                          <p className="mt-1 text-gray-500">수락 {dateTime(detail.onurimAcceptedAt)}</p>
+                        )}
+                        {detail.onurimCompletedAt && (
+                          <p className="mt-1 text-gray-500">
+                            {detail.onurimStatus === 'DELIVERED' ? '배송 완료' : '처리'} {dateTime(detail.onurimCompletedAt)}
+                          </p>
+                        )}
+                        {(detail.onurimStatus === 'REJECTED' || detail.onurimStatus === 'CANCELLED') && (
+                          <p className="mt-1 text-red-600">
+                            고객에게는 &quot;확인 중이에요&quot;로 보여요. 사유는 온우림 주문 화면에서 확인해 주세요.
+                          </p>
+                        )}
+                        <p className="mt-1 text-xs text-gray-400">
+                          {detail.onurimCheckedAt ? `온우림 확인 ${dateTime(detail.onurimCheckedAt)}` : '온우림 진행 상태 확인 전'}
+                        </p>
+                      </>
                     )}
                     {detail.status === 'PAID' && (
                       <p className="mt-1 text-gray-700">

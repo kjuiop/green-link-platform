@@ -103,6 +103,7 @@ class ShopSecurityRulesTest {
         ShopCustomerAiController.class, ShopAdminAiSettingController.class, ShopConversationLogController.class,
         ShopCustomerPlaceController.class, ShopAdminSiteSettingController.class, ShopCustomerVendorController.class})
     static class TestConfig {
+        @Bean java.time.Clock clock() { return java.time.Clock.systemDefaultZone(); }
         @Bean ShopLoginUseCase shopLoginUseCase() { return mock(ShopLoginUseCase.class); }
         @Bean RefreshTokenUseCase refreshTokenUseCase() { return mock(RefreshTokenUseCase.class); }
         @Bean AccessRequestUseCase accessRequestUseCase() { return mock(AccessRequestUseCase.class); }
@@ -794,7 +795,10 @@ class ShopSecurityRulesTest {
 
         mvc.perform(post("/api/shop/brands/ai-flower/orders/lookup").contentType(MediaType.APPLICATION_JSON)
             .content("{\"orderNo\":\"S-20261202-ABC234\",\"phone\":\"01012345678\"}"))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.orderNo").value("S-20261202-ABC234"));
+            .andExpect(status().isOk()).andExpect(jsonPath("$.orderNo").value("S-20261202-ABC234"))
+            .andExpect(jsonPath("$.progress").value("PAYMENT_PENDING"))
+            .andExpect(jsonPath("$.onurimOrderNumber").doesNotExist())
+            .andExpect(jsonPath("$.onurimStatus").doesNotExist());
         mvc.perform(post("/api/shop/brands/ai-flower/orders/lookup").contentType(MediaType.APPLICATION_JSON)
             .content("{\"orderNo\":\"S-NONE\",\"phone\":\"01012345678\"}"))
             .andExpect(status().isNotFound());
