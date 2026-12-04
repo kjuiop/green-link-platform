@@ -12,6 +12,8 @@ const ALLOWED_ROUTES: { method: string; path: RegExp }[] = [
   { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/ai\/interpret$/ },
   { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/conversations\/[0-9a-f-]{36}\/messages$/ },
   { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/places\/search$/ },
+  { method: 'GET', path: /^shop\/brands\/[a-z0-9-]+\/regions$/ },
+  { method: 'GET', path: /^shop\/brands\/[a-z0-9-]+\/vendors$/ },
 ]
 
 const SKIP_REQUEST_HEADERS = ['host', 'connection', 'origin', 'cookie', 'x-shop-client-ip', 'x-shop-proxy-secret', 'x-shop-client-session']
@@ -79,4 +81,5 @@ async function handler(
   return response
 }
 
+export const GET = handler
 export const POST = handler

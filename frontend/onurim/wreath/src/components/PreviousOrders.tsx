@@ -29,7 +29,7 @@ export function PreviousOrders() {
     setPendingNo(order.orderNo)
     setFailedNo(null)
     try {
-      const found = await getVendorProduct(order.vendorId, order.productId)
+      const found = await getVendorProduct(order.vendorId, order.productId, order.event.sido, order.event.sigungu)
       if (!found) {
         setFailedNo(order.orderNo)
         return

@@ -82,7 +82,8 @@ export interface VendorStats {
   onTimeRate: number | null
   avgAcceptMinutes: number | null
   accuracyRate: number | null
-  minLeadHours: number
+  /** 최소 몇 시간 전 주문이 필요한지. 배송 기록이 아직 없으면 null */
+  minLeadHours: number | null
 }
 
 export interface VendorPhoto {

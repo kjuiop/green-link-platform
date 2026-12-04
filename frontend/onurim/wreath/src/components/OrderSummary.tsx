@@ -18,7 +18,7 @@ export function OrderSummary({ order }: { order: Order }) {
     <dl className="divide-y divide-gray-100 rounded-2xl bg-white px-4 py-2 text-sm lg:px-6 lg:text-base">
       <Row label="주문번호" value={order.orderNo} />
       <Row label="접수 시각" value={formatCreatedAt(order.createdAt)} />
-      <Row label="꽃집" value={`${order.vendorName} (${order.vendorPhone})`} />
+      <Row label="꽃집" value={order.vendorPhone ? `${order.vendorName} (${order.vendorPhone})` : order.vendorName} />
       <Row label="상품" value={`${order.productName} · ${formatPrice(order.amount)}`} />
       <Row label="행사" value={eventKindLabel(event.kind)} />
       <Row label="장소" value={event.venueName || `${event.sido} ${event.sigungu}`} />

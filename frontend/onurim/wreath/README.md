@@ -2,7 +2,7 @@
 
 온우림 경조사 화환 주문 앱 (고객용, 모바일 우선). 온우림 전용 커스텀 앱이라 다른 앱과 코드를 공유하지 않는다.
 
-부고·청첩 **읽기만 shop-api에 연결**되어 있고, 나머지(꽃집·주문·로그인)는 아직 Mock이다. 결제·Vercel 연결은 아직 없다.
+부고·청첩 읽기, 지역 목록, 꽃집·상품은 **shop-api에 연결**되어 있고, 주문·로그인은 아직 Mock이다. 결제·Vercel 연결은 아직 없다.
 
 ## 환경 변수 (`.env.local`)
 
@@ -103,12 +103,20 @@ npm run lint && npx tsc --noEmit && npm run build
 화면은 `src/lib/api/wreathApi.ts`의 함수만 호출한다. 함수 본문을 `fetch`로 교체하면 화면 수정 없이 연동된다(`readEvent`가 첫 사례).
 타입은 `src/types/wreath.ts` 한 곳에 있다. Mock 데이터는 `src/mocks/`.
 
+### 지역·꽃집 (shop-api)
+- `GET /api/shop/brands/{slug}/regions`: 판매 상품이 있는 꽃집의 배송 지역만 온다. 꽃집이 시도 전체를 배송하면 그 시도의 시군구를
+  `src/lib/regionTable.ts`(전국 표, 온우림 지역 목록과 같음)에서 모두 채운다. 세종은 시군구 `세종시` 하나
+- `GET /api/shop/brands/{slug}/vendors?sido=&sigungu=`: 그 지역 꽃집과 노출 상품. 화환 종류(근조·축하·쌀화환·꽃)만 쓴다
+- 꽃집·상품은 온우림 상품을 shop 이 10분마다 동기화한 것이고, **shop-admin 에서 판매가를 정하고 노출한 상품만** 나온다
+- 꽃집 배송 기록(정시율·수락 시간·정확도·최소 주문 시간)·배송 사진·전화번호는 아직 없다. 없으면 배지·사진·촉박 경고를 숨기고,
+  추천은 가격·종류·예산으로만 한다(정시 배송 등을 요청하면 "아직 기록이 없어 가격 기준으로 골랐어요")
+
 | 함수 | 용도 |
 |---|---|
 | `readEvent` | 링크·문자 → 행사 정보 + 읽기 상태(READ/PARTIAL/FAILED) — **연동됨** |
 | `interpretAnswer` | 일시 문장 답변 → `YYYY-MM-DDTHH:mm` (해석 불가면 null) — 규칙 실패 시 **연동됨** |
 | `interpretPreference` | 업체 고르기 문장 → 선호 조건 — 규칙 실패 시 **연동됨** |
-| `listVendors` | 지역별 수주 꽃집·상품 |
+| `listVendors` | 지역별 꽃집·상품(판매가) — **연동됨** |
 | `createOrder` | 비회원 주문 접수 |
 | `lookupOrder` | 주문번호 + 휴대폰 조회 |
-| `getRegionOptions` | 시도·시군구 목록 |
+| `loadRegions` | 주문 가능한 시도·시군구 목록 — **연동됨** |
