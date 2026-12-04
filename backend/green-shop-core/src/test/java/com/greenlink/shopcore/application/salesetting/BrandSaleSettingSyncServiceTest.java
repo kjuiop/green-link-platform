@@ -13,6 +13,8 @@ import com.greenlink.shopcore.domain.brand.port.ShopBrandRepository;
 import com.greenlink.shopcore.domain.salesetting.model.BrandSaleSetting;
 import com.greenlink.shopcore.domain.salesetting.model.OnurimProductSnapshot;
 import com.greenlink.shopcore.domain.salesetting.port.BrandSaleSettingRepository;
+import com.greenlink.shopcore.domain.vendorregion.model.VendorRegion;
+import com.greenlink.shopcore.domain.vendorregion.port.VendorRegionRepository;
 import com.greenlink.shopcore.global.exception.ShopBusinessException;
 import com.greenlink.shopcore.global.exception.ShopErrorCode;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,6 +57,7 @@ class BrandSaleSettingSyncServiceTest {
     @Mock ShopBrandRepository brandRepository;
     @Mock BrandSaleSettingRepository repository;
     @Mock OnurimCatalogGateway gateway;
+    @Mock VendorRegionRepository regionRepository;
     @Mock BrandAccessUseCase brandAccess;
     @Captor ArgumentCaptor<Collection<BrandSaleSetting>> saved;
 
@@ -62,7 +65,7 @@ class BrandSaleSettingSyncServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new BrandSaleSettingSyncService(brandRepository, repository, gateway, brandAccess,
+        service = new BrandSaleSettingSyncService(brandRepository, repository, gateway, regionRepository, brandAccess,
             TransactionOperations.withoutTransaction(), CLOCK);
     }
 
@@ -82,6 +85,34 @@ class BrandSaleSettingSyncServiceTest {
         }
         return BrandSaleSetting.of(id, 1L, productId, 3L, s.getSalePrice(), s.isDisplayYn(), "가게A", "상품" + productId,
             "MEMORIAL", 1, null, price, true, false, true, true, NOW.minusDays(1));
+    }
+
+    @Test
+    void 꽃집_배송_지역을_약칭으로_맞춰_통째로_저장한다() {
+        CatalogSnapshot snapshot = new CatalogSnapshot(List.of(
+            new CatalogSnapshot.Vendor(3L, "가게A", true, List.of(
+                new CatalogSnapshot.Region("서울특별시", "강남구"), new CatalogSnapshot.Region("서울특별시", "강남구"),
+                new CatalogSnapshot.Region("세종특별자치시", "세종시"), new CatalogSnapshot.Region(" ", "어딘가"))),
+            new CatalogSnapshot.Vendor(4L, "가게B", true, List.of(new CatalogSnapshot.Region("경기도", "전체")))),
+            List.of());
+        given(gateway.fetchSnapshot()).willReturn(snapshot);
+        given(repository.findAllByBrandId(1L)).willReturn(List.of());
+
+        service.syncBrand(ACTOR, 1L);
+
+        verify(regionRepository).replaceAll(List.of(new VendorRegion(3L, "서울", "강남구"),
+            new VendorRegion(3L, "세종", "전체"), new VendorRegion(4L, "경기", "전체")));
+    }
+
+    @Test
+    void 지역_저장이_실패해도_상품_동기화는_계속한다() {
+        given(gateway.fetchSnapshot()).willReturn(catalog(product(10, 53000, true, false, true)));
+        given(repository.findAllByBrandId(1L)).willReturn(List.of());
+        org.mockito.BDDMockito.willThrow(new RuntimeException("db")).given(regionRepository).replaceAll(any());
+
+        SyncResult result = service.syncBrand(ACTOR, 1L);
+
+        assertThat(result.created()).isEqualTo(1);
     }
 
     @Test

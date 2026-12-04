@@ -101,7 +101,7 @@ class ShopSecurityRulesTest {
         MenuManagementController.class, CompanyOverviewController.class,
         BrandSaleSettingController.class, ShopCustomerProductController.class, ShopCustomerOrderController.class, ShopAdminOrderController.class,
         ShopCustomerAiController.class, ShopAdminAiSettingController.class, ShopConversationLogController.class,
-        ShopCustomerPlaceController.class, ShopAdminSiteSettingController.class})
+        ShopCustomerPlaceController.class, ShopAdminSiteSettingController.class, ShopCustomerVendorController.class})
     static class TestConfig {
         @Bean ShopLoginUseCase shopLoginUseCase() { return mock(ShopLoginUseCase.class); }
         @Bean RefreshTokenUseCase refreshTokenUseCase() { return mock(RefreshTokenUseCase.class); }
@@ -127,6 +127,9 @@ class ShopSecurityRulesTest {
         }
         @Bean com.greenlink.shopcore.application.sitesetting.usecase.SiteSettingUseCase siteSettingUseCase() {
             return mock(com.greenlink.shopcore.application.sitesetting.usecase.SiteSettingUseCase.class);
+        }
+        @Bean com.greenlink.shopcore.application.vendor.usecase.CustomerVendorQueryUseCase customerVendorQueryUseCase() {
+            return mock(com.greenlink.shopcore.application.vendor.usecase.CustomerVendorQueryUseCase.class);
         }
         @Bean com.greenlink.shopcore.application.place.usecase.PlaceSearchUseCase placeSearchUseCase() {
             return mock(com.greenlink.shopcore.application.place.usecase.PlaceSearchUseCase.class);
@@ -156,6 +159,7 @@ class ShopSecurityRulesTest {
     @Autowired AiInterpretUseCase aiInterpretUseCase;
     @Autowired com.greenlink.shopcore.application.conversation.usecase.ConversationLogUseCase conversationLogUseCase;
     @Autowired com.greenlink.shopcore.application.place.usecase.PlaceSearchUseCase placeSearchUseCase;
+    @Autowired com.greenlink.shopcore.application.vendor.usecase.CustomerVendorQueryUseCase customerVendorQueryUseCase;
     @Autowired com.greenlink.shopcore.application.sitesetting.usecase.SiteSettingUseCase siteSettingUseCase;
     @Autowired AiSettingUseCase aiSettingUseCase;
 
@@ -167,7 +171,7 @@ class ShopSecurityRulesTest {
         org.mockito.Mockito.reset(signupUseCase, managementUseCase, brandUseCase, passwordSetupUseCase, onurimUseCase,
             menuManagementUseCase, companyOverviewUseCase, saleSettingManagementUseCase, saleSettingSyncUseCase,
             saleSettingQueryUseCase, orderUseCase, orderManagementUseCase, aiReadUseCase, aiInterpretUseCase, aiSettingUseCase,
-            conversationLogUseCase, placeSearchUseCase, siteSettingUseCase);
+            conversationLogUseCase, placeSearchUseCase, siteSettingUseCase, customerVendorQueryUseCase);
         when(menusUseCase.getMenus(any())).thenReturn(List.of());
         when(managementUseCase.list(any(), any(), any())).thenReturn(List.of());
         when(brandUseCase.list(any(), any())).thenReturn(List.of());
@@ -1126,6 +1130,38 @@ class ShopSecurityRulesTest {
         mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content("{\"query\":\"" + "가".repeat(101) + "\"}"))
             .andExpect(status().isBadRequest());
         verifyNoInteractions(placeSearchUseCase);
+    }
+
+    @Test
+    void 지역_꽃집_조회는_공개이고_원가_메모를_내려보내지_않는다() throws Exception {
+        var product = com.greenlink.shopcore.domain.salesetting.model.BrandSaleSetting.of(11L, 1L, 1011L, 3L, 70000L, true,
+            "가게A", "근조 3단", "MEMORIAL", 1, "내부 메모", 50000, true, false, true, true, null);
+        when(customerVendorQueryUseCase.vendors("ai-flower", "서울", "구로구")).thenReturn(List.of(
+            new com.greenlink.shopcore.application.vendor.dto.CustomerVendor(3L, "가게A", 70000, List.of(product))));
+        when(customerVendorQueryUseCase.regions("ai-flower")).thenReturn(List.of(
+            new com.greenlink.shopcore.application.vendor.dto.RegionGroup("서울", false, List.of("구로구"))));
+
+        mvc.perform(get("/api/shop/brands/ai-flower/vendors").param("sido", "서울").param("sigungu", "구로구"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].id").value(3))
+            .andExpect(jsonPath("$[0].minPrice").value(70000))
+            .andExpect(jsonPath("$[0].products[0].id").value(11))
+            .andExpect(jsonPath("$[0].products[0].salePrice").value(70000))
+            .andExpect(jsonPath("$[0].products[0].memo").doesNotExist())
+            .andExpect(jsonPath("$[0].products[0].onurimPrice").doesNotExist());
+        mvc.perform(get("/api/shop/brands/ai-flower/regions"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].sido").value("서울"))
+            .andExpect(jsonPath("$[0].whole").value(false))
+            .andExpect(jsonPath("$[0].sigunguList[0]").value("구로구"));
+    }
+
+    @Test
+    void 꽃집_조회에서_시도가_없으면_400() throws Exception {
+        when(customerVendorQueryUseCase.vendors(eq("ai-flower"), isNull(), isNull()))
+            .thenThrow(new ShopBusinessException(com.greenlink.shopcore.global.exception.ShopErrorCode.VENDOR_REGION_INVALID));
+
+        mvc.perform(get("/api/shop/brands/ai-flower/vendors")).andExpect(status().isBadRequest());
     }
 
     @Test

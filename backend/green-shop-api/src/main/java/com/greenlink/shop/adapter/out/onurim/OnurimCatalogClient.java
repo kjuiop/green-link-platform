@@ -69,7 +69,7 @@ public class OnurimCatalogClient implements OnurimCatalogGateway {
                 throw unavailable();
             }
             return new CatalogSnapshot(
-                vendors.stream().map(v -> new CatalogSnapshot.Vendor(v.companyId(), v.companyName(), v.available())).toList(),
+                vendors.stream().map(OnurimCatalogClient::toVendor).toList(),
                 fetchAllProducts());
         } catch (ShopBusinessException e) {
             throw e;
@@ -77,6 +77,14 @@ public class OnurimCatalogClient implements OnurimCatalogGateway {
             log.warn("온우림 카탈로그 호출 실패: {}", e.getMessage());
             throw unavailable();
         }
+    }
+
+    private static CatalogSnapshot.Vendor toVendor(VendorBody v) {
+        List<CatalogSnapshot.Region> regions = v.regions() == null ? List.of() : v.regions().stream()
+            .filter(java.util.Objects::nonNull)
+            .map(r -> new CatalogSnapshot.Region(r.sido(), r.sigungu()))
+            .toList();
+        return new CatalogSnapshot.Vendor(v.companyId(), v.companyName(), v.available(), regions);
     }
 
     private List<CatalogSnapshot.Product> fetchAllProducts() {
@@ -116,7 +124,10 @@ public class OnurimCatalogClient implements OnurimCatalogGateway {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record VendorBody(Long companyId, String companyName, boolean available) {}
+    record VendorBody(Long companyId, String companyName, boolean available, List<RegionBody> regions) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record RegionBody(String sido, String sigungu) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record ProductPageBody(List<ProductBody> items, Long nextAfterId) {}

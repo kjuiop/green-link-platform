@@ -4,6 +4,7 @@ import com.greenlink.shopcore.global.exception.ShopBusinessException;
 import com.greenlink.shopcore.global.exception.ShopErrorCode;
 
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.Objects;
 
 /**
@@ -11,6 +12,13 @@ import java.util.Objects;
  * 나머지(스냅샷)는 온우림 동기화가 갱신한다.
  */
 public class BrandSaleSetting {
+
+    /** 고객 화면 상품 순서: 종류(없으면 뒤) → 정렬 순서 → id. */
+    public static final Comparator<BrandSaleSetting> CUSTOMER_ORDER = Comparator
+        .comparing((BrandSaleSetting s) -> s.getCategory() == null ? 1 : 0)
+        .thenComparing(s -> s.getCategory() == null ? "" : s.getCategory())
+        .thenComparingInt(BrandSaleSetting::getSortOrder)
+        .thenComparing(BrandSaleSetting::getId);
 
     private Long id;
     /** 낙관적 락 버전. 읽은 시점 값을 저장 시 그대로 돌려줘 동시 수정을 감지한다. */
