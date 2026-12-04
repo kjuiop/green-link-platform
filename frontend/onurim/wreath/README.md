@@ -49,6 +49,15 @@ npm run lint && npx tsc --noEmit && npm run build
 
 응답 → 화면 데이터 변환은 `src/lib/api/readEventMapper.ts`. 주소의 첫 두 토큰이 지역 목록에 있으면 시도·시군구를 채우고, 없으면 대화에서 지역을 묻는다.
 
+## 장소 검색 (`searchPlaces` → shop-api `POST /api/shop/brands/ai-flower/places/search`)
+
+장소 이름만 있고 주소가 없으면(예: `신도림 라마다호텔 예식장`) 지역 질문에서 카카오 로컬 검색 후보를 최대 3곳 보여 준다.
+고르면 주소·시도·시군구가 채워지고, 목록에 없으면 함께 보이는 지역 선택으로 고른다. 주소를 추측하지 않고 검색 결과 + 고객 선택으로만 채운다.
+
+- 카카오 REST API 키는 shop-api 환경변수 `KAKAO_REST_API_KEY`(서버에만). 비어 있거나 카카오 장애·한도 초과면 후보 없이 지역 선택만 보인다
+- 같은 검색어는 shop-api가 24시간 재사용, IP당 시간당 300회
+- 행사 종류를 못 읽었으면 shop-api가 장소 이름으로 추정한다: 예식장·웨딩·컨벤션·채플 → 결혼식, 장례식장·장례문화원·추모관 → 장례
+
 ## 문장 답변 해석 (`interpretAnswer`·`interpretPreference` → 규칙 실패 시만 shop-api `POST /api/shop/brands/ai-flower/ai/interpret`)
 
 | 답변 | 먼저 (AI 호출 없음) | 규칙이 못 읽으면 |

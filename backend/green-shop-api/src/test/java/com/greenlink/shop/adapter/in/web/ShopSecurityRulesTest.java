@@ -100,7 +100,8 @@ class ShopSecurityRulesTest {
         ShopAuthController.class, ShopSignupController.class, ShopPasswordSetupController.class, ClientIpResolver.class, AccessRequestController.class, MemberController.class, BrandController.class, MenuController.class, OnurimApplicationController.class,
         MenuManagementController.class, CompanyOverviewController.class,
         BrandSaleSettingController.class, ShopCustomerProductController.class, ShopCustomerOrderController.class, ShopAdminOrderController.class,
-        ShopCustomerAiController.class, ShopAdminAiSettingController.class, ShopConversationLogController.class})
+        ShopCustomerAiController.class, ShopAdminAiSettingController.class, ShopConversationLogController.class,
+        ShopCustomerPlaceController.class})
     static class TestConfig {
         @Bean ShopLoginUseCase shopLoginUseCase() { return mock(ShopLoginUseCase.class); }
         @Bean RefreshTokenUseCase refreshTokenUseCase() { return mock(RefreshTokenUseCase.class); }
@@ -123,6 +124,9 @@ class ShopSecurityRulesTest {
         @Bean AiSettingUseCase aiSettingUseCase() { return mock(AiSettingUseCase.class); }
         @Bean com.greenlink.shopcore.application.conversation.usecase.ConversationLogUseCase conversationLogUseCase() {
             return mock(com.greenlink.shopcore.application.conversation.usecase.ConversationLogUseCase.class);
+        }
+        @Bean com.greenlink.shopcore.application.place.usecase.PlaceSearchUseCase placeSearchUseCase() {
+            return mock(com.greenlink.shopcore.application.place.usecase.PlaceSearchUseCase.class);
         }
     }
 
@@ -148,6 +152,7 @@ class ShopSecurityRulesTest {
     @Autowired AiReadUseCase aiReadUseCase;
     @Autowired AiInterpretUseCase aiInterpretUseCase;
     @Autowired com.greenlink.shopcore.application.conversation.usecase.ConversationLogUseCase conversationLogUseCase;
+    @Autowired com.greenlink.shopcore.application.place.usecase.PlaceSearchUseCase placeSearchUseCase;
     @Autowired AiSettingUseCase aiSettingUseCase;
 
     MockMvc mvc;
@@ -158,7 +163,7 @@ class ShopSecurityRulesTest {
         org.mockito.Mockito.reset(signupUseCase, managementUseCase, brandUseCase, passwordSetupUseCase, onurimUseCase,
             menuManagementUseCase, companyOverviewUseCase, saleSettingManagementUseCase, saleSettingSyncUseCase,
             saleSettingQueryUseCase, orderUseCase, orderManagementUseCase, aiReadUseCase, aiInterpretUseCase, aiSettingUseCase,
-            conversationLogUseCase);
+            conversationLogUseCase, placeSearchUseCase);
         when(menusUseCase.getMenus(any())).thenReturn(List.of());
         when(managementUseCase.list(any(), any(), any())).thenReturn(List.of());
         when(brandUseCase.list(any(), any())).thenReturn(List.of());
@@ -1092,5 +1097,30 @@ class ShopSecurityRulesTest {
             .content("{\"messages\":[{\"stage\":\"EVENT\",\"role\":\"AI\",\"text\":\"" + "가".repeat(2001) + "\"}]}"))
             .andExpect(status().isBadRequest());
         verifyNoInteractions(conversationLogUseCase);
+    }
+
+    @Test
+    void 장소_검색은_토큰없이_POST만_열려있고_후보를_준다() throws Exception {
+        when(placeSearchUseCase.search(eq("ai-flower"), eq("가상 호텔 예식장"), anyString())).thenReturn(List.of(
+            new com.greenlink.shopcore.application.place.dto.PlaceCandidate("가상호텔", "서울 구로구 가상동 1",
+                "서울 구로구 가상로 10", "서울", "구로구", "웨딩홀")));
+
+        mvc.perform(post("/api/shop/brands/ai-flower/places/search")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"query\":\"가상 호텔 예식장\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.places[0].name").value("가상호텔"))
+            .andExpect(jsonPath("$.places[0].sigungu").value("구로구"))
+            .andExpect(jsonPath("$.places[0].category").doesNotExist());
+        mvc.perform(get("/api/shop/brands/ai-flower/places/search")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 장소_검색은_빈_검색어와_101자를_400으로_거부한다() throws Exception {
+        String url = "/api/shop/brands/ai-flower/places/search";
+        mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content("{\"query\":\" \"}"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content("{\"query\":\"" + "가".repeat(101) + "\"}"))
+            .andExpect(status().isBadRequest());
+        verifyNoInteractions(placeSearchUseCase);
     }
 }

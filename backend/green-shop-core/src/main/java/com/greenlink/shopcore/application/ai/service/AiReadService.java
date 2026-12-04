@@ -305,6 +305,10 @@ public class AiReadService implements AiReadUseCase {
         String normalizedText = collapse(text);
         EventKind kind = EventKind.parse(raw.kind());
         String venue = clip(raw.venueName(), MAX_VENUE);
+        // 종류를 못 정했으면 장소 이름으로 추정한다(예: "신도림 라마다호텔 예식장" → 결혼식)
+        if (kind == EventKind.OTHER) {
+            kind = EventKind.fromVenue(venue);
+        }
         String address = clip(raw.address(), MAX_ADDRESS);
         String scheduledAt = parseSchedule(raw.scheduledAt(), now);
         String target = clip(raw.targetName(), MAX_NAME);

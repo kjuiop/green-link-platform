@@ -5,7 +5,7 @@ import { MOCK_MEMBER } from '@/mocks/member'
 import { DEMO_SAMPLES } from '@/mocks/samples'
 import { BRAND_SLUG } from '@/lib/brand'
 import { CONVERSATION_HEADER, conversationId } from '@/lib/conversationLog'
-import { toReadResult, type ReadEventResponse } from './readEventMapper'
+import { normalizeSido, toReadResult, type ReadEventResponse } from './readEventMapper'
 import { toPreferenceIntent, type InterpretResponse } from './interpretMapper'
 import { parseNaturalDate } from '@/lib/naturalDate'
 import { parsePreference, type PreferenceIntent } from '@/lib/preferenceParser'
@@ -14,6 +14,7 @@ import { authStore } from '@/lib/auth/authStore'
 import { samePhone } from '@/lib/format'
 import { calcPoints } from '@/lib/points'
 import type {
+  PlaceOption,
   CreateOrderInput,
   EventKind,
   Member,
@@ -66,6 +67,30 @@ export async function readEvent(input: ReadInput): Promise<ReadResult> {
 }
 
 const MAX_INTERPRET_TEXT = 300
+const MAX_PLACE_QUERY = 100
+
+/**
+ * 장소 이름으로 주소 후보를 찾는다(shop-api → 카카오 로컬, 최대 3곳).
+ * 키 미설정·장애·한도 초과면 빈 목록 → 고객이 지역을 직접 고른다.
+ */
+export async function searchPlaces(query: string): Promise<PlaceOption[]> {
+  const q = query.trim()
+  if (!q || q.length > MAX_PLACE_QUERY) return []
+  try {
+    const res = await fetch(`/api/shop/brands/${BRAND_SLUG}/places/search`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', [CONVERSATION_HEADER]: conversationId() },
+      body: JSON.stringify({ query: q }),
+    })
+    if (!res.ok) return []
+    const data = (await res.json()) as { places?: PlaceOption[] }
+    return (data.places ?? [])
+      .filter((p) => p?.name && p.address && p.sido && p.sigungu)
+      .map((p) => ({ ...p, sido: normalizeSido(p.sido) }))
+  } catch {
+    return []
+  }
+}
 
 type InterpretBody =
   | { kind: 'SCHEDULE'; text: string; eventKind: EventKind; knownSchedules: string[] }

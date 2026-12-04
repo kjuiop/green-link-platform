@@ -49,6 +49,15 @@ export interface Region {
   sigungu: string
 }
 
+/** 장소 검색 후보(카카오 로컬). 고르면 주소·시도·시군구를 채운다. */
+export interface PlaceOption {
+  name: string
+  address: string
+  roadAddress: string
+  sido: string
+  sigungu: string
+}
+
 export interface RegionOption {
   sido: string
   sigunguList: string[]
