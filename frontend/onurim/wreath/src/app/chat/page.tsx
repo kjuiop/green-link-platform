@@ -6,7 +6,7 @@ import { PencilLine } from 'lucide-react'
 import { StepHeader } from '@/components/Header'
 import { DraftGate } from '@/components/DraftGate'
 import { ChatBubble } from '@/components/chat/ChatBubble'
-import { KindAnswer, LoginAnswer, PhoneAnswer, RegionAnswer, ScheduleAnswer, TextAnswer } from '@/components/chat/AnswerInputs'
+import { KindAnswer, LoginAnswer, NoticeAnswer, PhoneAnswer, RegionAnswer, ScheduleAnswer, TextAnswer } from '@/components/chat/AnswerInputs'
 import { EventSummaryCard } from '@/components/chat/EventSummaryCard'
 import {
   KIND_QUESTION,
@@ -22,7 +22,8 @@ import {
 } from '@/lib/conversation'
 import { useMember } from '@/lib/auth/authStore'
 import { draftStore, patchDraft } from '@/lib/draft/draftStore'
-import { logMessages } from '@/lib/conversationLog'
+import { logMessages, logNoticeAck } from '@/lib/conversationLog'
+import { NOTICE_ACK_LABEL, NOTICE_TEXT, NOTICE_VERSION } from '@/lib/privacyNotice'
 import { computeMissing, eventKindLabel } from '@/lib/event'
 import { formatScheduledAt } from '@/lib/format'
 import type { EventInfo, EventKind, Member, SenderInfo, SlotKey } from '@/types/wreath'
@@ -34,6 +35,7 @@ interface ChatState {
   skipped: SlotKey[]
   sender: SenderInfo
   loginAsked: boolean
+  noticeAcked: boolean
 }
 
 interface ChatInit {
@@ -49,6 +51,7 @@ type Action =
   | { type: 'editKind' }
   | { type: 'login'; member: Member }
   | { type: 'guest' }
+  | { type: 'ackNotice' }
   | { type: 'sender'; field: SenderField; value: string }
   | { type: 'editSender'; field: SenderField }
 
@@ -59,14 +62,15 @@ function init({ event, member }: ChatInit): ChatState {
     ? { name: base.name || member.name, phone: base.phone || (member.phone ?? '') }
     : base
   const loginAsked = !!member || isSenderFilled(sender)
-  return { event, skipped: [], sender, loginAsked, ...initChat(event, sender, loginAsked) }
+  const noticeAcked = !!draftStore.getSnapshot().noticeAckAt
+  return { event, skipped: [], sender, loginAsked, noticeAcked, ...initChat(event, sender, loginAsked, noticeAcked) }
 }
 
 function advance(
-  base: Pick<ChatState, 'event' | 'skipped' | 'sender' | 'loginAsked'>,
+  base: Pick<ChatState, 'event' | 'skipped' | 'sender' | 'loginAsked' | 'noticeAcked'>,
   messages: ChatMessage[],
 ): ChatState {
-  const next = nextStep(base.event, base.skipped, base.sender, base.loginAsked)
+  const next = nextStep(base.event, base.skipped, base.sender, base.loginAsked, base.noticeAcked)
   return { ...base, messages: [...messages, { role: 'ai', text: next.text }], step: next.step }
 }
 
@@ -109,6 +113,10 @@ function reducer(state: ChatState, action: Action): ChatState {
     case 'guest': {
       const messages: ChatMessage[] = [...state.messages, { role: 'user', text: '아니요, 직접 입력할게요' }]
       return advance({ ...state, loginAsked: true }, messages)
+    }
+    case 'ackNotice': {
+      const messages: ChatMessage[] = [...state.messages, { role: 'user', text: NOTICE_ACK_LABEL }]
+      return advance({ ...state, noticeAcked: true }, messages)
     }
     case 'sender': {
       const sender = action.field === 'senderName' ? { ...state.sender, name: action.value } : { ...state.sender, phone: action.value }
@@ -183,6 +191,19 @@ function ChatView({ initial }: { initial: EventInfo }) {
           key={key}
           onLoggedIn={(loggedIn) => dispatch({ type: 'login', member: loggedIn })}
           onGuest={() => dispatch({ type: 'guest' })}
+        />
+      )
+    }
+    if (step.type === 'notice') {
+      return (
+        <NoticeAnswer
+          key={key}
+          onAck={() => {
+            // 확인 일시: draft(같은 주문에서 다시 묻지 않음) + 대화 기록 NOTICE_ACK(서버 저장 시각)
+            patchDraft({ noticeAckAt: new Date().toISOString() })
+            logNoticeAck('EVENT', NOTICE_VERSION, NOTICE_TEXT)
+            dispatch({ type: 'ackNotice' })
+          }}
         />
       )
     }

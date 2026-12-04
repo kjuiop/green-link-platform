@@ -1,4 +1,5 @@
 import { formatScheduledAt, isValidPhone } from '@/lib/format'
+import { NOTICE_TEXT } from '@/lib/privacyNotice'
 import type { EventInfo, EventKind, SenderInfo, SlotKey } from '@/types/wreath'
 
 export interface ChatMessage {
@@ -13,6 +14,7 @@ export type ChatStep =
   | { type: 'kind' }
   | { type: 'asking'; slot: SlotKey; back: boolean }
   | { type: 'login' }
+  | { type: 'notice' }
   | { type: 'sender'; field: SenderField; back: boolean }
   | { type: 'summary' }
 
@@ -104,10 +106,12 @@ export function nextStep(
   skipped: SlotKey[],
   sender: SenderInfo,
   loginAsked: boolean,
+  noticeAcked: boolean,
 ): { step: ChatStep; text: string } {
   const slot = nextSlot(event, skipped)
   if (slot) return { step: { type: 'asking', slot, back: false }, text: questionFor(slot, event) }
   if (!loginAsked) return { step: { type: 'login' }, text: LOGIN_QUESTION }
+  if (!noticeAcked) return { step: { type: 'notice' }, text: NOTICE_TEXT }
   if (!sender.name.trim()) {
     return { step: { type: 'sender', field: 'senderName', back: false }, text: senderQuestion('senderName') }
   }
@@ -125,7 +129,7 @@ export interface ChatSeed {
   step: ChatStep
 }
 
-export function initChat(event: EventInfo, sender: SenderInfo, loginAsked: boolean): ChatSeed {
+export function initChat(event: EventInfo, sender: SenderInfo, loginAsked: boolean, noticeAcked: boolean): ChatSeed {
   const filled = SLOT_ORDER.filter((slot) => isFilled(slot, event))
   const hasHint = filled.length > 0 || event.scheduleCandidates.length > 0
 
@@ -148,7 +152,7 @@ export function initChat(event: EventInfo, sender: SenderInfo, loginAsked: boole
     })),
   ]
 
-  const next = nextStep(event, [], sender, loginAsked)
+  const next = nextStep(event, [], sender, loginAsked, noticeAcked)
   if (next.step.type === 'asking') {
     const missing = SLOT_ORDER.filter((slot) => !isFilled(slot, event)).map((slot) => slotLabel(slot, event.kind))
     messages.push({ role: 'ai', text: `읽지 못한 항목이 있어요: ${missing.join(', ')}. 하나씩 여쭤볼게요.` })

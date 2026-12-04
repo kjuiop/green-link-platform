@@ -9,8 +9,10 @@ import { StepHeader } from '@/components/Header'
 import { Field, inputClass } from '@/components/Field'
 import { DraftGate, type ReadyDraft } from '@/components/DraftGate'
 import { createOrder } from '@/lib/api/wreathApi'
+import { logNoticeAck } from '@/lib/conversationLog'
+import { NOTICE_TEXT, NOTICE_VERSION } from '@/lib/privacyNotice'
 import { authStore, updateMember, useMember } from '@/lib/auth/authStore'
-import { draftStore, useDraft } from '@/lib/draft/draftStore'
+import { draftStore, patchDraft, useDraft } from '@/lib/draft/draftStore'
 import { RIBBON_PRESETS } from '@/lib/ribbonPresets'
 import { eventKindLabel } from '@/lib/event'
 import { formatPhoneInput, formatPrice, formatScheduledAt, isValidPhone } from '@/lib/format'
@@ -68,6 +70,11 @@ function OrderFormView({ draft }: { draft: ReadyDraft }) {
     if (Object.keys(errors).length > 0 || submitting || !vendor || !product) return
     setSubmitting(true)
     setFailed(false)
+    // 채팅에서 안내를 확인하지 않고 바로 주문서로 온 경우, 안내 문구를 보고 주문하기를 누른 시각을 확인 일시로 남긴다
+    if (!draftStore.getSnapshot().noticeAckAt) {
+      patchDraft({ noticeAckAt: new Date().toISOString() })
+      logNoticeAck('ORDER', NOTICE_VERSION, NOTICE_TEXT)
+    }
     try {
       const order = await createOrder({ event, vendor, product, form })
       if (member) updateMember({ phone: member.phone ?? form.senderPhone, ribbonLeft: form.ribbonLeft.trim() || member.ribbonLeft })
@@ -161,6 +168,8 @@ function OrderFormView({ draft }: { draft: ReadyDraft }) {
             className={inputClass}
           />
         </Field>
+
+        <p className="text-xs text-gray-500">{NOTICE_TEXT}</p>
 
         <Field label="요청 사항 (선택)">
           <textarea
