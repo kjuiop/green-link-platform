@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { CalendarDays, Loader2, MapPin, Send } from 'lucide-react'
 import { KakaoLoginButton } from '@/components/auth/KakaoLoginButton'
+import { PrivacyLink } from '@/components/layout/LegalFooter'
 import { Chips, inputClass } from '@/components/Field'
 import { RegionPicker } from '@/components/RegionPicker'
 import { interpretAnswer, searchPlaces } from '@/lib/api/wreathApi'
@@ -80,13 +81,18 @@ export function LoginAnswer({ onLoggedIn, onGuest }: { onLoggedIn: (member: Memb
 
 export function NoticeAnswer({ onAck }: { onAck: () => void }) {
   return (
-    <button
-      type="button"
-      onClick={onAck}
-      className="w-full rounded-xl bg-gray-900 py-3 text-sm font-semibold text-white"
-    >
-      {NOTICE_ACK_LABEL}
-    </button>
+    <div className="space-y-2">
+      <p className="text-right text-xs">
+        <PrivacyLink />
+      </p>
+      <button
+        type="button"
+        onClick={onAck}
+        className="w-full rounded-xl bg-gray-900 py-3 text-sm font-semibold text-white"
+      >
+        {NOTICE_ACK_LABEL}
+      </button>
+    </div>
   )
 }
 

@@ -8,6 +8,7 @@ import { HomeHeader } from '@/components/Header'
 import { PasteBox } from '@/components/PasteBox'
 import { QuickStart } from '@/components/QuickStart'
 import { PreviousOrders } from '@/components/PreviousOrders'
+import { LegalFooter } from '@/components/layout/LegalFooter'
 import { ApiError, readEvent, readEventImage } from '@/lib/api/wreathApi'
 import { ImageUnreadableError, shrinkImage } from '@/lib/image'
 import { setDraft } from '@/lib/draft/draftStore'
@@ -126,6 +127,7 @@ export default function HomePage() {
           </Link>
         </div>
       </main>
+      <LegalFooter />
     </>
   )
 }
