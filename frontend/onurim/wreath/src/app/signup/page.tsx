@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { StepHeader } from '@/components/Header'
@@ -57,6 +57,11 @@ function SignupForm() {
   const [optional, setOptional] = useState<Optional>(EMPTY_OPTIONAL)
   const [agreements, setAgreements] = useState<Agreements>(NO_AGREEMENTS)
   const [touched, setTouched] = useState(false)
+
+  // 이미 로그인했으면 가입하지 않고 돌아갈 화면으로
+  useEffect(() => {
+    if (authStore.getSnapshot()) router.replace(returnTo)
+  }, [router, returnTo])
 
   const loginIdValid = isValidLoginId(loginId)
   const passwordValid = isValidPassword(password)
