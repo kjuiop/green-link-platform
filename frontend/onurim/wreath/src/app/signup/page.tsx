@@ -1,0 +1,221 @@
+'use client'
+
+import { Suspense, useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { StepHeader } from '@/components/Header'
+import { BottomBar } from '@/components/BottomBar'
+import { Chips, Field, inputClass } from '@/components/Field'
+import { NO_AGREEMENTS, SignupAgreements, hasRequiredAgreements, type Agreements } from '@/components/auth/SignupAgreements'
+import { authStore } from '@/lib/auth/authStore'
+import { formatPhoneInput, isValidPhone } from '@/lib/format'
+import type { Gender } from '@/types/wreath'
+
+const GENDERS: { value: Gender | ''; label: string }[] = [
+  { value: '', label: '선택 안 함' },
+  { value: 'FEMALE', label: '여성' },
+  { value: 'MALE', label: '남성' },
+]
+const AGE_RANGES = ['10대', '20대', '30대', '40대', '50대', '60대', '70대 이상']
+const MONTHS = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0'))
+const DAYS = Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0'))
+const THIS_YEAR = new Date().getFullYear()
+const YEARS = Array.from({ length: 90 }, (_, i) => String(THIS_YEAR - 14 - i))
+
+type Optional = { gender: Gender | ''; ageRange: string; birthMonth: string; birthDay: string; birthyear: string }
+const EMPTY_OPTIONAL: Optional = { gender: '', ageRange: '', birthMonth: '', birthDay: '', birthyear: '' }
+
+/** 외부 주소로 돌려보내지 않도록 같은 사이트 경로만 허용한다. */
+function safeReturnTo(value: string | null): string {
+  return value && value.startsWith('/') && !value.startsWith('//') ? value : '/'
+}
+
+export default function SignupPage() {
+  return (
+    <Suspense>
+      <SignupForm />
+    </Suspense>
+  )
+}
+
+/**
+ * 카카오로 처음 로그인한 회원의 가입 화면. 필수(이름·휴대폰)와 선택(성별·연령대·생일·출생연도) 정보를 나눠 받는다.
+ * 카카오 로그인 연동 전이라 [가입하기]는 Mock 회원으로 저장한다(연동 때 서버 가입 API 로 교체).
+ */
+function SignupForm() {
+  const router = useRouter()
+  const returnTo = safeReturnTo(useSearchParams().get('returnTo'))
+  const [name, setName] = useState('')
+  const [phone, setPhone] = useState('')
+  const [optional, setOptional] = useState<Optional>(EMPTY_OPTIONAL)
+  const [agreements, setAgreements] = useState<Agreements>(NO_AGREEMENTS)
+  const [touched, setTouched] = useState(false)
+
+  const nameValid = name.trim() !== ''
+  const phoneValid = isValidPhone(phone)
+  const canSubmit = nameValid && phoneValid && hasRequiredAgreements(agreements)
+
+  function changeAgreements(next: Agreements) {
+    // 선택 정보 동의를 거두면 입력한 선택 정보도 지운다
+    if (!next.optional) setOptional(EMPTY_OPTIONAL)
+    setAgreements(next)
+  }
+
+  function updateOptional(patch: Partial<Optional>) {
+    setOptional((current) => ({ ...current, ...patch }))
+  }
+
+  function submit() {
+    setTouched(true)
+    if (!canSubmit) return
+    const birthday = optional.birthMonth && optional.birthDay ? `${optional.birthMonth}${optional.birthDay}` : undefined
+    authStore.set({
+      id: 'member-1',
+      nickname: name.trim(),
+      name: name.trim(),
+      phone,
+      ribbonLeft: '',
+      ...(agreements.optional && {
+        gender: optional.gender || undefined,
+        ageRange: optional.ageRange || undefined,
+        birthday,
+        birthyear: optional.birthyear || undefined,
+      }),
+      marketingAgreed: agreements.marketing,
+    })
+    router.replace(returnTo)
+  }
+
+  const optionalDisabled = !agreements.optional
+
+  return (
+    <>
+      <StepHeader title="회원가입" backHref="/" />
+      <main className="flex-1 space-y-6 px-5 pb-6 pt-4">
+        <p className="text-sm text-gray-600 lg:text-base">
+          카카오에서 받은 정보를 확인해 주세요. 주문할 때 보내는 분 정보로 자동으로 채워 드려요.
+        </p>
+
+        <section className="space-y-4">
+          <h2 className="text-base font-semibold text-gray-900">필수 정보</h2>
+          <Field label="이름" error={touched && !nameValid ? '이름을 입력해 주세요.' : undefined}>
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              autoComplete="name"
+              placeholder="이름"
+              className={inputClass}
+            />
+          </Field>
+          <Field
+            label="휴대폰 번호"
+            hint="배송 완료 사진을 이 번호로 보내드려요."
+            error={touched && !phoneValid ? '휴대폰 번호를 확인해 주세요.' : undefined}
+          >
+            <input
+              value={phone}
+              onChange={(e) => setPhone(formatPhoneInput(e.target.value))}
+              inputMode="numeric"
+              autoComplete="tel"
+              placeholder="010-0000-0000"
+              className={inputClass}
+            />
+          </Field>
+        </section>
+
+        <section className="space-y-4">
+          <div>
+            <h2 className="text-base font-semibold text-gray-900">선택 정보</h2>
+            <p className="mt-1 text-xs text-gray-500 lg:text-sm">
+              {optionalDisabled
+                ? '아래 선택 정보 수집·이용에 동의하면 입력할 수 있어요. 입력하지 않아도 가입할 수 있어요.'
+                : '맞춤 상품 추천과 생일 혜택 안내에 쓰여요.'}
+            </p>
+          </div>
+          <fieldset disabled={optionalDisabled} className={`space-y-4 ${optionalDisabled ? 'opacity-50' : ''}`}>
+            <Field label="성별">
+              <Chips label="성별" options={GENDERS} value={optional.gender} onChange={(gender) => updateOptional({ gender })} />
+            </Field>
+            <Field label="연령대">
+              <select
+                value={optional.ageRange}
+                onChange={(e) => updateOptional({ ageRange: e.target.value })}
+                className={inputClass}
+              >
+                <option value="">선택 안 함</option>
+                {AGE_RANGES.map((range) => (
+                  <option key={range} value={range}>
+                    {range}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="생일">
+              <div className="flex gap-2">
+                <select
+                  aria-label="생일 월"
+                  value={optional.birthMonth}
+                  onChange={(e) => updateOptional({ birthMonth: e.target.value })}
+                  className={inputClass}
+                >
+                  <option value="">월</option>
+                  {MONTHS.map((month) => (
+                    <option key={month} value={month}>
+                      {Number(month)}월
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="생일 일"
+                  value={optional.birthDay}
+                  onChange={(e) => updateOptional({ birthDay: e.target.value })}
+                  className={inputClass}
+                >
+                  <option value="">일</option>
+                  {DAYS.map((day) => (
+                    <option key={day} value={day}>
+                      {Number(day)}일
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </Field>
+            <Field label="출생연도">
+              <select
+                value={optional.birthyear}
+                onChange={(e) => updateOptional({ birthyear: e.target.value })}
+                className={inputClass}
+              >
+                <option value="">선택 안 함</option>
+                {YEARS.map((year) => (
+                  <option key={year} value={year}>
+                    {year}년
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </fieldset>
+        </section>
+
+        <section className="space-y-2">
+          <h2 className="text-base font-semibold text-gray-900">약관 동의</h2>
+          <SignupAgreements value={agreements} onChange={changeAgreements} />
+          {touched && !hasRequiredAgreements(agreements) && (
+            <p role="alert" className="text-xs text-red-600">
+              필수 항목에 동의해 주세요.
+            </p>
+          )}
+        </section>
+      </main>
+
+      <BottomBar>
+        <button
+          type="button"
+          onClick={submit}
+          className={`w-full rounded-xl py-3.5 text-base font-semibold text-white ${canSubmit ? 'bg-brand-600' : 'bg-gray-300'}`}
+        >
+          가입하기
+        </button>
+      </BottomBar>
+    </>
+  )
+}
