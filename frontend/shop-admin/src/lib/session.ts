@@ -9,6 +9,26 @@ export function readSessionRaw(): string | null {
   return localStorage.getItem(KEY)
 }
 
+// 곧 만료될 토큰으로 화면을 그렸다가 바로 401 로 튕기지 않도록 둔 여유
+const EXPIRY_LEEWAY_MS = 30_000
+
+/** JWT payload 의 exp 로 만료 여부만 본다(서명 검증은 서버). 형식이 깨졌으면 만료로 본다. */
+export function isTokenExpired(token: string | undefined, now = Date.now()): boolean {
+  const payload = token?.split('.')[1]
+  if (!payload) return true
+  try {
+    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/')
+    const json = JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '='))) as { exp?: unknown }
+    return typeof json.exp !== 'number' || json.exp * 1000 <= now + EXPIRY_LEEWAY_MS
+  } catch {
+    return true
+  }
+}
+
+/**
+ * 저장된 세션을 읽는다. 토큰이 만료된 세션은 없는 것으로 본다 — 브라우저를 오래 닫아 두었다가 열 때
+ * 화면을 먼저 그렸다가 401 로 로그인에 튕기지 않게 한다.
+ */
 export function parseSession(raw: string | null): Session | null {
   if (!raw) return null
   try {
@@ -17,6 +37,7 @@ export function parseSession(raw: string | null): Session | null {
     if (parsed.role === undefined || (parsed.role !== null && !ROLES.includes(parsed.role))) return null
     if (parsed.companyId === undefined) return null
     if (!parsed.accessStatus || !ACCESS_STATUSES.includes(parsed.accessStatus)) return null
+    if (isTokenExpired(parsed.accessToken)) return null
     return parsed as Session
   } catch {
     return null
