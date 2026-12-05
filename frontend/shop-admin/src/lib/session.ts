@@ -12,17 +12,31 @@ export function readSessionRaw(): string | null {
 // 곧 만료될 토큰으로 화면을 그렸다가 바로 401 로 튕기지 않도록 둔 여유
 const EXPIRY_LEEWAY_MS = 30_000
 
-/** JWT payload 의 exp 로 만료 여부만 본다(서명 검증은 서버). 형식이 깨졌으면 만료로 본다. */
-export function isTokenExpired(token: string | undefined, now = Date.now()): boolean {
+type TokenTimes = { iat?: unknown; exp?: unknown }
+
+function readTokenTimes(token: string | undefined): TokenTimes | null {
   const payload = token?.split('.')[1]
-  if (!payload) return true
+  if (!payload) return null
   try {
     const base64 = payload.replace(/-/g, '+').replace(/_/g, '/')
-    const json = JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '='))) as { exp?: unknown }
-    return typeof json.exp !== 'number' || json.exp * 1000 <= now + EXPIRY_LEEWAY_MS
+    return JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '='))) as TokenTimes
   } catch {
-    return true
+    return null
   }
+}
+
+/**
+ * 토큰 만료 여부만 본다(서명 검증은 서버). 형식이 깨졌으면 만료로 본다.
+ * receivedAt(받은 로컬 시각)이 있으면 받은 시각 + 토큰 수명(exp - iat)으로 판단해 PC 시계가 틀려도 맞게 본다.
+ */
+export function isTokenExpired(token: string | undefined, receivedAt?: number, now = Date.now()): boolean {
+  const times = readTokenTimes(token)
+  if (!times || typeof times.exp !== 'number') return true
+  const expiresAt =
+    typeof receivedAt === 'number' && typeof times.iat === 'number'
+      ? receivedAt + (times.exp - times.iat) * 1000
+      : times.exp * 1000
+  return expiresAt <= now + EXPIRY_LEEWAY_MS
 }
 
 /**
@@ -32,12 +46,12 @@ export function isTokenExpired(token: string | undefined, now = Date.now()): boo
 export function parseSession(raw: string | null): Session | null {
   if (!raw) return null
   try {
-    const parsed = JSON.parse(raw) as Partial<Session> | null
+    const parsed = JSON.parse(raw) as (Partial<Session> & { receivedAt?: number }) | null
     if (!parsed || typeof parsed !== 'object') return null
     if (parsed.role === undefined || (parsed.role !== null && !ROLES.includes(parsed.role))) return null
     if (parsed.companyId === undefined) return null
     if (!parsed.accessStatus || !ACCESS_STATUSES.includes(parsed.accessStatus)) return null
-    if (isTokenExpired(parsed.accessToken)) return null
+    if (isTokenExpired(parsed.accessToken, parsed.receivedAt)) return null
     return parsed as Session
   } catch {
     return null
@@ -50,7 +64,8 @@ export function getSession(): Session | null {
 }
 
 export function setSession(session: Session) {
-  localStorage.setItem(KEY, JSON.stringify(session))
+  // 받은 로컬 시각을 함께 저장해 만료 판단이 PC 시계와 무관하게 한다
+  localStorage.setItem(KEY, JSON.stringify({ ...session, receivedAt: Date.now() }))
   window.dispatchEvent(new Event(SESSION_EVENT))
 }
 
