@@ -111,7 +111,7 @@ function reducer(state: ChatState, action: Action): ChatState {
       const sender = { name: action.member.name, phone: action.member.phone ?? state.sender.phone }
       const messages: ChatMessage[] = [
         ...state.messages,
-        { role: 'user', text: '카카오로 로그인' },
+        { role: 'user', text: '카카오로 간편 로그인' },
         { role: 'ai', text: `${action.member.nickname}님, 로그인됐어요. 보내는 분 정보는 계정 정보로 채워 둘게요.` },
       ]
       return advance({ ...state, sender, loginAsked: true }, messages)

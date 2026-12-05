@@ -273,6 +273,15 @@ export async function loginWithKakao(): Promise<Member> {
   return MOCK_MEMBER
 }
 
+/** 아이디·비밀번호 로그인. 서버 연동 전 Mock: 형식만 맞으면 Mock 회원으로 로그인한다. */
+export async function loginWithPassword(loginId: string, password: string): Promise<Member> {
+  await delay(500)
+  if (!loginId.trim() || !password) throw new ApiError(400, null, '아이디와 비밀번호를 입력해 주세요.')
+  const member = { ...MOCK_MEMBER, nickname: loginId.trim() }
+  authStore.set(member)
+  return member
+}
+
 /** 이전 주문 다시 담기. 주문 지역의 꽃집 목록에서 같은 꽃집·상품을 찾는다(판매가는 지금 값). */
 export async function getVendorProduct(
   vendorId: string,

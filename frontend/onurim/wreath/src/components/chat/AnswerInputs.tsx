@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { CalendarDays, Loader2, MapPin, Send } from 'lucide-react'
 import { KakaoLoginButton } from '@/components/auth/KakaoLoginButton'
@@ -67,7 +68,13 @@ export function TextAnswer({
 export function LoginAnswer({ onLoggedIn, onGuest }: { onLoggedIn: (member: Member) => void; onGuest: () => void }) {
   return (
     <div className="space-y-2">
-      <KakaoLoginButton onLoggedIn={onLoggedIn} label="카카오로 로그인" className="w-full" />
+      <KakaoLoginButton onLoggedIn={onLoggedIn} label="카카오로 간편 로그인" className="w-full" />
+      <Link
+        href="/login?returnTo=%2Fchat"
+        className="flex w-full items-center justify-center rounded-xl border border-gray-300 py-3 text-sm font-medium text-gray-700"
+      >
+        아이디로 로그인
+      </Link>
       <button
         type="button"
         onClick={onGuest}
