@@ -424,6 +424,11 @@ async function signedIn(res: Response): Promise<Member> {
   return member
 }
 
+interface MemberOrderResponse {
+  order: OrderResponse
+  ordererPhone: string
+}
+
 export interface SignupInput {
   loginId: string
   password: string
@@ -471,7 +476,11 @@ export async function fetchMyOrders(): Promise<Order[]> {
   const res = await memberApi('GET', 'customers/me/orders')
   if (res.status === 401 || res.status === 403) return []
   if (!res.ok) throw await memberError(res, '주문을 불러오지 못했어요.')
-  return ((await res.json()) as OrderResponse[]).map(fromOrderResponse)
+  return ((await res.json()) as MemberOrderResponse[]).map((m) => {
+    // 본인 주문: 내 주문 화면이 진행 상태를 최신으로 다시 조회(주문번호+휴대폰)할 수 있게 휴대폰을 채운다
+    const order = fromOrderResponse(m.order)
+    return { ...order, form: { ...order.form, senderPhone: formatPhoneInput(m.ordererPhone) } }
+  })
 }
 
 /**

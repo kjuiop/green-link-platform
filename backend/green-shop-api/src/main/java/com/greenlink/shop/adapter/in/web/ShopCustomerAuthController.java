@@ -2,7 +2,7 @@ package com.greenlink.shop.adapter.in.web;
 
 import com.greenlink.shop.adapter.in.web.dto.CustomerLoginRequest;
 import com.greenlink.shop.adapter.in.web.dto.CustomerSignupRequest;
-import com.greenlink.shop.adapter.in.web.dto.OrderResponse;
+import com.greenlink.shop.adapter.in.web.dto.MemberOrderResponse;
 import com.greenlink.shop.security.ShopCustomerPrincipal;
 import com.greenlink.shopcore.application.customerauth.dto.CustomerMember;
 import com.greenlink.shopcore.application.customerauth.dto.CustomerSession;
@@ -56,10 +56,10 @@ public class ShopCustomerAuthController {
     }
 
     @GetMapping("/api/shop/brands/{slug}/customers/me/orders")
-    public List<OrderResponse> myOrders(@PathVariable String slug,
+    public List<MemberOrderResponse> myOrders(@PathVariable String slug,
                                         @AuthenticationPrincipal ShopCustomerPrincipal principal) {
         ShopCustomerPrincipal p = require(principal);
-        return useCase.myOrders(slug, p.customerId(), p.brandId()).stream().map(OrderResponse::from).toList();
+        return useCase.myOrders(slug, p.customerId(), p.brandId()).stream().map(MemberOrderResponse::from).toList();
     }
 
     private static ShopCustomerPrincipal require(ShopCustomerPrincipal principal) {

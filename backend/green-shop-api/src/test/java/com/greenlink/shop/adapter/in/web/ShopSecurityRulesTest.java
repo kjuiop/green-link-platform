@@ -1402,8 +1402,11 @@ class ShopSecurityRulesTest {
 
         mvc.perform(get("/api/shop/brands/ai-flower/customers/me/orders").header("Authorization", customer(9L, 1L)))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$[0].orderNo").value("S-20261202-ABC234"))
-            .andExpect(jsonPath("$[0].ordererPhone").doesNotExist());
+            .andExpect(jsonPath("$[0].order.orderNo").value("S-20261202-ABC234"))
+            // 본인 주문이라 진행 상태 재조회용 휴대폰은 있고, 원가·온우림 정보는 없다
+            .andExpect(jsonPath("$[0].ordererPhone").exists())
+            .andExpect(jsonPath("$[0].itemRefs").doesNotExist())
+            .andExpect(jsonPath("$[0].order.items[0].onurimPrice").doesNotExist());
     }
 
     @Test
