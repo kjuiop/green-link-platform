@@ -8,6 +8,7 @@ import { BottomBar } from '@/components/BottomBar'
 import { StepHeader } from '@/components/Header'
 import { Field, inputClass } from '@/components/Field'
 import { DraftGate, type ReadyDraft } from '@/components/DraftGate'
+import { PrivacyLink } from '@/components/layout/LegalFooter'
 import { ApiError, createOrder } from '@/lib/api/wreathApi'
 import { logNoticeAck } from '@/lib/conversationLog'
 import { NOTICE_TEXT, NOTICE_VERSION } from '@/lib/privacyNotice'
@@ -282,7 +283,9 @@ function OrderFormView({ draft }: { draft: ReadyDraft }) {
           />
         </Field>
 
-        <p className="text-xs text-gray-500">{NOTICE_TEXT}</p>
+        <p className="text-xs text-gray-500">
+          {NOTICE_TEXT} <PrivacyLink />
+        </p>
 
         <Field label="요청 사항 (선택)">
           <textarea
