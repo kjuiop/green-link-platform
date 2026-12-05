@@ -6,10 +6,13 @@ import com.greenlink.shopcore.domain.conversation.model.ConversationSummaryPage;
 
 import java.util.List;
 
-/** shop-admin 상담 기록. 슈퍼·파트너·브랜드 관리자 공용 — 브랜드 접근 규칙은 주문·고객 관리와 같다. */
+/**
+ * 고객 관리 안의 상담 기록 — 그 고객 주문과 연결된 대화만 본다.
+ * 브랜드 접근 규칙은 고객 관리와 같다(슈퍼 전체, 파트너 자기 회사, 브랜드 관리자 배정 브랜드).
+ */
 public interface ConversationLogQueryUseCase {
-    /** customerId 가 있으면 그 고객 주문과 연결된 대화만 */
-    ConversationSummaryPage list(ManagementActor actor, Long brandId, String keyword, Long customerId,
-                                 boolean problemsOnly, int page, int size);
-    List<ConversationLog> get(ManagementActor actor, Long brandId, String conversationId);
+    ConversationSummaryPage listForCustomer(ManagementActor actor, Long brandId, Long customerId, int page, int size);
+
+    /** 그 고객 주문과 연결된 대화가 아니면 CONVERSATION_NOT_FOUND */
+    List<ConversationLog> getForCustomer(ManagementActor actor, Long brandId, Long customerId, String conversationId);
 }

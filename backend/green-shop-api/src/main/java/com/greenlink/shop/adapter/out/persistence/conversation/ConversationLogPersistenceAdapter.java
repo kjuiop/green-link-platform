@@ -3,7 +3,6 @@ package com.greenlink.shop.adapter.out.persistence.conversation;
 import com.greenlink.shopcore.domain.conversation.model.ConversationLog;
 import com.greenlink.shopcore.domain.conversation.model.ConversationLogKind;
 import com.greenlink.shopcore.domain.conversation.model.ConversationRole;
-import com.greenlink.shopcore.domain.conversation.model.ConversationSearch;
 import com.greenlink.shopcore.domain.conversation.model.ConversationSummary;
 import com.greenlink.shopcore.domain.conversation.model.ConversationSummaryPage;
 import com.greenlink.shopcore.domain.conversation.port.ConversationLogRepository;
@@ -23,7 +22,7 @@ class ConversationLogPersistenceAdapter implements ConversationLogRepository {
 
     private static final int PREVIEW_MAX = 60;
     /** 읽기·해석 줄의 detail 이 실패를 담은 경우(응답 status FAILED, 또는 실패 코드 {"error": ...}) */
-    private static final String PROBLEM = "(%1$s.kind in :aiKinds and (%1$s.detail like :failed or %1$s.detail like :error))";
+    private static final String PROBLEM = "(l.kind in :aiKinds and (l.detail like :failed or l.detail like :error))";
     private static final List<ConversationLogKind> AI_KINDS = List.of(ConversationLogKind.READ_EVENT, ConversationLogKind.INTERPRET);
 
     private final ConversationLogJpaRepository jpaRepository;
@@ -42,41 +41,30 @@ class ConversationLogPersistenceAdapter implements ConversationLogRepository {
 
     @Override
     @Transactional(readOnly = true)
-    public ConversationSummaryPage searchConversations(Long brandId, ConversationSearch search, int page, int size) {
-        StringBuilder where = new StringBuilder(" where l.brandId = :brandId");
-        Map<String, Object> params = new HashMap<>();
-        params.put("brandId", brandId);
-        if (search.keyword() != null) {
-            where.append(" and l.conversationId in (select k.conversationId from ConversationLogJpaEntity k")
-                .append(" where k.brandId = :brandId and (k.content like :kw escape '\\' or k.orderNo like :kw escape '\\'))");
-            params.put("kw", contains(search.keyword()));
-        }
-        if (search.orderNos() != null) {
-            where.append(" and l.conversationId in (select o.conversationId from ConversationLogJpaEntity o")
-                .append(" where o.brandId = :brandId and o.orderNo in :orderNos)");
-            params.put("orderNos", search.orderNos());
-        }
-        boolean problemParams = search.problemsOnly();
-        if (search.problemsOnly()) {
-            where.append(" and l.conversationId in (select p.conversationId from ConversationLogJpaEntity p")
-                .append(" where p.brandId = :brandId and ").append(PROBLEM.formatted("p")).append(")");
-        }
+    public ConversationSummaryPage searchByOrderNos(Long brandId, List<String> orderNos, int page, int size) {
+        String where = " where l.brandId = :brandId and l.conversationId in (select o.conversationId"
+            + " from ConversationLogJpaEntity o where o.brandId = :brandId and o.orderNo in :orderNos)";
 
-        TypedQuery<Long> count = em.createQuery(
-            "select count(distinct l.conversationId) from ConversationLogJpaEntity l" + where, Long.class);
-        bind(count, params, problemParams);
-        long total = count.getSingleResult();
+        long total = em.createQuery("select count(distinct l.conversationId) from ConversationLogJpaEntity l" + where,
+                Long.class)
+            .setParameter("brandId", brandId)
+            .setParameter("orderNos", orderNos)
+            .getSingleResult();
         if (total == 0) {
             return ConversationSummaryPage.empty(page, size);
         }
 
         TypedQuery<Object[]> rows = em.createQuery(
             "select l.conversationId, min(l.createdAt), max(l.createdAt), count(l), max(l.orderNo),"
-                + " sum(case when " + PROBLEM.formatted("l") + " then 1 else 0 end)"
+                + " sum(case when " + PROBLEM + " then 1 else 0 end)"
                 + " from ConversationLogJpaEntity l" + where
                 + " group by l.conversationId order by max(l.createdAt) desc, l.conversationId",
             Object[].class);
-        bind(rows, params, true);
+        rows.setParameter("brandId", brandId);
+        rows.setParameter("orderNos", orderNos);
+        rows.setParameter("aiKinds", AI_KINDS);
+        rows.setParameter("failed", "%\"status\":\"FAILED\"%");
+        rows.setParameter("error", "%\"error\"%");
         rows.setFirstResult(page * size);
         rows.setMaxResults(size);
         List<Object[]> result = rows.getResultList();
@@ -90,6 +78,17 @@ class ConversationLogPersistenceAdapter implements ConversationLogRepository {
                 previews.get((String) r[0])));
         }
         return new ConversationSummaryPage(items, total, page, size);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean containsOrder(Long brandId, String conversationId, List<String> orderNos) {
+        return em.createQuery("select count(l) from ConversationLogJpaEntity l where l.brandId = :brandId"
+                    + " and l.conversationId = :conversationId and l.orderNo in :orderNos", Long.class)
+            .setParameter("brandId", brandId)
+            .setParameter("conversationId", conversationId)
+            .setParameter("orderNos", orderNos)
+            .getSingleResult() > 0;
     }
 
     @Override
@@ -124,18 +123,5 @@ class ConversationLogPersistenceAdapter implements ConversationLogRepository {
             previews.put(log.conversationId(), text.length() > PREVIEW_MAX ? text.substring(0, PREVIEW_MAX) + "…" : text);
         }
         return previews;
-    }
-
-    private static void bind(TypedQuery<?> query, Map<String, Object> params, boolean problemParams) {
-        params.forEach(query::setParameter);
-        if (problemParams) {
-            query.setParameter("aiKinds", AI_KINDS);
-            query.setParameter("failed", "%\"status\":\"FAILED\"%");
-            query.setParameter("error", "%\"error\"%");
-        }
-    }
-
-    private static String contains(String raw) {
-        return "%" + raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
     }
 }

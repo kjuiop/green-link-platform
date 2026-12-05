@@ -7,7 +7,6 @@ import com.greenlink.shopcore.domain.auth.ShopRole;
 import com.greenlink.shopcore.domain.conversation.model.ConversationLog;
 import com.greenlink.shopcore.domain.conversation.model.ConversationLogKind;
 import com.greenlink.shopcore.domain.conversation.model.ConversationRole;
-import com.greenlink.shopcore.domain.conversation.model.ConversationSearch;
 import com.greenlink.shopcore.domain.conversation.model.ConversationStage;
 import com.greenlink.shopcore.domain.conversation.model.ConversationSummaryPage;
 import com.greenlink.shopcore.domain.conversation.port.ConversationLogRepository;
@@ -69,26 +68,17 @@ class ConversationLogQueryServiceTest {
     }
 
     @Test
-    void 목록은_검색어를_다듬고_크기를_1에서_100으로_맞춘다() {
-        given(repository.searchConversations(1L, new ConversationSearch("홍길동", null, true), 0, 100))
-            .willReturn(ConversationSummaryPage.empty(0, 100));
-
-        service.list(ACTOR, 1L, "  홍길동 ", null, true, -1, 500);
-
-        verify(brandAccess).requireAccess(9L, ShopRole.BRAND_ADMIN, 7L, 1L);
-    }
-
-    @Test
-    void 고객으로_찾으면_그_고객_주문번호로_연결된_대화만_찾는다() {
+    void 목록은_고객_주문번호로_연결된_대화를_찾고_크기를_1에서_50으로_맞춘다() {
         given(customerRepository.findByIdAndBrandId(55L, 1L)).willReturn(Optional.of(customer()));
         List<ShopOrder> orders = List.of(order("S-1"), order("S-2"));
         given(orderRepository.findRecentByCustomer(1L, 55L, 100)).willReturn(orders);
-        given(repository.searchConversations(1L, new ConversationSearch(null, List.of("S-1", "S-2"), false), 0, 20))
-            .willReturn(ConversationSummaryPage.empty(0, 20));
+        given(repository.searchByOrderNos(1L, List.of("S-1", "S-2"), 0, 50))
+            .willReturn(ConversationSummaryPage.empty(0, 50));
 
-        service.list(ACTOR, 1L, " ", 55L, false, 0, 20);
+        service.listForCustomer(ACTOR, 1L, 55L, -1, 500);
 
-        verify(repository).searchConversations(1L, new ConversationSearch(null, List.of("S-1", "S-2"), false), 0, 20);
+        verify(brandAccess).requireAccess(9L, ShopRole.BRAND_ADMIN, 7L, 1L);
+        verify(repository).searchByOrderNos(1L, List.of("S-1", "S-2"), 0, 50);
     }
 
     @Test
@@ -96,49 +86,72 @@ class ConversationLogQueryServiceTest {
         given(customerRepository.findByIdAndBrandId(55L, 1L)).willReturn(Optional.of(customer()));
         given(orderRepository.findRecentByCustomer(1L, 55L, 100)).willReturn(List.of());
 
-        ConversationSummaryPage page = service.list(ACTOR, 1L, null, 55L, false, 0, 20);
+        ConversationSummaryPage page = service.listForCustomer(ACTOR, 1L, 55L, 0, 20);
 
         assertThat(page.total()).isZero();
-        verify(repository, never()).searchConversations(any(), any(), anyInt(), anyInt());
+        verify(repository, never()).searchByOrderNos(any(), any(), anyInt(), anyInt());
     }
 
     @Test
-    void 다른_브랜드_고객이면_404() {
+    void 다른_브랜드_고객이면_목록과_상세_모두_404() {
         given(customerRepository.findByIdAndBrandId(55L, 1L)).willReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.list(ACTOR, 1L, null, 55L, false, 0, 20))
+        assertThatThrownBy(() -> service.listForCustomer(ACTOR, 1L, 55L, 0, 20))
+            .isInstanceOfSatisfying(ShopBusinessException.class,
+                e -> assertThat(e.getErrorCode()).isEqualTo(ShopErrorCode.CUSTOMER_NOT_FOUND));
+        assertThatThrownBy(() -> service.getForCustomer(ACTOR, 1L, 55L, CID))
             .isInstanceOfSatisfying(ShopBusinessException.class,
                 e -> assertThat(e.getErrorCode()).isEqualTo(ShopErrorCode.CUSTOMER_NOT_FOUND));
     }
 
     @Test
-    void 브랜드_권한이_없으면_목록과_상세를_거부한다() {
+    void 브랜드_권한이_없으면_고객도_대화도_보지_않고_거부한다() {
         ShopBusinessException denied = new ShopBusinessException(ShopErrorCode.BRAND_ACCESS_DENIED);
         willThrow(denied).given(brandAccess).requireAccess(9L, ShopRole.BRAND_ADMIN, 7L, 2L);
 
-        assertThatThrownBy(() -> service.list(ACTOR, 2L, null, null, false, 0, 20)).isSameAs(denied);
-        assertThatThrownBy(() -> service.get(ACTOR, 2L, CID)).isSameAs(denied);
+        assertThatThrownBy(() -> service.listForCustomer(ACTOR, 2L, 55L, 0, 20)).isSameAs(denied);
+        assertThatThrownBy(() -> service.getForCustomer(ACTOR, 2L, 55L, CID)).isSameAs(denied);
+        verify(customerRepository, never()).findByIdAndBrandId(any(), any());
         verify(repository, never()).findConversation(any(), any(), anyInt());
     }
 
     @Test
-    void 대화_ID가_UUID가_아니거나_줄이_없으면_404() {
-        given(repository.findConversation(1L, CID, 500)).willReturn(List.of());
+    void 그_고객_주문과_연결되지_않은_대화는_404() {
+        given(customerRepository.findByIdAndBrandId(55L, 1L)).willReturn(Optional.of(customer()));
+        List<ShopOrder> orders = List.of(order("S-1"));
+        given(orderRepository.findRecentByCustomer(1L, 55L, 100)).willReturn(orders);
+        given(repository.containsOrder(1L, CID, List.of("S-1"))).willReturn(false);
 
-        assertThatThrownBy(() -> service.get(ACTOR, 1L, "not-a-uuid"))
+        assertThatThrownBy(() -> service.getForCustomer(ACTOR, 1L, 55L, CID))
             .isInstanceOfSatisfying(ShopBusinessException.class,
                 e -> assertThat(e.getErrorCode()).isEqualTo(ShopErrorCode.CONVERSATION_NOT_FOUND));
-        assertThatThrownBy(() -> service.get(ACTOR, 1L, CID))
-            .isInstanceOfSatisfying(ShopBusinessException.class,
-                e -> assertThat(e.getErrorCode()).isEqualTo(ShopErrorCode.CONVERSATION_NOT_FOUND));
+        verify(repository, never()).findConversation(any(), any(), anyInt());
     }
 
     @Test
-    void 상세는_최대_500줄을_돌려준다() {
+    void 대화_ID가_UUID가_아니거나_고객_주문이_없으면_404() {
+        given(customerRepository.findByIdAndBrandId(55L, 1L)).willReturn(Optional.of(customer()));
+        given(orderRepository.findRecentByCustomer(1L, 55L, 100)).willReturn(List.of());
+
+        assertThatThrownBy(() -> service.getForCustomer(ACTOR, 1L, 55L, "not-a-uuid"))
+            .isInstanceOfSatisfying(ShopBusinessException.class,
+                e -> assertThat(e.getErrorCode()).isEqualTo(ShopErrorCode.CONVERSATION_NOT_FOUND));
+        assertThatThrownBy(() -> service.getForCustomer(ACTOR, 1L, 55L, CID))
+            .isInstanceOfSatisfying(ShopBusinessException.class,
+                e -> assertThat(e.getErrorCode()).isEqualTo(ShopErrorCode.CONVERSATION_NOT_FOUND));
+        verify(repository, never()).containsOrder(any(), any(), any());
+    }
+
+    @Test
+    void 고객_주문과_연결된_대화면_최대_500줄을_돌려준다() {
+        given(customerRepository.findByIdAndBrandId(55L, 1L)).willReturn(Optional.of(customer()));
+        List<ShopOrder> orders = List.of(order("S-1"));
+        given(orderRepository.findRecentByCustomer(1L, 55L, 100)).willReturn(orders);
+        given(repository.containsOrder(1L, CID, List.of("S-1"))).willReturn(true);
         ConversationLog line = new ConversationLog(1L, 1L, CID, "session:x", ConversationStage.HOME,
             ConversationRole.CUSTOMER, ConversationLogKind.MESSAGE, "부고 문자", null, null, NOW);
         given(repository.findConversation(1L, CID, 500)).willReturn(List.of(line));
 
-        assertThat(service.get(ACTOR, 1L, CID)).containsExactly(line);
+        assertThat(service.getForCustomer(ACTOR, 1L, 55L, CID)).containsExactly(line);
     }
 }

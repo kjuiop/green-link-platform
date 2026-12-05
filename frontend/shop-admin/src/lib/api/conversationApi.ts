@@ -1,24 +1,22 @@
 import type { Conversation, ConversationPage } from '@/types/conversation'
 import { apiFetch } from './client'
 
-const base = (brandId: number) => `/api/brands/${brandId}/conversations`
+/** 고객 관리 안의 상담 기록 — 그 고객 주문과 연결된 대화만 */
+const base = (brandId: number, customerId: number) => `/api/brands/${brandId}/customers/${customerId}/conversations`
 
-export interface ConversationQuery {
-  keyword: string
-  customerId: number | null
-  problemsOnly: boolean
-  page: number
-  size: number
+export function fetchCustomerConversations(
+  brandId: number,
+  customerId: number,
+  page: number,
+  size: number,
+): Promise<ConversationPage> {
+  return apiFetch<ConversationPage>(`${base(brandId, customerId)}?page=${page}&size=${size}`)
 }
 
-export function fetchConversations(brandId: number, q: ConversationQuery): Promise<ConversationPage> {
-  const params = new URLSearchParams({ page: String(q.page), size: String(q.size) })
-  if (q.keyword.trim()) params.set('keyword', q.keyword.trim())
-  if (q.customerId !== null) params.set('customerId', String(q.customerId))
-  if (q.problemsOnly) params.set('problemsOnly', 'true')
-  return apiFetch<ConversationPage>(`${base(brandId)}?${params}`)
-}
-
-export function fetchConversation(brandId: number, conversationId: string): Promise<Conversation> {
-  return apiFetch<Conversation>(`${base(brandId)}/${conversationId}`)
+export function fetchCustomerConversation(
+  brandId: number,
+  customerId: number,
+  conversationId: string,
+): Promise<Conversation> {
+  return apiFetch<Conversation>(`${base(brandId, customerId)}/${conversationId}`)
 }

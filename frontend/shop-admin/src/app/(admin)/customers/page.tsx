@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
+import { CustomerConversations } from '@/components/customers/CustomerConversations'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -426,17 +427,7 @@ function CustomersView() {
                 </section>
 
                 <section className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <p className="text-sm font-medium">주문 {detail.orders.length > 0 ? `(최근 ${detail.orders.length}건)` : ''}</p>
-                    {detail.orders.length > 0 && (
-                      <Link
-                        href={`/conversations?brandId=${brandId}&customerId=${detail.id}&customerName=${encodeURIComponent(detail.name)}`}
-                        className="text-xs font-medium text-green-700 hover:underline"
-                      >
-                        상담 기록 보기
-                      </Link>
-                    )}
-                  </div>
+                  <p className="text-sm font-medium">주문 {detail.orders.length > 0 ? `(최근 ${detail.orders.length}건)` : ''}</p>
                   {detail.orders.length === 0 ? (
                     <p className="text-sm text-gray-400">주문이 없습니다.</p>
                   ) : (
@@ -463,6 +454,10 @@ function CustomersView() {
                     </ul>
                   )}
                 </section>
+
+                {brandId !== null && (
+                  <CustomerConversations key={detail.id} brandId={brandId} customerId={detail.id} />
+                )}
               </div>
             )}
           </div>
