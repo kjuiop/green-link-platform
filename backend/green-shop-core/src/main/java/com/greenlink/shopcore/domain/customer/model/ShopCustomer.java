@@ -26,8 +26,10 @@ public class ShopCustomer {
     private LocalDateTime memoUpdatedAt;
     private LocalDateTime createdAt;
     private LocalDateTime lastOrderAt;
-    /** 일반 가입 회원만 있다(비회원·카카오 간편로그인은 null) */
+    /** 회원만 있다(비회원은 null) */
     private MemberAccount account;
+    /** 마지막으로 탈퇴한 시각(탈퇴 후 다시 가입해도 이력으로 남김) */
+    private LocalDateTime withdrawnAt;
 
     private ShopCustomer() {}
 
@@ -83,6 +85,38 @@ public class ShopCustomer {
     public ShopCustomer withAccount(MemberAccount account) {
         this.account = account;
         return this;
+    }
+
+    public ShopCustomer withWithdrawnAt(LocalDateTime withdrawnAt) {
+        this.withdrawnAt = withdrawnAt;
+        return this;
+    }
+
+    /** 회원 이름 변경(1~50자) */
+    public void rename(String name) {
+        String v = name == null ? "" : name.strip();
+        if (v.isEmpty() || v.length() > NAME_MAX) {
+            throw new ShopBusinessException(ShopErrorCode.CUSTOMER_PROFILE_INVALID);
+        }
+        this.name = v;
+    }
+
+    /**
+     * 회원 탈퇴: 계정(아이디·비밀번호·카카오·동의·선택 정보)을 지우고 비회원으로 되돌린다.
+     * 고객 기록(휴대폰·이름)은 법정 보관 대상인 주문과 함께 남는다.
+     */
+    public void withdraw(LocalDateTime now) {
+        if (!isMember()) {
+            throw new ShopBusinessException(ShopErrorCode.CUSTOMER_UNAUTHORIZED);
+        }
+        this.account = null;
+        this.type = ShopCustomerType.GUEST;
+        this.withdrawnAt = now;
+    }
+
+    /** 이 회원의 유효한 토큰인지: 회원이고, 지금 계정으로 가입한 뒤 발급된 토큰 */
+    public boolean acceptsToken(LocalDateTime tokenIssuedAt) {
+        return isMember() && account != null && account.acceptsTokenIssuedAt(tokenIssuedAt);
     }
 
     /** 같은 번호 비회원 기록을 회원으로 전환한다(이전 주문은 그대로 이 고객에 연결). 이미 회원이면 거부. */
@@ -162,4 +196,5 @@ public class ShopCustomer {
     public LocalDateTime getCreatedAt() { return createdAt; }
     public LocalDateTime getLastOrderAt() { return lastOrderAt; }
     public MemberAccount getAccount() { return account; }
+    public LocalDateTime getWithdrawnAt() { return withdrawnAt; }
 }

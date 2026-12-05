@@ -368,6 +368,9 @@ interface MemberResponse {
   birthday: string | null
   birthyear: string | null
   marketingAgreed: boolean
+  hasPassword: boolean
+  optionalAgreed: boolean
+  marketingAgreedAt: string | null
 }
 
 function toMember(m: MemberResponse): Member {
@@ -382,6 +385,9 @@ function toMember(m: MemberResponse): Member {
     birthday: m.birthday ?? undefined,
     birthyear: m.birthyear ?? undefined,
     marketingAgreed: m.marketingAgreed,
+    marketingAgreedAt: m.marketingAgreedAt ?? undefined,
+    optionalAgreed: m.optionalAgreed,
+    hasPassword: m.hasPassword,
   }
 }
 
@@ -392,7 +398,7 @@ const MEMBER_ERRORS: Record<string, string> = {
   SHOP_PHONE_009: '휴대폰 인증 시간이 지났어요. 인증번호를 다시 받아 주세요.',
 }
 
-async function memberApi(method: 'GET' | 'POST', path: string, body?: unknown): Promise<Response> {
+async function memberApi(method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown): Promise<Response> {
   try {
     return await fetch(`/api/shop/brands/${BRAND_SLUG}/${path}`, {
       method,
@@ -465,6 +471,37 @@ export async function resetPassword(phone: string, verificationToken: string, ne
   })
   if (!res.ok) throw await memberError(res, '비밀번호를 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.')
   return ((await res.json()) as { loginId: string }).loginId
+}
+
+export interface ProfileUpdateInput {
+  name: string
+  optionalAgreed: boolean
+  gender?: string
+  ageRange?: string
+  birthday?: string
+  birthyear?: string
+  marketingAgreed: boolean
+}
+
+/** 내 정보 수정(이름·선택 정보 동의/철회·광고 수신 동의/철회). 화면 회원 정보도 갱신한다. */
+export async function updateMe(input: ProfileUpdateInput): Promise<Member> {
+  const res = await memberApi('PATCH', 'customers/me', input)
+  if (!res.ok) throw await memberError(res, '저장하지 못했어요. 잠시 후 다시 시도해 주세요.')
+  const member = toMember((await res.json()) as MemberResponse)
+  authStore.set(member)
+  return member
+}
+
+export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  const res = await memberApi('POST', 'customers/me/password', { currentPassword, newPassword })
+  if (!res.ok) throw await memberError(res, '비밀번호를 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.')
+}
+
+/** 회원 탈퇴. 성공하면 서버(프록시)가 회원 쿠키를 지우고 화면 상태도 비운다. */
+export async function withdrawMember(password: string | null): Promise<void> {
+  const res = await memberApi('POST', 'customers/me/withdraw', password ? { password } : {})
+  if (!res.ok) throw await memberError(res, '탈퇴하지 못했어요. 잠시 후 다시 시도해 주세요.')
+  authStore.reset()
 }
 
 /** 회원 쿠키로 내 정보. 로그인하지 않았거나 만료면 null, 서버·네트워크 오류는 예외. */

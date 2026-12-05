@@ -58,6 +58,13 @@ class ShopCustomerPersistenceAdapter implements ShopCustomerRepository {
     }
 
     @Override
+    public void saveWithdrawal(ShopCustomer customer) {
+        ShopCustomerJpaEntity entity = jpaRepository.findById(customer.getId()).orElseThrow();
+        entity.applyWithdrawal(customer);
+        jpaRepository.save(entity);
+    }
+
+    @Override
     public void savePassword(ShopCustomer customer) {
         ShopCustomerJpaEntity entity = jpaRepository.findById(customer.getId()).orElseThrow();
         entity.applyPassword(customer);

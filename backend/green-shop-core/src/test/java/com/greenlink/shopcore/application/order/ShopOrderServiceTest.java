@@ -120,9 +120,9 @@ class ShopOrderServiceTest {
     @Test
     void 로그인한_같은_브랜드_회원이면_보내는_분_번호와_상관없이_회원에_연결한다() {
         normalOrder();
-        given(customerRegistry.recordMemberOrder(1L, 30L, NOW)).willReturn(30L);
+        given(customerRegistry.recordMemberOrder(1L, 30L, NOW, NOW)).willReturn(30L);
 
-        ShopOrder order = service.place("ai-flower", command(new PlaceOrderCommand.Line(1L, 1)), IP, USER, 30L, 1L);
+        ShopOrder order = service.place("ai-flower", command(new PlaceOrderCommand.Line(1L, 1)), IP, USER, member(30L, 1L));
 
         assertThat(order.getCustomerId()).isEqualTo(30L);
         verify(customerRegistry, never()).recordOrder(any(), any(), any(), any(), any());
@@ -132,13 +132,13 @@ class ShopOrderServiceTest {
     void 다른_브랜드_회원_토큰이거나_회원이_없으면_보내는_분_번호로_연결한다() {
         normalOrder();
         given(customerRegistry.recordOrder(1L, 7L, "01012345678", "홍길동", NOW)).willReturn(55L);
-        given(customerRegistry.recordMemberOrder(1L, 31L, NOW)).willReturn(null);
+        given(customerRegistry.recordMemberOrder(1L, 31L, NOW, NOW)).willReturn(null);
 
-        assertThat(service.place("ai-flower", command(new PlaceOrderCommand.Line(1L, 1)), IP, USER, 30L, 2L)
+        assertThat(service.place("ai-flower", command(new PlaceOrderCommand.Line(1L, 1)), IP, USER, member(30L, 2L))
             .getCustomerId()).isEqualTo(55L);
-        assertThat(service.place("ai-flower", command(new PlaceOrderCommand.Line(1L, 1)), IP, USER, 31L, 1L)
+        assertThat(service.place("ai-flower", command(new PlaceOrderCommand.Line(1L, 1)), IP, USER, member(31L, 1L))
             .getCustomerId()).isEqualTo(55L);
-        verify(customerRegistry, never()).recordMemberOrder(1L, 30L, NOW);
+        verify(customerRegistry, never()).recordMemberOrder(1L, 30L, NOW, NOW);
     }
 
     @Test
@@ -332,5 +332,11 @@ class ShopOrderServiceTest {
         assertThatThrownBy(() -> service.lookup("ai-flower", "S-1", "01012345678", IP))
             .isInstanceOfSatisfying(ShopBusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ShopErrorCode.ORDER_RATE_LIMITED));
         verify(orderRepository, never()).findByBrandIdAndOrderNo(any(), anyString());
+    }
+
+    /** 회원 토큰(발급 시각 = NOW) */
+    private static com.greenlink.shopcore.application.customerauth.dto.CustomerToken member(Long customerId, Long brandId) {
+        return new com.greenlink.shopcore.application.customerauth.dto.CustomerToken(customerId, brandId,
+            NOW.atZone(java.time.ZoneId.of("Asia/Seoul")).toInstant());
     }
 }

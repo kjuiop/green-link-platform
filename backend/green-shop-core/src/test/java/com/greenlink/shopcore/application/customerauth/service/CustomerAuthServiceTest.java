@@ -51,6 +51,13 @@ class CustomerAuthServiceTest {
     private static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 5, 10, 0);
     private static final String PHONE = "01012345678";
+    private static final Clock CLOCK = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
+
+    /** 가입(NOW) 뒤에 발급된 토큰 */
+    private static com.greenlink.shopcore.application.customerauth.dto.CustomerToken tok(Long customerId, Long brandId) {
+        return new com.greenlink.shopcore.application.customerauth.dto.CustomerToken(customerId, brandId,
+            NOW.plusMinutes(1).atZone(ZONE).toInstant());
+    }
 
     @Mock ShopBrandRepository brandRepository;
     @Mock ShopCustomerRepository customerRepository;
@@ -65,7 +72,8 @@ class CustomerAuthServiceTest {
     @BeforeEach
     void setUp() {
         service = new CustomerAuthService(brandRepository, customerRepository, orderRepository, phoneVerification,
-            passwordHasher, tokenIssuer, rateLimiter, Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE));
+            passwordHasher, tokenIssuer, rateLimiter, new CustomerTokenResolver(brandRepository, customerRepository, CLOCK),
+            CLOCK);
         given(brandRepository.findBySlug("ai-flower")).willReturn(Optional.of(ShopBrand.of(1L, 7L, "AI flower", "ai-flower", null)));
         given(rateLimiter.tryAcquire(any(), any())).willReturn(true);
         given(customerRepository.findByBrandIdAndPhone(1L, PHONE)).willReturn(Optional.empty());
@@ -258,18 +266,32 @@ class CustomerAuthServiceTest {
     void 내_정보는_토큰_브랜드가_경로_브랜드와_같은_회원만() {
         given(customerRepository.findByIdAndBrandId(30L, 1L)).willReturn(Optional.of(member("h")));
 
-        assertThat(service.me("ai-flower", 30L, 1L).loginId()).isEqualTo("minsu01");
-        assertThatThrownBy(() -> service.me("ai-flower", 30L, 2L))
+        assertThat(service.me("ai-flower", tok(30L, 1L)).loginId()).isEqualTo("minsu01");
+        assertThatThrownBy(() -> service.me("ai-flower", tok(30L, 2L)))
             .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_UNAUTHORIZED);
-        assertThatThrownBy(() -> service.me("ai-flower", 31L, 1L))
+        assertThatThrownBy(() -> service.me("ai-flower", tok(31L, 1L)))
             .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_UNAUTHORIZED);
+    }
+
+    @Test
+    void 지금_계정으로_가입하기_전에_발급된_토큰은_거부한다() {
+        given(customerRepository.findByIdAndBrandId(30L, 1L)).willReturn(Optional.of(member("h")));
+        var before = new com.greenlink.shopcore.application.customerauth.dto.CustomerToken(30L, 1L,
+            NOW.minusDays(1).atZone(ZONE).toInstant());
+        // 가입과 같은 초에 발급된 토큰(JWT iat 는 초 단위)은 통과
+        var sameSecond = new com.greenlink.shopcore.application.customerauth.dto.CustomerToken(30L, 1L,
+            NOW.atZone(ZONE).toInstant());
+
+        assertThatThrownBy(() -> service.me("ai-flower", before))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_UNAUTHORIZED);
+        assertThat(service.me("ai-flower", sameSecond).loginId()).isEqualTo("minsu01");
     }
 
     @Test
     void 내_주문은_회원_고객의_최근_주문이다() {
         given(customerRepository.findByIdAndBrandId(30L, 1L)).willReturn(Optional.of(member("h")));
 
-        service.myOrders("ai-flower", 30L, 1L);
+        service.myOrders("ai-flower", tok(30L, 1L));
 
         verify(orderRepository).findRecentByCustomer(1L, 30L, CustomerAuthService.MY_ORDERS_LIMIT);
     }
@@ -279,7 +301,7 @@ class CustomerAuthServiceTest {
         given(customerRepository.findByIdAndBrandId(12L, 1L)).willReturn(Optional.of(
             ShopCustomer.restore(12L, 1L, 7L, PHONE, "주문자", ShopCustomerType.GUEST, null, null, null, null, NOW, NOW)));
 
-        assertThatThrownBy(() -> service.me("ai-flower", 12L, 1L))
+        assertThatThrownBy(() -> service.me("ai-flower", tok(12L, 1L)))
             .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_UNAUTHORIZED);
         verify(orderRepository, never()).findRecentByCustomer(any(), any(), org.mockito.ArgumentMatchers.anyInt());
     }
@@ -382,5 +404,19 @@ class CustomerAuthServiceTest {
                 PHONE, "forged", true, true, true, false, false, "v1", "v1", null, null, null, null), "1.1.1.1"))
             .extracting("errorCode").isEqualTo(ShopErrorCode.PHONE_VERIFICATION_REQUIRED);
         verify(customerRepository, never()).findByBrandIdAndPhone(any(), any());
+    }
+
+    @Test
+    void 비밀번호_실패_횟수를_남기는_메서드는_업무_예외로_되돌리지_않는다() throws Exception {
+        // 실패 횟수를 저장한 뒤 예외를 던지므로 되돌리면 잠금이 걸리지 않는다
+        for (var m : new java.lang.reflect.Method[]{
+            CustomerAuthService.class.getMethod("login", String.class, String.class, String.class, String.class),
+            CustomerAccountService.class.getMethod("changePassword", String.class,
+                com.greenlink.shopcore.application.customerauth.dto.CustomerToken.class, String.class, String.class, String.class),
+            CustomerAccountService.class.getMethod("withdraw", String.class,
+                com.greenlink.shopcore.application.customerauth.dto.CustomerToken.class, String.class, String.class)}) {
+            var tx = m.getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+            assertThat(tx.noRollbackFor()).as(m.getName()).contains(ShopBusinessException.class);
+        }
     }
 }

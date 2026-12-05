@@ -4,6 +4,7 @@ import com.greenlink.shopcore.application.ai.port.AiUsageLimiter;
 import com.greenlink.shopcore.application.auth.port.SignupRateLimiter;
 import com.greenlink.shopcore.application.auth.port.SignupRateLimiter.Bucket;
 import com.greenlink.shopcore.application.customer.service.ShopCustomerRegistry;
+import com.greenlink.shopcore.application.customerauth.dto.CustomerToken;
 import com.greenlink.shopcore.application.order.dto.PlaceOrderCommand;
 import com.greenlink.shopcore.application.order.usecase.ShopOrderProgressUseCase;
 import com.greenlink.shopcore.application.order.usecase.ShopOrderUseCase;
@@ -70,8 +71,7 @@ public class ShopOrderService implements ShopOrderUseCase {
 
     @Override
     @Transactional
-    public ShopOrder place(String slug, PlaceOrderCommand command, String clientKey, String userKey,
-                           Long memberCustomerId, Long memberBrandId) {
+    public ShopOrder place(String slug, PlaceOrderCommand command, String clientKey, String userKey, CustomerToken member) {
         acquire(Bucket.ORDER_CREATE, clientKey);
         ShopBrand brand = findBrand(slug);
         List<ShopOrderItem> items = buildItems(brand, command.items());
@@ -84,8 +84,8 @@ public class ShopOrderService implements ShopOrderUseCase {
         String orderNo = nextOrderNo(brand.getId(), now);
         ShopOrder order = ShopOrder.place(brand.getId(), brand.getCompanyId(), orderNo, command.toDetails(),
             items, now, expiryMinutes);
-        Long memberId = brand.getId().equals(memberBrandId) && memberCustomerId != null
-            ? customerRegistry.recordMemberOrder(brand.getId(), memberCustomerId, now) : null;
+        Long memberId = member != null && member.customerId() != null && brand.getId().equals(member.brandId())
+            ? customerRegistry.recordMemberOrder(brand.getId(), member.customerId(), toLocal(member.issuedAt()), now) : null;
         order.withCustomer(memberId != null ? memberId : recordCustomer(brand, order, now));
         ShopOrder saved = orderRepository.save(order);
         // 주문까지 온 고객은 AI 호출 횟수를 비운다. 토스 연동 시 결제 완료 시점으로 옮긴다(결제 전 주문으로 우회 방지).
@@ -172,5 +172,9 @@ public class ShopOrderService implements ShopOrderUseCase {
         if (!rateLimiter.tryAcquire(bucket, clientKey)) {
             throw new ShopBusinessException(ShopErrorCode.ORDER_RATE_LIMITED);
         }
+    }
+
+    private LocalDateTime toLocal(java.time.Instant instant) {
+        return instant == null ? null : LocalDateTime.ofInstant(instant, clock.getZone());
     }
 }
