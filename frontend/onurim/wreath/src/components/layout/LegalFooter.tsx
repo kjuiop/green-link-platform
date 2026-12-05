@@ -28,9 +28,10 @@ export function LegalFooter({ compact = false }: { compact?: boolean }) {
   )
 }
 
+/** 주문서·채팅 안의 링크. 입력 중인 주문과 대화가 사라지지 않게 새 탭으로 연다. */
 export function PrivacyLink() {
   return (
-    <Link href="/privacy" className="font-medium text-gray-600 underline">
+    <Link href="/privacy" target="_blank" rel="noopener noreferrer" className="font-medium text-gray-600 underline">
       개인정보처리방침 보기
     </Link>
   )

@@ -44,11 +44,11 @@ export function LegalDoc({
   )
 }
 
-/** 가로로 넓은 표는 모바일에서 가로 스크롤. */
-export function LegalTable({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
+/** 열이 많은 표만 wide 로 최소 너비를 두고, 모바일에서는 가로 스크롤한다. */
+export function LegalTable({ head, rows, wide = false }: { head: string[]; rows: React.ReactNode[][]; wide?: boolean }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[32rem] border-collapse text-left text-xs">
+      <table className={`w-full border-collapse text-left text-xs ${wide ? 'min-w-[36rem]' : ''}`}>
         <thead>
           <tr className="bg-gray-50">
             {head.map((cell) => (
