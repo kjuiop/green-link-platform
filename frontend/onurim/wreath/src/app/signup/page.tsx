@@ -17,7 +17,13 @@ const GENDERS: { value: Gender | ''; label: string }[] = [
 ]
 const AGE_RANGES = ['10대', '20대', '30대', '40대', '50대', '60대', '70대 이상']
 const MONTHS = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0'))
-const DAYS = Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0'))
+// 윤년 생일(2월 29일)도 고를 수 있게 2월은 29일까지
+const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+
+function daysOf(month: string): string[] {
+  const count = month ? DAYS_IN_MONTH[Number(month) - 1] : 31
+  return Array.from({ length: count }, (_, i) => String(i + 1).padStart(2, '0'))
+}
 const THIS_YEAR = new Date().getFullYear()
 const YEARS = Array.from({ length: 90 }, (_, i) => String(THIS_YEAR - 14 - i))
 
@@ -61,7 +67,12 @@ function SignupForm() {
   }
 
   function updateOptional(patch: Partial<Optional>) {
-    setOptional((current) => ({ ...current, ...patch }))
+    setOptional((current) => {
+      const next = { ...current, ...patch }
+      // 월을 바꿔 일이 그 달에 없으면(4월 31일 등) 일을 비운다
+      if (next.birthDay && !daysOf(next.birthMonth).includes(next.birthDay)) next.birthDay = ''
+      return next
+    })
   }
 
   function submit() {
@@ -171,7 +182,7 @@ function SignupForm() {
                   className={inputClass}
                 >
                   <option value="">일</option>
-                  {DAYS.map((day) => (
+                  {daysOf(optional.birthMonth).map((day) => (
                     <option key={day} value={day}>
                       {Number(day)}일
                     </option>

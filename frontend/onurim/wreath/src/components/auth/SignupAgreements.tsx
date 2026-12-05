@@ -4,15 +4,17 @@ import Link from 'next/link'
 import { Check } from 'lucide-react'
 import { MARKETING_CHANNELS, SIGNUP_OPTIONAL_ITEMS, SIGNUP_OPTIONAL_PURPOSE } from '@/lib/legal'
 
-export type Agreements = { terms: boolean; privacy: boolean; optional: boolean; marketing: boolean }
+export type Agreements = { age14: boolean; terms: boolean; privacy: boolean; optional: boolean; marketing: boolean }
 
-export const NO_AGREEMENTS: Agreements = { terms: false, privacy: false, optional: false, marketing: false }
+export const NO_AGREEMENTS: Agreements = { age14: false, terms: false, privacy: false, optional: false, marketing: false }
 
 export function hasRequiredAgreements(agreements: Agreements): boolean {
-  return agreements.terms && agreements.privacy
+  return agreements.age14 && agreements.terms && agreements.privacy
 }
 
 const ITEMS: { key: keyof Agreements; required: boolean; label: string; detail?: string; href?: string }[] = [
+  // 법정대리인 동의 절차가 없어 만 14세 미만은 가입할 수 없다(개인정보 보호법 제22조의2)
+  { key: 'age14', required: true, label: '만 14세 이상입니다' },
   { key: 'terms', required: true, label: '이용약관 동의', href: '/terms' },
   {
     key: 'privacy',
@@ -50,7 +52,7 @@ function Checkbox({ checked }: { checked: boolean }) {
   )
 }
 
-/** 회원가입 동의: 전체 동의 + 필수 2개 + 선택 2개. [보기]는 입력값이 사라지지 않게 새 탭으로 연다. */
+/** 회원가입 동의: 전체 동의 + 필수 3개(만 14세 이상 포함) + 선택 2개. [보기]는 입력값이 사라지지 않게 새 탭으로 연다. */
 export function SignupAgreements({ value, onChange }: { value: Agreements; onChange: (next: Agreements) => void }) {
   const all = ITEMS.every((item) => value[item.key])
 
@@ -61,7 +63,7 @@ export function SignupAgreements({ value, onChange }: { value: Agreements; onCha
           type="checkbox"
           className="sr-only"
           checked={all}
-          onChange={() => onChange({ terms: !all, privacy: !all, optional: !all, marketing: !all })}
+          onChange={() => onChange({ age14: !all, terms: !all, privacy: !all, optional: !all, marketing: !all })}
         />
         <Checkbox checked={all} />
         <span className="text-base font-semibold text-gray-900">전체 동의</span>
