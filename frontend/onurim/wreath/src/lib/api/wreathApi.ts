@@ -1,5 +1,3 @@
-import { delay } from './mockDelay'
-import { MOCK_MEMBER } from '@/mocks/member'
 import { DEMO_SAMPLES } from '@/mocks/samples'
 import { BRAND_SLUG } from '@/lib/brand'
 import { CONVERSATION_HEADER, conversationId } from '@/lib/conversationLog'
@@ -269,11 +267,6 @@ export async function listVendors(sido: string, sigungu: string): Promise<Vendor
     .sort((a, b) => a.minPrice - b.minPrice || a.name.localeCompare(b.name, 'ko'))
 }
 
-export async function loginWithKakao(): Promise<Member> {
-  await delay(700)
-  authStore.set(MOCK_MEMBER)
-  return MOCK_MEMBER
-}
 
 /** 이전 주문 다시 담기. 주문 지역의 꽃집 목록에서 같은 꽃집·상품을 찾는다(판매가는 지금 값). */
 export async function getVendorProduct(

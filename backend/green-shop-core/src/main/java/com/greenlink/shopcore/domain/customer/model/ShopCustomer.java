@@ -98,6 +98,25 @@ public class ShopCustomer {
         this.account = account;
     }
 
+    /**
+     * 카카오로 로그인한 같은 번호 고객: 비회원이면 회원 전환, 일반 가입 회원이면 카카오 연결.
+     * 이미 다른 카카오 계정이 연결된 번호면 거부.
+     */
+    public void joinWithKakao(String name, MemberAccount kakaoAccount) {
+        if (type != ShopCustomerType.MEMBER || account == null) {
+            String trimmed = trimName(name);
+            if (!trimmed.isEmpty()) {
+                this.name = trimmed;
+            }
+            this.type = ShopCustomerType.MEMBER;
+            this.account = kakaoAccount;
+            return;
+        }
+        if (!account.linkKakao(kakaoAccount.getKakaoId())) {
+            throw new ShopBusinessException(ShopErrorCode.KAKAO_ALREADY_LINKED);
+        }
+    }
+
     public boolean isMember() {
         return type == ShopCustomerType.MEMBER;
     }

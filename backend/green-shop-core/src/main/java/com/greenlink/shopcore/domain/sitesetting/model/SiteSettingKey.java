@@ -8,7 +8,8 @@ import java.util.Optional;
  */
 public enum SiteSettingKey {
 
-    KAKAO_REST_API_KEY("카카오", "REST API 키", "wreath 장소 검색(장소 이름 → 주소)", true, true);
+    KAKAO_REST_API_KEY("카카오", "REST API 키", "wreath 장소 검색(장소 이름 → 주소)·카카오 로그인", true, true),
+    KAKAO_CLIENT_SECRET("카카오", "Client Secret", "wreath 카카오 로그인(카카오 콘솔 > 보안)", true, false);
 
     private final String provider;
     private final String label;

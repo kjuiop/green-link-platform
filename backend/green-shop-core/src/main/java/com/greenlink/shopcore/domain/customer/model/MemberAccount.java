@@ -4,7 +4,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 
 /**
- * 회원 계정(일반 가입). 아이디·비밀번호 해시, 선택 정보, 동의 기록, 로그인 실패 상태.
+ * 회원 계정. 일반 가입은 아이디·비밀번호 해시, 카카오 간편로그인은 카카오 회원번호로 로그인한다(둘 다 있을 수 있음).
  * 선택 정보는 선택 정보 수집에 동의했을 때만 있다.
  */
 public class MemberAccount {
@@ -14,6 +14,7 @@ public class MemberAccount {
 
     private final String loginId;
     private final String passwordHash;
+    private String kakaoId;
     private final MemberProfile profile;
     private final MemberConsent consent;
     private final LocalDateTime joinedAt;
@@ -22,6 +23,13 @@ public class MemberAccount {
 
     public MemberAccount(String loginId, String passwordHash, MemberProfile profile, MemberConsent consent,
                          LocalDateTime joinedAt, int failedLoginCount, LocalDateTime lockedUntil) {
+        this(loginId, passwordHash, null, profile, consent, joinedAt, failedLoginCount, lockedUntil);
+    }
+
+    @SuppressWarnings("java:S107")
+    public MemberAccount(String loginId, String passwordHash, String kakaoId, MemberProfile profile,
+                         MemberConsent consent, LocalDateTime joinedAt, int failedLoginCount, LocalDateTime lockedUntil) {
+        this.kakaoId = kakaoId;
         this.loginId = loginId;
         this.passwordHash = passwordHash;
         this.profile = profile == null ? MemberProfile.EMPTY : profile;
@@ -36,6 +44,26 @@ public class MemberAccount {
         // 선택 정보 동의가 없으면 선택 정보를 저장하지 않는다
         MemberProfile kept = consent.optionalAgreedAt() == null ? MemberProfile.EMPTY : profile;
         return new MemberAccount(loginId, passwordHash, kept, consent, now, 0, null);
+    }
+
+    /** 카카오 간편로그인으로 가입하는 회원(아이디·비밀번호 없음) */
+    public static MemberAccount kakao(String kakaoId, MemberProfile profile, MemberConsent consent, LocalDateTime now) {
+        MemberProfile kept = consent.optionalAgreedAt() == null ? MemberProfile.EMPTY : profile;
+        return new MemberAccount(null, null, kakaoId, kept, consent, now, 0, null);
+    }
+
+    /** 일반 가입 회원에 카카오를 연결. 다른 카카오 계정이 이미 연결돼 있으면 false. */
+    public boolean linkKakao(String kakaoId) {
+        if (this.kakaoId != null) {
+            return this.kakaoId.equals(kakaoId);
+        }
+        this.kakaoId = kakaoId;
+        return true;
+    }
+
+    /** 아이디·비밀번호로 로그인할 수 있는 계정인지(카카오로만 가입했으면 false) */
+    public boolean hasPassword() {
+        return loginId != null && passwordHash != null;
     }
 
     public boolean isLocked(LocalDateTime now) {
@@ -61,6 +89,7 @@ public class MemberAccount {
 
     public String getLoginId() { return loginId; }
     public String getPasswordHash() { return passwordHash; }
+    public String getKakaoId() { return kakaoId; }
     public MemberProfile getProfile() { return profile; }
     public MemberConsent getConsent() { return consent; }
     public LocalDateTime getJoinedAt() { return joinedAt; }

@@ -11,6 +11,13 @@ import { ApiError, loginWithPassword } from '@/lib/api/wreathApi'
 import { authStore } from '@/lib/auth/authStore'
 import { safeReturnTo, signupHref } from '@/lib/auth/returnTo'
 
+// 카카오 로그인 콜백이 실패하면 /login?error=... 로 돌아온다
+const KAKAO_ERRORS: Record<string, string> = {
+  kakao: '카카오 로그인에 실패했어요. 다시 시도해 주세요.',
+  kakao_phone: '카카오 계정에 휴대폰 번호가 없어요. 일반 회원가입을 이용해 주세요.',
+  kakao_linked: '이 휴대폰 번호는 다른 카카오 계정과 연결되어 있어요. 아이디로 로그인해 주세요.',
+}
+
 export default function LoginPage() {
   return (
     <Suspense>
@@ -25,7 +32,9 @@ export default function LoginPage() {
  */
 function LoginForm() {
   const router = useRouter()
-  const returnTo = safeReturnTo(useSearchParams().get('returnTo'))
+  const searchParams = useSearchParams()
+  const returnTo = safeReturnTo(searchParams.get('returnTo'))
+  const kakaoError = KAKAO_ERRORS[searchParams.get('error') ?? ''] ?? null
   const [loginId, setLoginId] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -118,7 +127,12 @@ function LoginForm() {
           <span className="h-px flex-1 bg-gray-200" />
         </div>
 
-        <KakaoLoginButton label="카카오로 시작하기" className="w-full" onLoggedIn={() => router.replace(returnTo)} />
+        <KakaoLoginButton label="카카오로 시작하기" className="w-full" returnTo={returnTo} />
+        {kakaoError && (
+          <p role="alert" className="mt-2 text-center text-sm text-red-600">
+            {kakaoError}
+          </p>
+        )}
         <p className="mt-3 text-center text-xs leading-relaxed text-gray-500">
           카카오로 시작하면{' '}
           <Link href="/terms" target="_blank" rel="noopener noreferrer" className="underline">

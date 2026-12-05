@@ -283,4 +283,16 @@ class CustomerAuthServiceTest {
             .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_UNAUTHORIZED);
         verify(orderRepository, never()).findRecentByCustomer(any(), any(), org.mockito.ArgumentMatchers.anyInt());
     }
+
+    @Test
+    void 카카오로만_가입한_회원은_아이디_로그인을_할_수_없다() {
+        MemberAccount kakaoOnly = MemberAccount.kakao("k1", MemberProfile.EMPTY,
+            new MemberConsent("v1", "v1", NOW, null, false, null), NOW);
+        given(customerRepository.findByBrandIdAndLoginId(any(), any())).willReturn(Optional.of(
+            ShopCustomer.restore(30L, 1L, 7L, PHONE, "김민수", ShopCustomerType.MEMBER, null, null, null, null, NOW, null)
+                .withAccount(kakaoOnly)));
+
+        assertThatThrownBy(() -> service.login("ai-flower", "k1", "abcd1234", "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_LOGIN_FAILED);
+    }
 }

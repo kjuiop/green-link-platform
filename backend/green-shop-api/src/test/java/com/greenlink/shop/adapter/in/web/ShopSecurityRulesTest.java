@@ -148,6 +148,9 @@ class ShopSecurityRulesTest {
         @Bean com.greenlink.shopcore.application.place.usecase.PlaceSearchUseCase placeSearchUseCase() {
             return mock(com.greenlink.shopcore.application.place.usecase.PlaceSearchUseCase.class);
         }
+        @Bean com.greenlink.shopcore.application.customerauth.usecase.CustomerKakaoAuthUseCase customerKakaoAuthUseCase() {
+            return mock(com.greenlink.shopcore.application.customerauth.usecase.CustomerKakaoAuthUseCase.class);
+        }
         @Bean com.greenlink.shopcore.application.customerauth.usecase.CustomerAuthUseCase customerAuthUseCase() {
             return mock(com.greenlink.shopcore.application.customerauth.usecase.CustomerAuthUseCase.class);
         }
@@ -185,6 +188,7 @@ class ShopSecurityRulesTest {
     @Autowired com.greenlink.shopcore.application.place.usecase.PlaceSearchUseCase placeSearchUseCase;
     @Autowired com.greenlink.shopcore.application.phoneverification.usecase.PhoneVerificationUseCase phoneVerificationUseCase;
     @Autowired com.greenlink.shopcore.application.customerauth.usecase.CustomerAuthUseCase customerAuthUseCase;
+    @Autowired com.greenlink.shopcore.application.customerauth.usecase.CustomerKakaoAuthUseCase kakaoAuthUseCase;
     @Autowired com.greenlink.shopcore.application.vendor.usecase.CustomerVendorQueryUseCase customerVendorQueryUseCase;
     @Autowired com.greenlink.shopcore.application.sitesetting.usecase.SiteSettingUseCase siteSettingUseCase;
     @Autowired AiSettingUseCase aiSettingUseCase;
@@ -198,7 +202,7 @@ class ShopSecurityRulesTest {
             menuManagementUseCase, companyOverviewUseCase, saleSettingManagementUseCase, saleSettingSyncUseCase,
             saleSettingQueryUseCase, orderUseCase, orderManagementUseCase, aiReadUseCase, aiInterpretUseCase, aiSettingUseCase,
             conversationLogUseCase, placeSearchUseCase, siteSettingUseCase, customerVendorQueryUseCase, handOffUseCase, customerUseCase, conversationQueryUseCase,
-            phoneVerificationUseCase, customerAuthUseCase);
+            phoneVerificationUseCase, customerAuthUseCase, kakaoAuthUseCase);
         when(menusUseCase.getMenus(any())).thenReturn(List.of());
         when(managementUseCase.list(any(), any(), any())).thenReturn(List.of());
         when(brandUseCase.list(any(), any())).thenReturn(List.of());
@@ -1371,6 +1375,22 @@ class ShopSecurityRulesTest {
                 .content("{\"loginId\":\"minsu01\",\"password\":\"abcd1234\"}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.member.name").value("김민수"));
+    }
+
+    @Test
+    void 카카오_인가_주소와_카카오_로그인은_토큰없이_가능하다() throws Exception {
+        when(kakaoAuthUseCase.authorizeUrl("ai-flower", "https://w/auth/kakao/callback", "st")).thenReturn("https://kauth.kakao.com/x");
+        when(kakaoAuthUseCase.login(eq("ai-flower"), eq("code"), eq("https://w/auth/kakao/callback"), anyString()))
+            .thenReturn(new com.greenlink.shopcore.application.customerauth.dto.CustomerSession("tok", member()));
+
+        mvc.perform(get("/api/shop/brands/ai-flower/customers/kakao/authorize-url")
+                .param("redirectUri", "https://w/auth/kakao/callback").param("state", "st"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.url").value("https://kauth.kakao.com/x"));
+        mvc.perform(post("/api/shop/brands/ai-flower/customers/kakao/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"code\":\"code\",\"redirectUri\":\"https://w/auth/kakao/callback\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.accessToken").value("tok"));
     }
 
     @Test

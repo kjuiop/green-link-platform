@@ -87,6 +87,12 @@ function OrderFormView({ draft }: { draft: ReadyDraft }) {
     initialForm(authStore.getSnapshot(), draftStore.getSnapshot().sender, event),
   )
   const hasChatSender = !!useDraft().sender?.name
+  // 로그인 화면에서 돌아와 회원 정보가 늦게 들어오면 그때 보내는 분을 채운다(빈 칸만)
+  const [filledFor, setFilledFor] = useState<string | null>(() => authStore.getSnapshot()?.id ?? null)
+  if (member && member.id !== filledFor) {
+    setFilledFor(member.id)
+    fillFromMember(member)
+  }
   const [submitted, setSubmitted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
@@ -151,7 +157,7 @@ function OrderFormView({ draft }: { draft: ReadyDraft }) {
             {member.nickname}님 계정 정보로 채웠어요. 필요하면 바로 고칠 수 있어요.
           </p>
         ) : (
-          !hasChatSender && <LoginPrompt onLoggedIn={fillFromMember} />
+          !hasChatSender && <LoginPrompt />
         )}
 
         <section className="space-y-4">
