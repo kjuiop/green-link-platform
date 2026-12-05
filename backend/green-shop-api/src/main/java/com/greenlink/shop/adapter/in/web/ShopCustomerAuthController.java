@@ -1,0 +1,71 @@
+package com.greenlink.shop.adapter.in.web;
+
+import com.greenlink.shop.adapter.in.web.dto.CustomerLoginRequest;
+import com.greenlink.shop.adapter.in.web.dto.CustomerSignupRequest;
+import com.greenlink.shop.adapter.in.web.dto.OrderResponse;
+import com.greenlink.shop.security.ShopCustomerPrincipal;
+import com.greenlink.shopcore.application.customerauth.dto.CustomerMember;
+import com.greenlink.shopcore.application.customerauth.dto.CustomerSession;
+import com.greenlink.shopcore.application.customerauth.usecase.CustomerAuthUseCase;
+import com.greenlink.shopcore.global.exception.ShopBusinessException;
+import com.greenlink.shopcore.global.exception.ShopErrorCode;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+
+/**
+ * wreath 회원 가입·로그인·내 정보. 응답의 accessToken 은 wreath 프록시가 httpOnly 쿠키로 옮기고 본문에서 지운다.
+ */
+@RestController
+public class ShopCustomerAuthController {
+
+    private final CustomerAuthUseCase useCase;
+    private final ClientIpResolver clientIp;
+
+    public ShopCustomerAuthController(CustomerAuthUseCase useCase, ClientIpResolver clientIp) {
+        this.useCase = useCase;
+        this.clientIp = clientIp;
+    }
+
+    @PostMapping("/api/shop/brands/{slug}/customers/signup")
+    @ResponseStatus(HttpStatus.CREATED)
+    public CustomerSession signup(@PathVariable String slug, @Valid @RequestBody CustomerSignupRequest request,
+                                  HttpServletRequest http) {
+        return useCase.signup(slug, request.toCommand(), clientIp.resolve(http));
+    }
+
+    @PostMapping("/api/shop/brands/{slug}/customers/login")
+    public CustomerSession login(@PathVariable String slug, @Valid @RequestBody CustomerLoginRequest request,
+                                 HttpServletRequest http) {
+        return useCase.login(slug, request.loginId(), request.password(), clientIp.resolve(http));
+    }
+
+    @GetMapping("/api/shop/brands/{slug}/customers/me")
+    public CustomerMember me(@PathVariable String slug, @AuthenticationPrincipal ShopCustomerPrincipal principal) {
+        ShopCustomerPrincipal p = require(principal);
+        return useCase.me(slug, p.customerId(), p.brandId());
+    }
+
+    @GetMapping("/api/shop/brands/{slug}/customers/me/orders")
+    public List<OrderResponse> myOrders(@PathVariable String slug,
+                                        @AuthenticationPrincipal ShopCustomerPrincipal principal) {
+        ShopCustomerPrincipal p = require(principal);
+        return useCase.myOrders(slug, p.customerId(), p.brandId()).stream().map(OrderResponse::from).toList();
+    }
+
+    private static ShopCustomerPrincipal require(ShopCustomerPrincipal principal) {
+        if (principal == null) {
+            throw new ShopBusinessException(ShopErrorCode.CUSTOMER_UNAUTHORIZED);
+        }
+        return principal;
+    }
+}

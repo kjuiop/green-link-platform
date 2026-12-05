@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import { OrderSummary, orderStatusText } from '@/components/OrderSummary'
-import { useMember, useMyOrders } from '@/lib/auth/authStore'
+import { useMember } from '@/lib/auth/authStore'
+import { useMyOrders } from '@/lib/auth/myOrders'
 import { formatCreatedAt, formatPrice } from '@/lib/format'
 import { lookupWithCache, mergeLatest, refreshable } from '@/lib/orderProgress'
 import type { Order } from '@/types/wreath'

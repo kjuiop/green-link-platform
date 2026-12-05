@@ -40,6 +40,36 @@ class ShopCustomerPersistenceAdapter implements ShopCustomerRepository {
     }
 
     @Override
+    public ShopCustomer saveMember(ShopCustomer customer) {
+        if (customer.getId() == null) {
+            return jpaRepository.saveAndFlush(ShopCustomerJpaEntity.from(customer)).toDomain();
+        }
+        ShopCustomerJpaEntity entity = jpaRepository.findById(customer.getId()).orElseThrow();
+        entity.applyMember(customer);
+        // 바로 반영해 아이디 유니크 충돌을 여기서 드러낸다
+        return jpaRepository.saveAndFlush(entity).toDomain();
+    }
+
+    @Override
+    public void saveLoginState(ShopCustomer customer) {
+        ShopCustomerJpaEntity entity = jpaRepository.findById(customer.getId()).orElseThrow();
+        entity.applyLoginState(customer);
+        jpaRepository.save(entity);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<ShopCustomer> findByBrandIdAndLoginId(Long brandId, String loginId) {
+        return jpaRepository.findByBrandIdAndLoginId(brandId, loginId).map(ShopCustomerJpaEntity::toDomain);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean existsByBrandIdAndLoginId(Long brandId, String loginId) {
+        return jpaRepository.existsByBrandIdAndLoginId(brandId, loginId);
+    }
+
+    @Override
     public ShopCustomer saveMemo(ShopCustomer customer) {
         ShopCustomerJpaEntity entity = jpaRepository.findById(customer.getId()).orElseThrow();
         entity.applyMemo(customer);

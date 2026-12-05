@@ -15,6 +15,16 @@ public interface ShopCustomerRepository {
     /** 메모·수정자·수정 시각만 반영한다(주문 정보와 서로 덮어쓰지 않게). */
     ShopCustomer saveMemo(ShopCustomer customer);
     Optional<ShopCustomer> findByBrandIdAndPhone(Long brandId, String phone);
+    /** 아이디는 소문자로 저장·조회한다 */
+    Optional<ShopCustomer> findByBrandIdAndLoginId(Long brandId, String loginId);
+    boolean existsByBrandIdAndLoginId(Long brandId, String loginId);
+    /**
+     * 회원 가입 저장: 새 회원이면 만들고, 있는 고객이면 유형·이름·계정만 반영한다(주문 정보·메모와 서로 덮어쓰지 않게).
+     * 바로 반영해 (brand_id, phone)·(brand_id, login_id) 유니크 충돌이면 DataIntegrityViolationException.
+     */
+    ShopCustomer saveMember(ShopCustomer customer);
+    /** 로그인 실패 횟수·잠금만 반영 */
+    void saveLoginState(ShopCustomer customer);
     Optional<ShopCustomer> findByIdAndBrandId(Long id, Long brandId);
     /** 브랜드 안에서 최근 주문순. keyword 는 이름 또는 휴대폰 숫자 부분 일치, type 은 없으면 전체. */
     ShopCustomerPage search(Long brandId, String keyword, ShopCustomerType type, int page, int size);

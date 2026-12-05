@@ -3,11 +3,14 @@
 import { Suspense, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
+import { Loader2 } from 'lucide-react'
 import { StepHeader } from '@/components/Header'
 import { BottomBar } from '@/components/BottomBar'
 import { Chips, Field, inputClass } from '@/components/Field'
 import { NO_AGREEMENTS, SignupAgreements, hasRequiredAgreements, type Agreements } from '@/components/auth/SignupAgreements'
 import { authStore } from '@/lib/auth/authStore'
+import { ApiError, signup } from '@/lib/api/wreathApi'
+import { PRIVACY_VERSION, TERMS_VERSION } from '@/lib/legal'
 import { LOGIN_ID_RULE, PASSWORD_RULE, isValidLoginId, isValidPassword } from '@/lib/auth/credentials'
 import { loginHref, safeReturnTo } from '@/lib/auth/returnTo'
 import { isValidPhone } from '@/lib/format'
@@ -45,7 +48,7 @@ export default function SignupPage() {
 /**
  * 일반 회원가입: 계정(아이디·비밀번호), 필수(이름·휴대폰), 선택(성별·연령대·생일·출생연도) 정보와 동의를 받는다.
  * 카카오 간편로그인은 이 화면 없이 카카오 동의만으로 가입된다.
- * 휴대폰 인증은 실제 서버(문자 발송)로 하고, [가입하기]는 아직 Mock 회원으로 저장한다(#1002 에서 서버 가입 API 로 교체).
+ * 휴대폰 인증 후 shop-api 에 가입하고, 성공하면 바로 로그인된다(회원 토큰은 httpOnly 쿠키).
  */
 function SignupForm() {
   const router = useRouter()
@@ -60,6 +63,8 @@ function SignupForm() {
   const [optional, setOptional] = useState<Optional>(EMPTY_OPTIONAL)
   const [agreements, setAgreements] = useState<Agreements>(NO_AGREEMENTS)
   const [touched, setTouched] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   // 이미 로그인했으면 가입하지 않고 돌아갈 화면으로
   useEffect(() => {
@@ -89,25 +94,40 @@ function SignupForm() {
     })
   }
 
-  function submit() {
+  async function submit() {
     setTouched(true)
-    if (!canSubmit) return
+    if (!canSubmit || submitting || !verificationToken) return
     const birthday = optional.birthMonth && optional.birthDay ? `${optional.birthMonth}${optional.birthDay}` : undefined
-    authStore.set({
-      id: 'member-1',
-      nickname: loginId,
-      name: name.trim(),
-      phone,
-      ribbonLeft: '',
-      ...(agreements.optional && {
-        gender: optional.gender || undefined,
-        ageRange: optional.ageRange || undefined,
-        birthday,
-        birthyear: optional.birthyear || undefined,
-      }),
-      marketingAgreed: agreements.marketing,
-    })
-    router.replace(returnTo)
+    setSubmitting(true)
+    setError(null)
+    try {
+      await signup({
+        loginId,
+        password,
+        name: name.trim(),
+        phone,
+        verificationToken,
+        age14Agreed: agreements.age14,
+        termsAgreed: agreements.terms,
+        privacyAgreed: agreements.privacy,
+        optionalAgreed: agreements.optional,
+        marketingAgreed: agreements.marketing,
+        termsVersion: TERMS_VERSION,
+        privacyVersion: PRIVACY_VERSION,
+        ...(agreements.optional && {
+          gender: optional.gender || undefined,
+          ageRange: optional.ageRange || undefined,
+          birthday,
+          birthyear: optional.birthyear || undefined,
+        }),
+      })
+      router.replace(returnTo)
+    } catch (err) {
+      // 인증 토큰은 가입 실패(아이디 중복 등)에는 그대로 남고, 인증 만료면 다시 받아야 한다
+      if (err instanceof ApiError && err.code === 'SHOP_PHONE_009') setVerificationToken(null)
+      setError(err instanceof ApiError ? err.message : '가입하지 못했어요. 잠시 후 다시 시도해 주세요.')
+      setSubmitting(false)
+    }
   }
 
   const optionalDisabled = !agreements.optional
@@ -278,11 +298,18 @@ function SignupForm() {
       </main>
 
       <BottomBar>
+        {error && (
+          <p role="alert" className="mb-2 text-center text-sm text-red-600">
+            {error}
+          </p>
+        )}
         <button
           type="button"
           onClick={submit}
-          className={`w-full rounded-xl py-3.5 text-base font-semibold text-white ${canSubmit ? 'bg-brand-600' : 'bg-gray-300'}`}
+          disabled={submitting}
+          className={`flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-base font-semibold text-white ${canSubmit && !submitting ? 'bg-brand-600' : 'bg-gray-300'}`}
         >
+          {submitting && <Loader2 className="size-5 animate-spin" aria-hidden />}
           가입하기
         </button>
       </BottomBar>

@@ -1,0 +1,251 @@
+package com.greenlink.shopcore.application.customerauth.service;
+
+import com.greenlink.shopcore.application.auth.port.SignupRateLimiter;
+import com.greenlink.shopcore.application.auth.port.SignupRateLimiter.Bucket;
+import com.greenlink.shopcore.application.customerauth.dto.CustomerMember;
+import com.greenlink.shopcore.application.customerauth.dto.CustomerSession;
+import com.greenlink.shopcore.application.customerauth.dto.CustomerSignupCommand;
+import com.greenlink.shopcore.application.customerauth.port.CustomerPasswordHasher;
+import com.greenlink.shopcore.application.customerauth.port.CustomerTokenIssuer;
+import com.greenlink.shopcore.application.customerauth.usecase.CustomerAuthUseCase;
+import com.greenlink.shopcore.application.phoneverification.usecase.PhoneVerificationUseCase;
+import com.greenlink.shopcore.domain.brand.model.ShopBrand;
+import com.greenlink.shopcore.domain.brand.port.ShopBrandRepository;
+import com.greenlink.shopcore.domain.customer.model.MemberAccount;
+import com.greenlink.shopcore.domain.customer.model.MemberConsent;
+import com.greenlink.shopcore.domain.customer.model.MemberProfile;
+import com.greenlink.shopcore.domain.customer.model.ShopCustomer;
+import com.greenlink.shopcore.domain.customer.port.ShopCustomerRepository;
+import com.greenlink.shopcore.domain.order.model.ShopOrder;
+import com.greenlink.shopcore.domain.order.port.ShopOrderRepository;
+import com.greenlink.shopcore.global.exception.ShopBusinessException;
+import com.greenlink.shopcore.global.exception.ShopErrorCode;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.DateTimeException;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.MonthDay;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/** wreath 일반 회원가입·로그인. 회원 = 같은 브랜드·같은 휴대폰 shop 고객에 계정을 붙인 것. */
+@Service
+public class CustomerAuthService implements CustomerAuthUseCase {
+
+    static final int MY_ORDERS_LIMIT = 50;
+    static final int MIN_AGE = 14;
+    private static final Pattern LOGIN_ID = Pattern.compile("^[a-z0-9]{4,20}$");
+    private static final Pattern LETTER = Pattern.compile("[A-Za-z]");
+    private static final Pattern DIGIT = Pattern.compile("\\d");
+    private static final Pattern PHONE = Pattern.compile("^01\\d{8,9}$");
+    private static final Pattern VERSION = Pattern.compile("^[A-Za-z0-9.\\-]{1,20}$");
+    private static final Pattern MMDD = Pattern.compile("^\\d{4}$");
+    private static final Pattern YEAR = Pattern.compile("^\\d{4}$");
+    private static final Set<String> GENDERS = Set.of("FEMALE", "MALE");
+    private static final Set<String> AGE_RANGES = Set.of("10대", "20대", "30대", "40대", "50대", "60대", "70대 이상");
+    private static final int NAME_MAX = 50;
+    private static final int PASSWORD_MIN = 8;
+    private static final int PASSWORD_MAX = 64;
+
+    private final ShopBrandRepository brandRepository;
+    private final ShopCustomerRepository customerRepository;
+    private final ShopOrderRepository orderRepository;
+    private final PhoneVerificationUseCase phoneVerification;
+    private final CustomerPasswordHasher passwordHasher;
+    private final CustomerTokenIssuer tokenIssuer;
+    private final SignupRateLimiter rateLimiter;
+    private final Clock clock;
+
+    @SuppressWarnings("java:S107")
+    public CustomerAuthService(ShopBrandRepository brandRepository, ShopCustomerRepository customerRepository,
+                               ShopOrderRepository orderRepository, PhoneVerificationUseCase phoneVerification,
+                               CustomerPasswordHasher passwordHasher, CustomerTokenIssuer tokenIssuer,
+                               SignupRateLimiter rateLimiter, Clock clock) {
+        this.brandRepository = brandRepository;
+        this.customerRepository = customerRepository;
+        this.orderRepository = orderRepository;
+        this.phoneVerification = phoneVerification;
+        this.passwordHasher = passwordHasher;
+        this.tokenIssuer = tokenIssuer;
+        this.rateLimiter = rateLimiter;
+        this.clock = clock;
+    }
+
+    /**
+     * 같은 번호 고객이 없으면 새 회원, 비회원이면 회원으로 전환, 이미 회원이면 거부.
+     * 아이디 중복·이미 회원은 휴대폰 인증 토큰을 쓰기 전에 거부한다(인증을 다시 받지 않게).
+     * 한 트랜잭션: 저장이 실패하면 인증 토큰 소진도 되돌아간다.
+     */
+    @Override
+    @Transactional
+    public CustomerSession signup(String slug, CustomerSignupCommand cmd, String clientKey) {
+        if (!rateLimiter.tryAcquire(Bucket.CUSTOMER_SIGNUP, clientKey)) {
+            throw new ShopBusinessException(ShopErrorCode.CUSTOMER_RATE_LIMITED);
+        }
+        ShopBrand brand = findBrand(slug);
+        LocalDateTime now = LocalDateTime.now(clock);
+        String loginId = normalizeLoginId(cmd.loginId());
+        String phone = cmd.phone() == null ? "" : cmd.phone().replaceAll("\\D", "");
+        String name = cmd.name() == null ? "" : cmd.name().strip();
+        validate(cmd, loginId, phone, name);
+        MemberProfile profile = cmd.optionalAgreed() ? profileOf(cmd, now.toLocalDate()) : MemberProfile.EMPTY;
+
+        if (customerRepository.existsByBrandIdAndLoginId(brand.getId(), loginId)) {
+            throw new ShopBusinessException(ShopErrorCode.CUSTOMER_LOGIN_ID_TAKEN);
+        }
+        Optional<ShopCustomer> existing = customerRepository.findByBrandIdAndPhone(brand.getId(), phone);
+        if (existing.filter(ShopCustomer::isMember).isPresent()) {
+            throw new ShopBusinessException(ShopErrorCode.CUSTOMER_ALREADY_MEMBER);
+        }
+        phoneVerification.consume(brand.getId(), phone, cmd.verificationToken());
+
+        MemberConsent consent = new MemberConsent(cmd.termsVersion().strip(), cmd.privacyVersion().strip(), now,
+            cmd.optionalAgreed() ? now : null, cmd.marketingAgreed(), cmd.marketingAgreed() ? now : null);
+        MemberAccount account = MemberAccount.join(loginId, passwordHasher.hash(cmd.password()), profile, consent, now);
+        ShopCustomer member = existing
+            .map(guest -> {
+                guest.joinAsMember(name, account);
+                return guest;
+            })
+            .orElseGet(() -> ShopCustomer.newMember(brand.getId(), brand.getCompanyId(), phone, name, account, now));
+        ShopCustomer saved;
+        try {
+            saved = customerRepository.saveMember(member);
+        } catch (DataIntegrityViolationException e) {
+            // 같은 아이디·같은 번호 동시 가입
+            throw new ShopBusinessException(ShopErrorCode.CUSTOMER_SIGNUP_CONFLICT);
+        }
+        return new CustomerSession(tokenIssuer.issueCustomer(saved.getId(), brand.getId()), CustomerMember.from(saved));
+    }
+
+    /** 아이디 없음·비밀번호 틀림은 같은 오류(아이디 존재 여부를 알리지 않음). 5회 연속 실패 시 10분 잠금. */
+    @Override
+    @Transactional
+    public CustomerSession login(String slug, String loginId, String password, String clientKey) {
+        if (!rateLimiter.tryAcquire(Bucket.CUSTOMER_LOGIN, clientKey)) {
+            throw new ShopBusinessException(ShopErrorCode.CUSTOMER_RATE_LIMITED);
+        }
+        ShopBrand brand = findBrand(slug);
+        LocalDateTime now = LocalDateTime.now(clock);
+        String normalized = loginId == null ? "" : loginId.strip().toLowerCase(Locale.ROOT);
+        String raw = password == null ? "" : password;
+        ShopCustomer customer = normalized.isEmpty() ? null
+            : customerRepository.findByBrandIdAndLoginId(brand.getId(), normalized)
+                .filter(c -> c.isMember() && c.getAccount() != null).orElse(null);
+        if (customer == null) {
+            // 없는 아이디도 해시 비교 시간만큼 걸리게 한다
+            passwordHasher.matches(raw, null);
+            throw new ShopBusinessException(ShopErrorCode.CUSTOMER_LOGIN_FAILED);
+        }
+        MemberAccount account = customer.getAccount();
+        if (account.isLocked(now)) {
+            throw new ShopBusinessException(ShopErrorCode.CUSTOMER_LOCKED);
+        }
+        if (!passwordHasher.matches(raw, account.getPasswordHash())) {
+            account.recordLoginFailure(now);
+            customerRepository.saveLoginState(customer);
+            throw new ShopBusinessException(account.isLocked(now)
+                ? ShopErrorCode.CUSTOMER_LOCKED : ShopErrorCode.CUSTOMER_LOGIN_FAILED);
+        }
+        if (account.recordLoginSuccess()) {
+            customerRepository.saveLoginState(customer);
+        }
+        return new CustomerSession(tokenIssuer.issueCustomer(customer.getId(), brand.getId()), CustomerMember.from(customer));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CustomerMember me(String slug, Long customerId, Long tokenBrandId) {
+        return CustomerMember.from(findMember(slug, customerId, tokenBrandId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ShopOrder> myOrders(String slug, Long customerId, Long tokenBrandId) {
+        ShopCustomer member = findMember(slug, customerId, tokenBrandId);
+        return orderRepository.findRecentByCustomer(member.getBrandId(), member.getId(), MY_ORDERS_LIMIT);
+    }
+
+    private ShopCustomer findMember(String slug, Long customerId, Long tokenBrandId) {
+        ShopBrand brand = findBrand(slug);
+        if (customerId == null || !brand.getId().equals(tokenBrandId)) {
+            throw new ShopBusinessException(ShopErrorCode.CUSTOMER_UNAUTHORIZED);
+        }
+        return customerRepository.findByIdAndBrandId(customerId, brand.getId())
+            .filter(ShopCustomer::isMember)
+            .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.CUSTOMER_UNAUTHORIZED));
+    }
+
+    private void validate(CustomerSignupCommand cmd, String loginId, String phone, String name) {
+        String password = cmd.password() == null ? "" : cmd.password();
+        boolean valid = LOGIN_ID.matcher(loginId).matches()
+            && password.length() >= PASSWORD_MIN && password.length() <= PASSWORD_MAX
+            && LETTER.matcher(password).find() && DIGIT.matcher(password).find()
+            && !name.isEmpty() && name.length() <= NAME_MAX
+            && PHONE.matcher(phone).matches()
+            && cmd.age14Agreed() && cmd.termsAgreed() && cmd.privacyAgreed()
+            && cmd.termsVersion() != null && VERSION.matcher(cmd.termsVersion().strip()).matches()
+            && cmd.privacyVersion() != null && VERSION.matcher(cmd.privacyVersion().strip()).matches();
+        if (!valid) {
+            throw new ShopBusinessException(ShopErrorCode.CUSTOMER_SIGNUP_INVALID);
+        }
+    }
+
+    /** 선택 정보 검증. 비운 항목은 null, 형식이 틀리면 가입 정보 오류. */
+    static MemberProfile profileOf(CustomerSignupCommand cmd, LocalDate today) {
+        String gender = blankToNull(cmd.gender());
+        String ageRange = blankToNull(cmd.ageRange());
+        String birthday = blankToNull(cmd.birthday());
+        String birthyear = blankToNull(cmd.birthyear());
+        boolean valid = (gender == null || GENDERS.contains(gender))
+            && (ageRange == null || AGE_RANGES.contains(ageRange))
+            && (birthday == null || validMonthDay(birthday))
+            && (birthyear == null || validBirthyear(birthyear, today));
+        if (!valid) {
+            throw new ShopBusinessException(ShopErrorCode.CUSTOMER_SIGNUP_INVALID);
+        }
+        return new MemberProfile(gender, ageRange, birthday, birthyear);
+    }
+
+    private static boolean validMonthDay(String mmdd) {
+        if (!MMDD.matcher(mmdd).matches()) {
+            return false;
+        }
+        try {
+            // 윤년 생일(0229)도 허용
+            MonthDay.of(Integer.parseInt(mmdd.substring(0, 2)), Integer.parseInt(mmdd.substring(2)));
+            return true;
+        } catch (DateTimeException e) {
+            return false;
+        }
+    }
+
+    private static boolean validBirthyear(String year, LocalDate today) {
+        if (!YEAR.matcher(year).matches()) {
+            return false;
+        }
+        int y = Integer.parseInt(year);
+        return y >= 1900 && y <= today.getYear() - MIN_AGE;
+    }
+
+    private static String blankToNull(String v) {
+        return v == null || v.isBlank() ? null : v.strip();
+    }
+
+    private static String normalizeLoginId(String raw) {
+        return raw == null ? "" : raw.strip().toLowerCase(Locale.ROOT);
+    }
+
+    private ShopBrand findBrand(String slug) {
+        String normalized = slug == null ? "" : slug.trim().toLowerCase(Locale.ROOT);
+        return brandRepository.findBySlug(normalized)
+            .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.BRAND_NOT_FOUND));
+    }
+}

@@ -70,7 +70,8 @@ public class ShopOrderService implements ShopOrderUseCase {
 
     @Override
     @Transactional
-    public ShopOrder place(String slug, PlaceOrderCommand command, String clientKey, String userKey) {
+    public ShopOrder place(String slug, PlaceOrderCommand command, String clientKey, String userKey,
+                           Long memberCustomerId, Long memberBrandId) {
         acquire(Bucket.ORDER_CREATE, clientKey);
         ShopBrand brand = findBrand(slug);
         List<ShopOrderItem> items = buildItems(brand, command.items());
@@ -83,7 +84,9 @@ public class ShopOrderService implements ShopOrderUseCase {
         String orderNo = nextOrderNo(brand.getId(), now);
         ShopOrder order = ShopOrder.place(brand.getId(), brand.getCompanyId(), orderNo, command.toDetails(),
             items, now, expiryMinutes);
-        order.withCustomer(recordCustomer(brand, order, now));
+        Long memberId = brand.getId().equals(memberBrandId) && memberCustomerId != null
+            ? customerRegistry.recordMemberOrder(brand.getId(), memberCustomerId, now) : null;
+        order.withCustomer(memberId != null ? memberId : recordCustomer(brand, order, now));
         ShopOrder saved = orderRepository.save(order);
         // 주문까지 온 고객은 AI 호출 횟수를 비운다. 토스 연동 시 결제 완료 시점으로 옮긴다(결제 전 주문으로 우회 방지).
         aiUsageLimiter.reset(userKey);

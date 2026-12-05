@@ -110,4 +110,27 @@ class ShopJwtProviderTest {
         assertThatThrownBy(() -> new ShopJwtProvider("short", 60_000))
             .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void 회원_토큰은_회원으로만_읽히고_관리자_토큰으로_읽히지_않는다() {
+        String token = provider.issueCustomer(9L, 1L);
+
+        assertThat(provider.parseCustomer(token)).contains(new ShopCustomerPrincipal(9L, 1L));
+        assertThat(provider.parse(token)).isEmpty();
+    }
+
+    @Test
+    void 관리자_토큰은_회원_토큰으로_읽히지_않는다() {
+        String admin = provider.issue(5L, 7L, com.greenlink.shopcore.domain.auth.ShopRole.SUPER_ADMIN,
+            com.greenlink.shopcore.domain.auth.TokenScope.FULL);
+
+        assertThat(provider.parseCustomer(admin)).isEmpty();
+        assertThat(provider.parseCustomer("garbage")).isEmpty();
+    }
+
+    @Test
+    void 다른_키로_서명한_회원_토큰은_거부한다() {
+        ShopJwtProvider other = new ShopJwtProvider("other-secret-other-secret-other-secret-01", 60_000);
+        assertThat(provider.parseCustomer(other.issueCustomer(9L, 1L))).isEmpty();
+    }
 }

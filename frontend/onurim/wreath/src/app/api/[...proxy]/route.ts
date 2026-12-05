@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { SESSION_COOKIE, SESSION_MAX_AGE, newSessionId, signSession, verifySession } from '@/lib/server/session'
+import { MEMBER_COOKIE, MEMBER_MAX_AGE, memberCookieOptions } from '@/lib/server/memberCookie'
 
 // 브라우저는 같은 오리진 /api/shop/... 만 호출하고, 이 라우트가 shop-api 로 넘긴다(CORS·시크릿 노출 없음).
 // shop-admin 프록시와 같은 방식이지만 앱 간 코드 공유는 하지 않는다(README).
@@ -15,13 +16,19 @@ const ALLOWED_ROUTES: { method: string; path: RegExp }[] = [
   { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/places\/search$/ },
   { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/phone-verifications$/ },
   { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/phone-verifications\/confirm$/ },
+  { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/customers\/(signup|login)$/ },
+  { method: 'GET', path: /^shop\/brands\/[a-z0-9-]+\/customers\/me(\/orders)?$/ },
   { method: 'GET', path: /^shop\/brands\/[a-z0-9-]+\/regions$/ },
   { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/orders$/ },
   { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/orders\/lookup$/ },
   { method: 'GET', path: /^shop\/brands\/[a-z0-9-]+\/vendors$/ },
 ]
 
-const SKIP_REQUEST_HEADERS = ['host', 'connection', 'origin', 'cookie', 'x-shop-client-ip', 'x-shop-proxy-secret', 'x-shop-client-session']
+// authorization 은 브라우저가 보낸 값을 버리고 회원 쿠키로만 만든다
+const SKIP_REQUEST_HEADERS = ['host', 'connection', 'origin', 'cookie', 'authorization', 'x-shop-client-ip', 'x-shop-proxy-secret', 'x-shop-client-session']
+// 로그인·가입 응답의 accessToken 을 쿠키로 옮기는 경로
+const ISSUES_MEMBER_TOKEN = /^shop\/brands\/[a-z0-9-]+\/customers\/(signup|login)$/
+const MEMBER_ONLY = /^shop\/brands\/[a-z0-9-]+\/customers\/me(\/orders)?$/
 // fetch가 본문을 이미 해제하므로 인코딩·길이 헤더를 그대로 넘기면 브라우저가 본문을 잘못 해석한다
 const SKIP_RESPONSE_HEADERS = ['transfer-encoding', 'connection', 'content-encoding', 'content-length', 'set-cookie']
 
@@ -59,6 +66,10 @@ async function handler(
     headers.set('X-Shop-Proxy-Secret', secret)
   }
 
+  // 회원 토큰(httpOnly 쿠키)이 있으면 shop-api 에 회원으로 보낸다(주문을 회원에 연결, 내 정보·내 주문)
+  const memberToken = request.cookies.get(MEMBER_COOKIE)?.value
+  if (memberToken) headers.set('Authorization', `Bearer ${memberToken}`)
+
   const body = request.method !== 'GET' && request.method !== 'HEAD' ? await request.arrayBuffer() : undefined
 
   let res: Response
@@ -73,7 +84,21 @@ async function handler(
     if (!SKIP_RESPONSE_HEADERS.includes(key.toLowerCase())) resHeaders.set(key, value)
   })
 
-  const response = new NextResponse(res.body, { status: res.status, headers: resHeaders })
+  let response: NextResponse
+  if (res.ok && ISSUES_MEMBER_TOKEN.test(path)) {
+    // 토큰은 화면에 주지 않고 httpOnly 쿠키로만 둔다
+    const data = (await res.json()) as { accessToken?: string; member?: unknown }
+    response = NextResponse.json({ member: data.member ?? null }, { status: res.status })
+    if (data.accessToken) {
+      response.cookies.set(MEMBER_COOKIE, data.accessToken, { ...memberCookieOptions, maxAge: MEMBER_MAX_AGE })
+    }
+  } else {
+    response = new NextResponse(res.body, { status: res.status, headers: resHeaders })
+    // 만료·무효 토큰이면 쿠키도 지운다
+    if (res.status === 401 && memberToken && MEMBER_ONLY.test(path)) {
+      response.cookies.set(MEMBER_COOKIE, '', { ...memberCookieOptions, maxAge: 0 })
+    }
+  }
   if (sessionId && !verifiedSession) {
     response.cookies.set(SESSION_COOKIE, signSession(sessionId, secret), {
       httpOnly: true,

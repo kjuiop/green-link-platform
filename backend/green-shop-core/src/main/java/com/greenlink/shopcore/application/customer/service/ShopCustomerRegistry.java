@@ -32,4 +32,16 @@ public class ShopCustomerRegistry {
             .orElseGet(() -> ShopCustomer.guest(brandId, companyId, phone, ordererName, now));
         return customerRepository.save(customer).getId();
     }
+
+    /** 로그인한 회원의 주문: 그 회원에 연결하고 최근 주문 시각만 갱신. 회원이 아니면(탈퇴 등) null. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public Long recordMemberOrder(Long brandId, Long customerId, LocalDateTime now) {
+        return customerRepository.findByIdAndBrandId(customerId, brandId)
+            .filter(ShopCustomer::isMember)
+            .map(member -> {
+                member.recordOrder(null, now);
+                return customerRepository.save(member).getId();
+            })
+            .orElse(null);
+    }
 }

@@ -26,6 +26,8 @@ public class ShopCustomer {
     private LocalDateTime memoUpdatedAt;
     private LocalDateTime createdAt;
     private LocalDateTime lastOrderAt;
+    /** 일반 가입 회원만 있다(비회원·카카오 간편로그인은 null) */
+    private MemberAccount account;
 
     private ShopCustomer() {}
 
@@ -63,10 +65,47 @@ public class ShopCustomer {
         return c;
     }
 
-    /** 새 주문: 이름은 최근 주문의 보내는 분 이름으로, 최근 주문 시각 갱신 */
+    /** 일반 가입으로 처음 만드는 회원(같은 번호 고객이 없을 때) */
+    public static ShopCustomer newMember(Long brandId, Long companyId, String phone, String name, MemberAccount account,
+                                         LocalDateTime now) {
+        ShopCustomer c = new ShopCustomer();
+        c.brandId = brandId;
+        c.companyId = companyId;
+        c.phone = phone;
+        c.name = trimName(name);
+        c.type = ShopCustomerType.MEMBER;
+        c.account = account;
+        c.createdAt = now;
+        return c;
+    }
+
+    /** 저장소가 계정 컬럼을 채울 때 */
+    public ShopCustomer withAccount(MemberAccount account) {
+        this.account = account;
+        return this;
+    }
+
+    /** 같은 번호 비회원 기록을 회원으로 전환한다(이전 주문은 그대로 이 고객에 연결). 이미 회원이면 거부. */
+    public void joinAsMember(String name, MemberAccount account) {
+        if (type == ShopCustomerType.MEMBER) {
+            throw new ShopBusinessException(ShopErrorCode.CUSTOMER_ALREADY_MEMBER);
+        }
+        String trimmed = trimName(name);
+        if (!trimmed.isEmpty()) {
+            this.name = trimmed;
+        }
+        this.type = ShopCustomerType.MEMBER;
+        this.account = account;
+    }
+
+    public boolean isMember() {
+        return type == ShopCustomerType.MEMBER;
+    }
+
+    /** 새 주문: 비회원은 이름을 최근 주문의 보내는 분 이름으로(회원은 가입한 이름 유지), 최근 주문 시각 갱신 */
     public void recordOrder(String ordererName, LocalDateTime now) {
         String trimmed = trimName(ordererName);
-        if (!trimmed.isEmpty()) {
+        if (!trimmed.isEmpty() && type != ShopCustomerType.MEMBER) {
             this.name = trimmed;
         }
         if (lastOrderAt == null || now.isAfter(lastOrderAt)) {
@@ -103,4 +142,5 @@ public class ShopCustomer {
     public LocalDateTime getMemoUpdatedAt() { return memoUpdatedAt; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public LocalDateTime getLastOrderAt() { return lastOrderAt; }
+    public MemberAccount getAccount() { return account; }
 }
