@@ -2,6 +2,7 @@ import { eventKindLabel } from '@/lib/event'
 import { formatScheduledAt, isValidPhone } from '@/lib/format'
 import { NOTICE_TEXT } from '@/lib/privacyNotice'
 import type { EventInfo, EventKind, SenderInfo, SlotKey } from '@/types/wreath'
+import { POINT_RATE } from '@/lib/points'
 
 export interface ChatMessage {
   role: 'ai' | 'user'
@@ -110,8 +111,7 @@ export function questionFor(slot: SlotKey, event: EventInfo): string {
   }
 }
 
-export const LOGIN_QUESTION =
-  '로그인하면 보내는 분 정보가 자동으로 채워지고, 이전 주문 확인과 포인트 적립(주문금액의 1%)도 돼요. 로그인할까요?'
+export const LOGIN_QUESTION = `로그인하면 보내는 분 정보가 자동으로 채워지고, 이전 주문 확인과 포인트 적립(주문금액의 ${POINT_RATE * 100}%)도 돼요. 로그인할까요?`
 
 export function senderQuestion(field: SenderField): string {
   return field === 'senderName'
