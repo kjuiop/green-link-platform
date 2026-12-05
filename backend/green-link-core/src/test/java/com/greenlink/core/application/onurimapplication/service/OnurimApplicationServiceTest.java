@@ -11,6 +11,8 @@ import com.greenlink.core.domain.company.model.CompanyRegion;
 import com.greenlink.core.domain.company.model.CompanyStatus;
 import com.greenlink.core.domain.company.model.CompanyType;
 import com.greenlink.core.domain.company.port.CompanyRepository;
+import com.greenlink.core.domain.companyfeature.model.CompanyFeature;
+import com.greenlink.core.domain.companyfeature.port.CompanyFeatureRepository;
 import com.greenlink.core.domain.onurimapplication.model.OnurimApplication;
 import com.greenlink.core.domain.onurimapplication.model.OnurimApplicationInfo;
 import com.greenlink.core.domain.onurimapplication.model.OnurimApplicationRegion;
@@ -52,12 +54,13 @@ class OnurimApplicationServiceTest {
     @Mock OnurimApplicationRepository applicationRepository;
     @Mock CompanyRepository companyRepository;
     @Mock AdminRepository adminRepository;
+    @Mock CompanyFeatureRepository featureRepository;
 
     private OnurimApplicationService service;
 
     @BeforeEach
     void setUp() {
-        service = new OnurimApplicationService(applicationRepository, companyRepository, adminRepository);
+        service = new OnurimApplicationService(applicationRepository, companyRepository, adminRepository, featureRepository);
     }
 
     private static Company shopCompany() {
@@ -374,6 +377,27 @@ class OnurimApplicationServiceTest {
     }
 
     @Test
+    void 발주사나_수발주사로_승인하면_shop_대리_발주를_함께_켠다() {
+        stubApprovalTargets(shopCompany(), admin(APPLICANT_ID, COMPANY_ID));
+        service.approve(APP_ID, CompanyType.ORDERING, OPERATOR_ID);
+        verify(featureRepository).upsert(COMPANY_ID, CompanyFeature.SHOP_ORDER, true);
+    }
+
+    @Test
+    void 수발주사로_승인해도_shop_대리_발주를_켠다() {
+        stubApprovalTargets(shopCompany(), admin(APPLICANT_ID, COMPANY_ID));
+        service.approve(APP_ID, CompanyType.BOTH, OPERATOR_ID);
+        verify(featureRepository).upsert(COMPANY_ID, CompanyFeature.SHOP_ORDER, true);
+    }
+
+    @Test
+    void 수주사로_승인하면_shop_대리_발주는_켜지_않는다() {
+        stubApprovalTargets(shopCompany(), admin(APPLICANT_ID, COMPANY_ID));
+        service.approve(APP_ID, CompanyType.VENDOR, OPERATOR_ID);
+        verify(featureRepository, never()).upsert(anyLong(), any(), org.mockito.ArgumentMatchers.anyBoolean());
+    }
+
+    @Test
     void 승인해도_같은_회사의_다른_계정은_변경되지_않는다() {
         stubApprovalTargets(shopCompany(), admin(APPLICANT_ID, COMPANY_ID));
         Admin other = admin(2L, COMPANY_ID);
@@ -422,6 +446,7 @@ class OnurimApplicationServiceTest {
 
         assertCode(() -> service.approve(APP_ID, CompanyType.BOTH, OPERATOR_ID), OnurimApplicationErrorCode.ALREADY_ENABLED);
         verify(adminRepository, never()).save(any(Admin.class));
+        verify(featureRepository, never()).upsert(anyLong(), any(), org.mockito.ArgumentMatchers.anyBoolean());
     }
 
     @Test
