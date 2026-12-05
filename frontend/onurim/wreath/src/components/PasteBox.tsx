@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, ImagePlus, Loader2, X } from 'lucide-react'
 import { getDemoSamples } from '@/lib/api/wreathApi'
 import { useDemoVisible } from '@/lib/demo'
@@ -44,13 +44,16 @@ export function PasteBox({ value, onChange, image, onImageChange, onSubmit, load
   const demoVisible = useDemoVisible()
   const fileInput = useRef<HTMLInputElement>(null)
   const canSubmit = (value.trim().length > 0 || !!image) && !loading
-  const preview = useMemo(() => (image ? URL.createObjectURL(image) : null), [image])
+  const previewImg = useRef<HTMLImageElement>(null)
 
+  // 미리보기 blob URL 은 만든 effect 에서 해제한다(StrictMode 의 이중 실행에도 짝이 맞는다)
   useEffect(() => {
-    return () => {
-      if (preview) URL.revokeObjectURL(preview)
-    }
-  }, [preview])
+    const img = previewImg.current
+    if (!image || !img) return
+    const url = URL.createObjectURL(image)
+    img.src = url
+    return () => URL.revokeObjectURL(url)
+  }, [image])
 
   return (
     <div>
@@ -64,11 +67,11 @@ export function PasteBox({ value, onChange, image, onImageChange, onSubmit, load
           aria-label="부고·청첩장 링크 또는 문자 내용"
           className="w-full resize-none bg-transparent text-base outline-none placeholder:text-gray-400"
         />
-        {image && preview && (
+        {image && (
           <div className="relative mb-1 w-fit">
             {/* eslint-disable-next-line @next/next/no-img-element -- 로컬 미리보기(blob URL)는 next/image 최적화 대상이 아니다 */}
             <img
-              src={preview}
+              ref={previewImg}
               alt={`첨부한 캡처: ${image.name}`}
               className="h-20 w-auto max-w-40 rounded-lg border border-gray-200 object-cover"
             />
