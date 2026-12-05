@@ -1,5 +1,7 @@
 package com.greenlink.admin.adapter.in.web;
 
+import com.greenlink.core.global.exception.vendor.VendorErrorCode;
+import com.greenlink.core.global.exception.BusinessException;
 import com.greenlink.admin.adapter.in.web.dto.ChangeVendorPasswordRequest;
 import com.greenlink.admin.adapter.in.web.dto.CreateVendorRequest;
 import com.greenlink.admin.adapter.in.web.dto.UpdateVendorRequest;
@@ -107,7 +109,7 @@ public class VendorController {
             @RequestParam("type") String docType,
             @RequestParam("file") MultipartFile file) throws IOException {
         if (!ALLOWED_DOC_TYPES.contains(docType)) {
-            throw new IllegalArgumentException("지원하지 않는 문서 유형입니다: " + docType);
+            throw new BusinessException(VendorErrorCode.DOCUMENT_TYPE_UNSUPPORTED);
         }
         return ResponseEntity.ok(
                 uploadVendorDocumentUseCase.uploadDocument(
