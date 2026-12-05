@@ -27,10 +27,11 @@ JOIN shop_customers c ON c.brand_id = o.brand_id AND c.phone = o.orderer_phone
 SET o.customer_id = c.id
 WHERE o.customer_id IS NULL;
 
--- 3. '고객 관리' 메뉴 (주문 관리 바로 뒤, 모든 역할). 순서가 겹치면 설정 > 메뉴 관리에서 조정
+-- 3. '고객 관리' 메뉴 (주문 관리 바로 뒤, 모든 역할)
+--    순서 값이 같으면 먼저 만든 메뉴(id)가 앞이므로, 주문 관리와 같은 순서 값으로 넣어 주문 관리 바로 뒤에 오게 한다
 INSERT INTO shop_menus (name, url, icon, sort_order, parent_id)
 SELECT '고객 관리', '/customers', 'customers',
-       COALESCE((SELECT MIN(p.sort_order) FROM shop_menus p WHERE p.url = '/orders'), 2) + 1, NULL
+       COALESCE((SELECT MIN(p.sort_order) FROM shop_menus p WHERE p.url = '/orders'), 2), NULL
 FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM shop_menus WHERE url = '/customers');
 
