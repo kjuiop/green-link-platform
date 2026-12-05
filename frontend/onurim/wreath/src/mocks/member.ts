@@ -44,7 +44,7 @@ export const MOCK_MEMBER_ORDERS: Order[] = [
     amount: 55000,
     status: 'RECEIVED',
     memberId: MOCK_MEMBER.id,
-    earnedPoints: 550,
+    earnedPoints: 2750,
   },
   {
     orderNo: 'W261020A002',
@@ -59,6 +59,6 @@ export const MOCK_MEMBER_ORDERS: Order[] = [
     amount: 60000,
     status: 'RECEIVED',
     memberId: MOCK_MEMBER.id,
-    earnedPoints: 600,
+    earnedPoints: 3000,
   },
 ]
