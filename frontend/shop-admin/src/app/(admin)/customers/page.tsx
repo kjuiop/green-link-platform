@@ -426,7 +426,17 @@ function CustomersView() {
                 </section>
 
                 <section className="space-y-2">
-                  <p className="text-sm font-medium">주문 {detail.orders.length > 0 ? `(최근 ${detail.orders.length}건)` : ''}</p>
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm font-medium">주문 {detail.orders.length > 0 ? `(최근 ${detail.orders.length}건)` : ''}</p>
+                    {detail.orders.length > 0 && (
+                      <Link
+                        href={`/conversations?brandId=${brandId}&customerId=${detail.id}&customerName=${encodeURIComponent(detail.name)}`}
+                        className="text-xs font-medium text-green-700 hover:underline"
+                      >
+                        상담 기록 보기
+                      </Link>
+                    )}
+                  </div>
                   {detail.orders.length === 0 ? (
                     <p className="text-sm text-gray-400">주문이 없습니다.</p>
                   ) : (

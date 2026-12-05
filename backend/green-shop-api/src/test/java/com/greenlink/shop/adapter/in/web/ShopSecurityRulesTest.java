@@ -103,7 +103,7 @@ class ShopSecurityRulesTest {
         BrandSaleSettingController.class, ShopCustomerProductController.class, ShopCustomerOrderController.class, ShopAdminOrderController.class, ShopAdminDashboardController.class,
         ShopCustomerAiController.class, ShopAdminAiSettingController.class, ShopConversationLogController.class,
         ShopCustomerPlaceController.class, ShopAdminSiteSettingController.class, ShopCustomerVendorController.class,
-        ShopAdminCustomerController.class})
+        ShopAdminCustomerController.class, ShopAdminConversationController.class})
     static class TestConfig {
         @Bean java.time.Clock clock() { return java.time.Clock.systemDefaultZone(); }
         @Bean ShopLoginUseCase shopLoginUseCase() { return mock(ShopLoginUseCase.class); }
@@ -123,6 +123,9 @@ class ShopSecurityRulesTest {
         @Bean ShopOrderUseCase shopOrderUseCase() { return mock(ShopOrderUseCase.class); }
         @Bean ShopOrderManagementUseCase shopOrderManagementUseCase() { return mock(ShopOrderManagementUseCase.class); }
         @Bean ShopCustomerManagementUseCase shopCustomerManagementUseCase() { return mock(ShopCustomerManagementUseCase.class); }
+        @Bean com.greenlink.shopcore.application.conversation.usecase.ConversationLogQueryUseCase conversationLogQueryUseCase() {
+            return mock(com.greenlink.shopcore.application.conversation.usecase.ConversationLogQueryUseCase.class);
+        }
         @Bean com.greenlink.shopcore.application.order.usecase.ShopDashboardUseCase shopDashboardUseCase() {
             return mock(com.greenlink.shopcore.application.order.usecase.ShopDashboardUseCase.class);
         }
@@ -166,6 +169,7 @@ class ShopSecurityRulesTest {
     @Autowired ShopOrderUseCase orderUseCase;
     @Autowired ShopOrderManagementUseCase orderManagementUseCase;
     @Autowired ShopCustomerManagementUseCase customerUseCase;
+    @Autowired com.greenlink.shopcore.application.conversation.usecase.ConversationLogQueryUseCase conversationQueryUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopDashboardUseCase dashboardUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderHandOffUseCase handOffUseCase;
     @Autowired AiReadUseCase aiReadUseCase;
@@ -184,7 +188,7 @@ class ShopSecurityRulesTest {
         org.mockito.Mockito.reset(signupUseCase, managementUseCase, brandUseCase, passwordSetupUseCase, onurimUseCase,
             menuManagementUseCase, companyOverviewUseCase, saleSettingManagementUseCase, saleSettingSyncUseCase,
             saleSettingQueryUseCase, orderUseCase, orderManagementUseCase, aiReadUseCase, aiInterpretUseCase, aiSettingUseCase,
-            conversationLogUseCase, placeSearchUseCase, siteSettingUseCase, customerVendorQueryUseCase, handOffUseCase, customerUseCase);
+            conversationLogUseCase, placeSearchUseCase, siteSettingUseCase, customerVendorQueryUseCase, handOffUseCase, customerUseCase, conversationQueryUseCase);
         when(menusUseCase.getMenus(any())).thenReturn(List.of());
         when(managementUseCase.list(any(), any(), any())).thenReturn(List.of());
         when(brandUseCase.list(any(), any())).thenReturn(List.of());
@@ -958,6 +962,43 @@ class ShopSecurityRulesTest {
             .thenThrow(new ShopBusinessException(ShopErrorCode.CUSTOMER_NOT_FOUND));
         mvc.perform(get("/api/brands/2/customers/55").header("Authorization", brandAdmin())).andExpect(status().isForbidden());
         mvc.perform(get("/api/brands/1/customers/99").header("Authorization", brandAdmin())).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void 상담_기록_API는_인증이_필요하고_접속_식별자는_내리지_않는다() throws Exception {
+        String cid = "11111111-2222-3333-4444-555555555555";
+        mvc.perform(get("/api/brands/1/conversations")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/brands/1/conversations/" + cid)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/brands/1/conversations").header("Authorization", limited())).andExpect(status().isForbidden());
+        verifyNoInteractions(conversationQueryUseCase);
+
+        var now = java.time.LocalDateTime.of(2026, 12, 5, 10, 0);
+        when(conversationQueryUseCase.list(any(), eq(1L), eq("부고"), eq(55L), eq(true), eq(0), eq(20)))
+            .thenReturn(new com.greenlink.shopcore.domain.conversation.model.ConversationSummaryPage(List.of(
+                new com.greenlink.shopcore.domain.conversation.model.ConversationSummary(cid, now, now.plusMinutes(3), 12,
+                    "S-20261205-ABC234", 1, "[부고] 가상의 고 홍길순님")), 1, 0, 20));
+        mvc.perform(get("/api/brands/1/conversations?keyword=부고&customerId=55&problemsOnly=true").header("Authorization", brandAdmin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].conversationId").value(cid))
+            .andExpect(jsonPath("$.items[0].problemCount").value(1))
+            .andExpect(jsonPath("$.items[0].orderNo").value("S-20261205-ABC234"));
+
+        when(conversationQueryUseCase.get(any(), eq(1L), eq(cid))).thenReturn(List.of(
+            new com.greenlink.shopcore.domain.conversation.model.ConversationLog(1L, 1L, cid, "session:secret",
+                com.greenlink.shopcore.domain.conversation.model.ConversationStage.HOME,
+                com.greenlink.shopcore.domain.conversation.model.ConversationRole.CUSTOMER,
+                com.greenlink.shopcore.domain.conversation.model.ConversationLogKind.READ_EVENT, "부고 문자",
+                "{\"status\":\"READ\"}", null, now)));
+        mvc.perform(get("/api/brands/1/conversations/" + cid).header("Authorization", partnerAdmin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.lines[0].kind").value("READ_EVENT"))
+            .andExpect(jsonPath("$.lines[0].detail").value("{\"status\":\"READ\"}"))
+            .andExpect(jsonPath("$.lines[0].userKey").doesNotExist());
+
+        when(conversationQueryUseCase.get(any(), eq(2L), any()))
+            .thenThrow(new ShopBusinessException(ShopErrorCode.BRAND_ACCESS_DENIED));
+        mvc.perform(get("/api/brands/2/conversations/" + cid).header("Authorization", brandAdmin()))
+            .andExpect(status().isForbidden());
     }
 
     @Test

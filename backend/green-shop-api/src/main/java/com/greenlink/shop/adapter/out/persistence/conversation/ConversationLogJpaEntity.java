@@ -77,4 +77,9 @@ public class ConversationLogJpaEntity {
         e.createdAt = log.createdAt();
         return e;
     }
+
+    com.greenlink.shopcore.domain.conversation.model.ConversationLog toDomain() {
+        return new com.greenlink.shopcore.domain.conversation.model.ConversationLog(id, brandId, conversationId, userKey,
+            stage, role, kind, content, detail, orderNo, createdAt);
+    }
 }
