@@ -10,7 +10,8 @@ import { NO_AGREEMENTS, SignupAgreements, hasRequiredAgreements, type Agreements
 import { authStore } from '@/lib/auth/authStore'
 import { LOGIN_ID_RULE, PASSWORD_RULE, isValidLoginId, isValidPassword } from '@/lib/auth/credentials'
 import { loginHref, safeReturnTo } from '@/lib/auth/returnTo'
-import { formatPhoneInput, isValidPhone } from '@/lib/format'
+import { isValidPhone } from '@/lib/format'
+import { PhoneVerifyField } from '@/components/auth/PhoneVerifyField'
 import type { Gender } from '@/types/wreath'
 
 const GENDERS: { value: Gender | ''; label: string }[] = [
@@ -44,7 +45,7 @@ export default function SignupPage() {
 /**
  * 일반 회원가입: 계정(아이디·비밀번호), 필수(이름·휴대폰), 선택(성별·연령대·생일·출생연도) 정보와 동의를 받는다.
  * 카카오 간편로그인은 이 화면 없이 카카오 동의만으로 가입된다.
- * 서버 연동 전이라 [가입하기]는 Mock 회원으로 저장한다(다음 이슈에서 서버 가입 API 로 교체).
+ * 휴대폰 인증은 실제 서버(문자 발송)로 하고, [가입하기]는 아직 Mock 회원으로 저장한다(#1002 에서 서버 가입 API 로 교체).
  */
 function SignupForm() {
   const router = useRouter()
@@ -54,6 +55,8 @@ function SignupForm() {
   const [passwordConfirm, setPasswordConfirm] = useState('')
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
+  // 휴대폰 인증 토큰. 서버 가입 연동(#1002)에서 가입 요청에 함께 보낸다
+  const [verificationToken, setVerificationToken] = useState<string | null>(null)
   const [optional, setOptional] = useState<Optional>(EMPTY_OPTIONAL)
   const [agreements, setAgreements] = useState<Agreements>(NO_AGREEMENTS)
   const [touched, setTouched] = useState(false)
@@ -67,7 +70,7 @@ function SignupForm() {
   const passwordValid = isValidPassword(password)
   const passwordConfirmed = passwordConfirm !== '' && passwordConfirm === password
   const nameValid = name.trim() !== ''
-  const phoneValid = isValidPhone(phone)
+  const phoneValid = isValidPhone(phone) && verificationToken !== null
   const canSubmit =
     loginIdValid && passwordValid && passwordConfirmed && nameValid && phoneValid && hasRequiredAgreements(agreements)
 
@@ -173,20 +176,13 @@ function SignupForm() {
               className={inputClass}
             />
           </Field>
-          <Field
-            label="휴대폰 번호"
-            hint="배송 완료 사진을 이 번호로 보내드려요."
-            error={touched && !phoneValid ? '휴대폰 번호를 확인해 주세요.' : undefined}
-          >
-            <input
-              value={phone}
-              onChange={(e) => setPhone(formatPhoneInput(e.target.value))}
-              inputMode="numeric"
-              autoComplete="tel"
-              placeholder="010-0000-0000"
-              className={inputClass}
-            />
-          </Field>
+          <PhoneVerifyField
+            phone={phone}
+            onPhoneChange={setPhone}
+            token={verificationToken}
+            onTokenChange={setVerificationToken}
+            touched={touched}
+          />
         </section>
 
         <section className="space-y-4">

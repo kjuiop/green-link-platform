@@ -5,6 +5,7 @@ import com.greenlink.core.application.auth.usecase.FindIdByPhoneUseCase;
 import com.greenlink.core.application.auth.usecase.ResetPasswordUseCase;
 import com.greenlink.core.application.auth.usecase.SendPhoneVerificationUseCase;
 import com.greenlink.core.application.auth.usecase.VerifyPhoneCodeUseCase;
+import com.greenlink.core.application.shopservice.usecase.SendShopVerificationSmsUseCase;
 import com.greenlink.core.domain.sms.model.SmsAccount;
 import com.greenlink.core.domain.sms.model.SmsMessage;
 import com.greenlink.core.domain.sms.port.SmsMessageRepository;
@@ -33,7 +34,12 @@ public class PhoneVerificationService implements
         SendPhoneVerificationUseCase,
         VerifyPhoneCodeUseCase,
         FindIdByPhoneUseCase,
-        ResetPasswordUseCase {
+        ResetPasswordUseCase,
+        SendShopVerificationSmsUseCase {
+
+    private static final java.util.regex.Pattern PHONE = java.util.regex.Pattern.compile("^01\\d{8,9}$");
+    private static final java.util.regex.Pattern CODE = java.util.regex.Pattern.compile("^\\d{6}$");
+    private static final int BRAND_NAME_MAX = 20;
 
     private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(PhoneVerificationService.class);
 
@@ -65,10 +71,25 @@ public class PhoneVerificationService implements
     public void send(String phone) {
         PhoneVerification verification = PhoneVerification.create(phone);
         verificationRepository.save(verification);
+        sendVerificationText(phone, "[온우림] 인증번호: " + verification.getCode() + " (3분 이내 입력)");
+    }
 
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void sendShopVerification(String brandName, String phone, String code) {
+        String brand = brandName == null ? "" : brandName.replaceAll("[\\[\\]\\r\\n]", "").strip();
+        if (brand.isEmpty() || brand.length() > BRAND_NAME_MAX
+                || phone == null || !PHONE.matcher(phone).matches()
+                || code == null || !CODE.matcher(code).matches()) {
+            throw new BusinessException(AuthErrorCode.SHOP_VERIFICATION_SMS_INVALID);
+        }
+        sendVerificationText(phone, "[" + brand + "] 인증번호: " + code + " (3분 이내 입력)");
+    }
+
+    /** 시스템 문자 계정으로 인증 문자를 보내고 본인인증 이력을 남긴다. 실패하면 SMS_SEND_FAILED. */
+    private void sendVerificationText(String phone, String msg) {
         SmsSettings settings = smsSettingsRepository.get();
         SmsClient client = smsClientFactory.getByProvider(settings.getProvider());
-        String msg = "[온우림] 인증번호: " + verification.getCode() + " (3분 이내 입력)";
         SmsResult result;
         boolean threw = false;
         try {

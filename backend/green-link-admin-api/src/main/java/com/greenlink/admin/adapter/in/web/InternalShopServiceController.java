@@ -12,6 +12,8 @@ import com.greenlink.core.application.shopservice.usecase.GetShopCatalogSnapshot
 import com.greenlink.core.application.shopservice.usecase.GetShopCatalogUseCase;
 import com.greenlink.core.application.shopservice.usecase.GetShopOrderStatusUseCase;
 import com.greenlink.core.application.shopservice.usecase.PlaceShopOrderUseCase;
+import com.greenlink.core.application.shopservice.usecase.SendShopVerificationSmsUseCase;
+import com.greenlink.admin.adapter.in.web.dto.ShopVerificationSmsRequest;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 
@@ -29,17 +31,20 @@ public class InternalShopServiceController {
     private final GetShopCatalogSnapshotUseCase snapshotUseCase;
     private final PlaceShopOrderUseCase placeOrderUseCase;
     private final GetShopOrderStatusUseCase statusUseCase;
+    private final SendShopVerificationSmsUseCase verificationSmsUseCase;
 
     public InternalShopServiceController(InternalSecretVerifier secretVerifier,
                                          GetShopCatalogUseCase catalogUseCase,
                                          GetShopCatalogSnapshotUseCase snapshotUseCase,
                                          PlaceShopOrderUseCase placeOrderUseCase,
-                                         GetShopOrderStatusUseCase statusUseCase) {
+                                         GetShopOrderStatusUseCase statusUseCase,
+                                         SendShopVerificationSmsUseCase verificationSmsUseCase) {
         this.secretVerifier = secretVerifier;
         this.catalogUseCase = catalogUseCase;
         this.snapshotUseCase = snapshotUseCase;
         this.placeOrderUseCase = placeOrderUseCase;
         this.statusUseCase = statusUseCase;
+        this.verificationSmsUseCase = verificationSmsUseCase;
     }
 
     @GetMapping("/vendors")
@@ -85,5 +90,13 @@ public class InternalShopServiceController {
                                              @PathVariable String externalRef) {
         secretVerifier.require(secret);
         return statusUseCase.getStatus(externalRef);
+    }
+
+    /** shop 고객 휴대폰 인증 문자 발송(정해진 문구만). */
+    @PostMapping("/verification-sms")
+    public void sendVerificationSms(@RequestHeader(value = SECRET_HEADER, required = false) String secret,
+                                    @RequestBody ShopVerificationSmsRequest req) {
+        secretVerifier.require(secret);
+        verificationSmsUseCase.sendShopVerification(req.brandName(), req.phone(), req.code());
     }
 }

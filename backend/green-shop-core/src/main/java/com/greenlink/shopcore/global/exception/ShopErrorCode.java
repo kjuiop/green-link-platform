@@ -86,6 +86,16 @@ public enum ShopErrorCode implements ErrorCode {
     PLACE_QUERY_INVALID(400, "SHOP_PLACE_001", "찾을 장소 이름을 1~100자로 입력해주세요."),
     PLACE_RATE_LIMITED(429, "SHOP_PLACE_002", "요청이 너무 많습니다. 잠시 후 다시 시도해주세요."),
 
+    PHONE_INVALID(400, "SHOP_PHONE_001", "휴대폰 번호를 확인해주세요."),
+    PHONE_VERIFY_TOO_SOON(429, "SHOP_PHONE_002", "인증번호는 1분 뒤에 다시 받을 수 있습니다."),
+    PHONE_VERIFY_DAILY_LIMIT(429, "SHOP_PHONE_003", "오늘은 이 번호로 인증번호를 더 받을 수 없습니다. 내일 다시 시도해주세요."),
+    PHONE_VERIFY_RATE_LIMITED(429, "SHOP_PHONE_004", "요청이 너무 많습니다. 잠시 후 다시 시도해주세요."),
+    PHONE_VERIFY_SEND_FAILED(502, "SHOP_PHONE_005", "인증번호를 보내지 못했습니다. 잠시 후 다시 시도해주세요."),
+    PHONE_CODE_INVALID(400, "SHOP_PHONE_006", "인증번호가 맞지 않습니다."),
+    PHONE_CODE_EXPIRED(400, "SHOP_PHONE_007", "인증 시간이 지났습니다. 인증번호를 다시 받아주세요."),
+    PHONE_CODE_ATTEMPTS_EXCEEDED(400, "SHOP_PHONE_008", "인증번호를 여러 번 틀렸습니다. 인증번호를 다시 받아주세요."),
+    PHONE_VERIFICATION_REQUIRED(400, "SHOP_PHONE_009", "휴대폰 인증을 다시 해주세요."),
+
     VENDOR_REGION_INVALID(400, "SHOP_VENDOR_001", "지역을 확인해주세요. (시도 20자, 시군구 30자 이내)"),
 
     SITE_SETTING_FORBIDDEN(403, "SHOP_SITE_001", "사이트 설정을 관리할 권한이 없습니다."),
