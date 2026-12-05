@@ -1,4 +1,4 @@
-import { useMemo, useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from 'react'
 import { createSessionStore } from '@/lib/sessionStore'
 import { useOrders } from '@/lib/draft/draftStore'
 import { MOCK_MEMBER_ORDERS, MOCK_POINT_BALANCE } from '@/mocks/member'
@@ -10,8 +10,10 @@ export function useMember(): Member | null {
   return useSyncExternalStore(authStore.subscribe, authStore.getSnapshot, authStore.getServerSnapshot)
 }
 
+/** 화면 상태를 비우고 회원 쿠키를 지운다(서버에 세션 없음) */
 export function logout() {
   authStore.reset()
+  fetch('/api/auth/logout', { method: 'POST' }).catch(() => {})
 }
 
 export function updateMember(patch: Partial<Member>) {
@@ -27,13 +29,6 @@ export function mergeMemberOrders(member: Member, sessionOrders: Order[]): Order
 
 export function sumEarned(member: Member, sessionOrders: Order[]): number {
   return MOCK_POINT_BALANCE + sessionOrders.filter((o) => o.memberId === member.id).reduce((sum, o) => sum + (o.earnedPoints ?? 0), 0)
-}
-
-export function useMyOrders(): Order[] {
-  const member = useMember()
-  const orders = useOrders()
-  // 로그인 전에는 이 브라우저에서 한 주문(카카오 로그인 연동 후에는 회원 주문 전체)
-  return useMemo(() => (member ? mergeMemberOrders(member, orders) : orders), [member, orders])
 }
 
 export function usePointBalance(): number {

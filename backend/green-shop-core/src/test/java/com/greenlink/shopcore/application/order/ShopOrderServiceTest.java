@@ -118,6 +118,30 @@ class ShopOrderServiceTest {
     }
 
     @Test
+    void 로그인한_같은_브랜드_회원이면_보내는_분_번호와_상관없이_회원에_연결한다() {
+        normalOrder();
+        given(customerRegistry.recordMemberOrder(1L, 30L, NOW)).willReturn(30L);
+
+        ShopOrder order = service.place("ai-flower", command(new PlaceOrderCommand.Line(1L, 1)), IP, USER, 30L, 1L);
+
+        assertThat(order.getCustomerId()).isEqualTo(30L);
+        verify(customerRegistry, never()).recordOrder(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void 다른_브랜드_회원_토큰이거나_회원이_없으면_보내는_분_번호로_연결한다() {
+        normalOrder();
+        given(customerRegistry.recordOrder(1L, 7L, "01012345678", "홍길동", NOW)).willReturn(55L);
+        given(customerRegistry.recordMemberOrder(1L, 31L, NOW)).willReturn(null);
+
+        assertThat(service.place("ai-flower", command(new PlaceOrderCommand.Line(1L, 1)), IP, USER, 30L, 2L)
+            .getCustomerId()).isEqualTo(55L);
+        assertThat(service.place("ai-flower", command(new PlaceOrderCommand.Line(1L, 1)), IP, USER, 31L, 1L)
+            .getCustomerId()).isEqualTo(55L);
+        verify(customerRegistry, never()).recordMemberOrder(1L, 30L, NOW);
+    }
+
+    @Test
     void 접수하면_보내는_분_휴대폰으로_고객을_찾거나_만들어_주문에_연결한다() {
         normalOrder();
         given(customerRegistry.recordOrder(1L, 7L, "01012345678", "홍길동", NOW)).willReturn(55L);

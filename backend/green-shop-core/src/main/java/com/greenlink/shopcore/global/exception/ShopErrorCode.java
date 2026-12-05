@@ -96,6 +96,15 @@ public enum ShopErrorCode implements ErrorCode {
     PHONE_CODE_ATTEMPTS_EXCEEDED(400, "SHOP_PHONE_008", "인증번호를 여러 번 틀렸습니다. 인증번호를 다시 받아주세요."),
     PHONE_VERIFICATION_REQUIRED(400, "SHOP_PHONE_009", "휴대폰 인증을 다시 해주세요."),
 
+    CUSTOMER_SIGNUP_INVALID(400, "SHOP_MEMBER_001", "가입 정보를 확인해주세요."),
+    CUSTOMER_LOGIN_ID_TAKEN(409, "SHOP_MEMBER_002", "이미 사용 중인 아이디예요."),
+    CUSTOMER_ALREADY_MEMBER(409, "SHOP_MEMBER_003", "이미 가입된 휴대폰 번호예요. 로그인해 주세요."),
+    CUSTOMER_SIGNUP_CONFLICT(409, "SHOP_MEMBER_004", "이미 사용 중인 아이디이거나 가입된 번호예요. 다시 확인해 주세요."),
+    CUSTOMER_LOGIN_FAILED(401, "SHOP_MEMBER_005", "아이디 또는 비밀번호가 맞지 않아요."),
+    CUSTOMER_LOCKED(423, "SHOP_MEMBER_006", "비밀번호를 여러 번 틀려 10분 동안 로그인할 수 없어요."),
+    CUSTOMER_RATE_LIMITED(429, "SHOP_MEMBER_007", "요청이 너무 많습니다. 잠시 후 다시 시도해주세요."),
+    CUSTOMER_UNAUTHORIZED(401, "SHOP_MEMBER_008", "다시 로그인해 주세요."),
+
     VENDOR_REGION_INVALID(400, "SHOP_VENDOR_001", "지역을 확인해주세요. (시도 20자, 시군구 30자 이내)"),
 
     SITE_SETTING_FORBIDDEN(403, "SHOP_SITE_001", "사이트 설정을 관리할 권한이 없습니다."),

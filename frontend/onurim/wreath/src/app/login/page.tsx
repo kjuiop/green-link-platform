@@ -21,7 +21,7 @@ export default function LoginPage() {
 
 /**
  * 일반 로그인(아이디·비밀번호) + 카카오 간편로그인. 카카오는 우리 가입 화면 없이 카카오 동의만으로 가입된다.
- * 서버 연동 전이라 두 방법 모두 Mock 으로 로그인한다.
+ * 아이디 로그인은 shop-api(회원 토큰은 httpOnly 쿠키), 카카오는 연동 전이라 아직 Mock 이다.
  */
 function LoginForm() {
   const router = useRouter()

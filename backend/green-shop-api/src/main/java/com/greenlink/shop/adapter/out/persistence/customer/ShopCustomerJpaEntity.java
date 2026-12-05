@@ -1,5 +1,8 @@
 package com.greenlink.shop.adapter.out.persistence.customer;
 
+import com.greenlink.shopcore.domain.customer.model.MemberAccount;
+import com.greenlink.shopcore.domain.customer.model.MemberConsent;
+import com.greenlink.shopcore.domain.customer.model.MemberProfile;
 import com.greenlink.shopcore.domain.customer.model.ShopCustomer;
 import com.greenlink.shopcore.domain.customer.model.ShopCustomerType;
 import jakarta.persistence.Column;
@@ -17,7 +20,9 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "shop_customers",
-    uniqueConstraints = @UniqueConstraint(name = "uk_shop_customers_brand_phone", columnNames = {"brand_id", "phone"}),
+    uniqueConstraints = {
+        @UniqueConstraint(name = "uk_shop_customers_brand_phone", columnNames = {"brand_id", "phone"}),
+        @UniqueConstraint(name = "uk_shop_customers_brand_login_id", columnNames = {"brand_id", "login_id"})},
     indexes = @Index(name = "idx_shop_customers_brand_last_order", columnList = "brand_id, last_order_at"))
 public class ShopCustomerJpaEntity {
 
@@ -60,6 +65,53 @@ public class ShopCustomerJpaEntity {
     @Column(name = "last_order_at")
     private LocalDateTime lastOrderAt;
 
+    // 일반 가입 회원 계정(비회원·카카오 회원은 null). 아이디는 소문자
+    @Column(name = "login_id", length = 20)
+    private String loginId;
+
+    @Column(name = "password_hash", length = 100)
+    private String passwordHash;
+
+    @Column(length = 10)
+    private String gender;
+
+    @Column(name = "age_range", length = 10)
+    private String ageRange;
+
+    /** MMDD */
+    @Column(length = 4)
+    private String birthday;
+
+    @Column(length = 4)
+    private String birthyear;
+
+    @Column(name = "terms_version", length = 20)
+    private String termsVersion;
+
+    @Column(name = "privacy_version", length = 20)
+    private String privacyVersion;
+
+    @Column(name = "agreed_at")
+    private LocalDateTime agreedAt;
+
+    @Column(name = "optional_agreed_at")
+    private LocalDateTime optionalAgreedAt;
+
+    @Column(name = "marketing_agreed", nullable = false, columnDefinition = "TINYINT(1) DEFAULT 0")
+    private boolean marketingAgreed;
+
+    @Column(name = "marketing_agreed_at")
+    private LocalDateTime marketingAgreedAt;
+
+    @Column(name = "joined_at")
+    private LocalDateTime joinedAt;
+
+    @Column(name = "failed_login_count", nullable = false, columnDefinition = "INT DEFAULT 0")
+    private int failedLoginCount;
+
+    @Column(name = "locked_until")
+    private LocalDateTime lockedUntil;
+
     protected ShopCustomerJpaEntity() {}
 
     static ShopCustomerJpaEntity from(ShopCustomer c) {
@@ -70,7 +122,42 @@ public class ShopCustomerJpaEntity {
         e.createdAt = c.getCreatedAt();
         e.applyOrder(c);
         e.applyMemo(c);
+        e.applyMember(c);
         return e;
+    }
+
+    /** 회원 가입: 유형·이름·계정(동의·선택 정보 포함) */
+    void applyMember(ShopCustomer c) {
+        this.name = c.getName();
+        this.type = c.getType();
+        MemberAccount a = c.getAccount();
+        if (a == null) {
+            return;
+        }
+        this.loginId = a.getLoginId();
+        this.passwordHash = a.getPasswordHash();
+        MemberProfile p = a.getProfile();
+        this.gender = p.gender();
+        this.ageRange = p.ageRange();
+        this.birthday = p.birthday();
+        this.birthyear = p.birthyear();
+        MemberConsent consent = a.getConsent();
+        this.termsVersion = consent.termsVersion();
+        this.privacyVersion = consent.privacyVersion();
+        this.agreedAt = consent.agreedAt();
+        this.optionalAgreedAt = consent.optionalAgreedAt();
+        this.marketingAgreed = consent.marketingAgreed();
+        this.marketingAgreedAt = consent.marketingAgreedAt();
+        this.joinedAt = a.getJoinedAt();
+        applyLoginState(c);
+    }
+
+    void applyLoginState(ShopCustomer c) {
+        MemberAccount a = c.getAccount();
+        if (a != null) {
+            this.failedLoginCount = a.getFailedLoginCount();
+            this.lockedUntil = a.getLockedUntil();
+        }
     }
 
     /** 주문 정보(이름·유형·최근 주문)만 반영 */
@@ -88,7 +175,14 @@ public class ShopCustomerJpaEntity {
     }
 
     ShopCustomer toDomain() {
-        return ShopCustomer.restore(id, brandId, companyId, phone, name, type, memo, memoUpdatedBy, memoUpdatedByName,
-            memoUpdatedAt, createdAt, lastOrderAt);
+        ShopCustomer c = ShopCustomer.restore(id, brandId, companyId, phone, name, type, memo, memoUpdatedBy,
+            memoUpdatedByName, memoUpdatedAt, createdAt, lastOrderAt);
+        if (loginId == null) {
+            return c;
+        }
+        return c.withAccount(new MemberAccount(loginId, passwordHash,
+            new MemberProfile(gender, ageRange, birthday, birthyear),
+            new MemberConsent(termsVersion, privacyVersion, agreedAt, optionalAgreedAt, marketingAgreed, marketingAgreedAt),
+            joinedAt, failedLoginCount, lockedUntil));
     }
 }

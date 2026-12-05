@@ -104,7 +104,7 @@ class ShopSecurityRulesTest {
         ShopCustomerAiController.class, ShopAdminAiSettingController.class, ShopConversationLogController.class,
         ShopCustomerPlaceController.class, ShopAdminSiteSettingController.class, ShopCustomerVendorController.class,
         ShopAdminCustomerController.class, ShopAdminConversationController.class,
-        ShopCustomerPhoneVerificationController.class})
+        ShopCustomerPhoneVerificationController.class, ShopCustomerAuthController.class})
     static class TestConfig {
         @Bean java.time.Clock clock() { return java.time.Clock.systemDefaultZone(); }
         @Bean ShopLoginUseCase shopLoginUseCase() { return mock(ShopLoginUseCase.class); }
@@ -148,6 +148,9 @@ class ShopSecurityRulesTest {
         @Bean com.greenlink.shopcore.application.place.usecase.PlaceSearchUseCase placeSearchUseCase() {
             return mock(com.greenlink.shopcore.application.place.usecase.PlaceSearchUseCase.class);
         }
+        @Bean com.greenlink.shopcore.application.customerauth.usecase.CustomerAuthUseCase customerAuthUseCase() {
+            return mock(com.greenlink.shopcore.application.customerauth.usecase.CustomerAuthUseCase.class);
+        }
         @Bean com.greenlink.shopcore.application.phoneverification.usecase.PhoneVerificationUseCase phoneVerificationUseCase() {
             return mock(com.greenlink.shopcore.application.phoneverification.usecase.PhoneVerificationUseCase.class);
         }
@@ -181,6 +184,7 @@ class ShopSecurityRulesTest {
     @Autowired com.greenlink.shopcore.application.conversation.usecase.ConversationLogUseCase conversationLogUseCase;
     @Autowired com.greenlink.shopcore.application.place.usecase.PlaceSearchUseCase placeSearchUseCase;
     @Autowired com.greenlink.shopcore.application.phoneverification.usecase.PhoneVerificationUseCase phoneVerificationUseCase;
+    @Autowired com.greenlink.shopcore.application.customerauth.usecase.CustomerAuthUseCase customerAuthUseCase;
     @Autowired com.greenlink.shopcore.application.vendor.usecase.CustomerVendorQueryUseCase customerVendorQueryUseCase;
     @Autowired com.greenlink.shopcore.application.sitesetting.usecase.SiteSettingUseCase siteSettingUseCase;
     @Autowired AiSettingUseCase aiSettingUseCase;
@@ -194,7 +198,7 @@ class ShopSecurityRulesTest {
             menuManagementUseCase, companyOverviewUseCase, saleSettingManagementUseCase, saleSettingSyncUseCase,
             saleSettingQueryUseCase, orderUseCase, orderManagementUseCase, aiReadUseCase, aiInterpretUseCase, aiSettingUseCase,
             conversationLogUseCase, placeSearchUseCase, siteSettingUseCase, customerVendorQueryUseCase, handOffUseCase, customerUseCase, conversationQueryUseCase,
-            phoneVerificationUseCase);
+            phoneVerificationUseCase, customerAuthUseCase);
         when(menusUseCase.getMenus(any())).thenReturn(List.of());
         when(managementUseCase.list(any(), any(), any())).thenReturn(List.of());
         when(brandUseCase.list(any(), any())).thenReturn(List.of());
@@ -764,7 +768,7 @@ class ShopSecurityRulesTest {
 
     @Test
     void 고객_주문_접수는_토큰_없이_가능하고_응답에_내부_정보가_없다() throws Exception {
-        when(orderUseCase.place(eq("ai-flower"), any(), anyString(), any())).thenReturn(order());
+        when(orderUseCase.place(eq("ai-flower"), any(), anyString(), any(), any(), any())).thenReturn(order());
 
         mvc.perform(post("/api/shop/brands/ai-flower/orders").contentType(MediaType.APPLICATION_JSON).content(ORDER_BODY))
             .andExpect(status().isCreated())
@@ -781,7 +785,7 @@ class ShopSecurityRulesTest {
 
     @Test
     void 받는_분_휴대폰_없이_행사_정보와_함께_주문하고_대화에_주문을_잇는다() throws Exception {
-        when(orderUseCase.place(eq("ai-flower"), any(), anyString(), any())).thenReturn(order());
+        when(orderUseCase.place(eq("ai-flower"), any(), anyString(), any(), any(), any())).thenReturn(order());
         String body = ORDER_BODY.replace("\"receiverPhone\":\"010-9999-8888\",", "")
             .replace("\"items\"", "\"placeName\":\"가상장례식장\",\"sido\":\"서울\",\"sigungu\":\"구로구\",\"eventKind\":\"FUNERAL\",\"memo\":\"빈소 3호\",\"items\"");
 
@@ -791,7 +795,8 @@ class ShopSecurityRulesTest {
             .andExpect(jsonPath("$.receiverPhone").doesNotExist());
 
         verify(orderUseCase).place(eq("ai-flower"), argThat(c -> c.receiverPhone() == null && "가상장례식장".equals(c.placeName())
-            && "FUNERAL".equals(c.eventKind()) && "빈소 3호".equals(c.memo())), anyString(), any());
+            && "FUNERAL".equals(c.eventKind()) && "빈소 3호".equals(c.memo())), anyString(), any(), org.mockito.ArgumentMatchers.isNull(),
+            org.mockito.ArgumentMatchers.isNull());
         verify(conversationLogUseCase).recordOrder(eq("ai-flower"), eq("0f8fad5b-d9cb-469f-a165-70867728950e"), any(),
             eq("S-20261202-ABC234"), eq(120000L));
     }
@@ -824,7 +829,7 @@ class ShopSecurityRulesTest {
 
     @Test
     void 주문_한도를_넘으면_429이고_다른_주문_경로는_열려있지_않다() throws Exception {
-        when(orderUseCase.place(anyString(), any(), anyString(), any()))
+        when(orderUseCase.place(anyString(), any(), anyString(), any(), any(), any()))
             .thenThrow(new ShopBusinessException(ShopErrorCode.ORDER_RATE_LIMITED));
 
         mvc.perform(post("/api/shop/brands/ai-flower/orders").contentType(MediaType.APPLICATION_JSON).content(ORDER_BODY))
@@ -1339,6 +1344,89 @@ class ShopSecurityRulesTest {
             .andExpect(jsonPath("$.places[0].sigungu").value("구로구"))
             .andExpect(jsonPath("$.places[0].category").doesNotExist());
         mvc.perform(get("/api/shop/brands/ai-flower/places/search")).andExpect(status().isUnauthorized());
+    }
+
+    private String customer(long customerId, long brandId) { return "Bearer " + jwt.issueCustomer(customerId, brandId); }
+
+    private static com.greenlink.shopcore.application.customerauth.dto.CustomerMember member() {
+        return new com.greenlink.shopcore.application.customerauth.dto.CustomerMember(9L, "minsu01", "김민수", "01012345678",
+            null, null, null, null, false);
+    }
+
+    @Test
+    void 회원_가입과_로그인은_토큰없이_가능하고_토큰과_회원을_준다() throws Exception {
+        var session = new com.greenlink.shopcore.application.customerauth.dto.CustomerSession("tok", member());
+        when(customerAuthUseCase.signup(eq("ai-flower"), any(), anyString())).thenReturn(session);
+        when(customerAuthUseCase.login(eq("ai-flower"), eq("minsu01"), eq("abcd1234"), anyString())).thenReturn(session);
+
+        mvc.perform(post("/api/shop/brands/ai-flower/customers/signup").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"loginId\":\"minsu01\",\"password\":\"abcd1234\",\"name\":\"김민수\",\"phone\":\"010-1234-5678\","
+                    + "\"verificationToken\":\"v\",\"age14Agreed\":true,\"termsAgreed\":true,\"privacyAgreed\":true,"
+                    + "\"termsVersion\":\"v1\",\"privacyVersion\":\"v1\"}"))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.accessToken").value("tok"))
+            .andExpect(jsonPath("$.member.loginId").value("minsu01"))
+            .andExpect(jsonPath("$.member.passwordHash").doesNotExist());
+        mvc.perform(post("/api/shop/brands/ai-flower/customers/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"loginId\":\"minsu01\",\"password\":\"abcd1234\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.member.name").value("김민수"));
+    }
+
+    @Test
+    void 회원_가입은_필수_값이_비면_400이다() throws Exception {
+        mvc.perform(post("/api/shop/brands/ai-flower/customers/signup").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"loginId\":\"minsu01\",\"password\":\"abcd1234\"}"))
+            .andExpect(status().isBadRequest());
+        verifyNoInteractions(customerAuthUseCase);
+    }
+
+    @Test
+    void 내_정보는_회원_토큰으로만_볼_수_있다() throws Exception {
+        when(customerAuthUseCase.me("ai-flower", 9L, 1L)).thenReturn(member());
+
+        mvc.perform(get("/api/shop/brands/ai-flower/customers/me").header("Authorization", customer(9L, 1L)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(9));
+        mvc.perform(get("/api/shop/brands/ai-flower/customers/me")).andExpect(status().isUnauthorized());
+        // 관리자 토큰으로는 회원 API 불가
+        mvc.perform(get("/api/shop/brands/ai-flower/customers/me").header("Authorization", superAdmin()))
+            .andExpect(status().isForbidden());
+        mvc.perform(get("/api/shop/brands/ai-flower/customers/me/orders").header("Authorization", partnerAdmin()))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void 내_주문은_회원_토큰의_고객과_브랜드로_조회한다() throws Exception {
+        when(customerAuthUseCase.myOrders("ai-flower", 9L, 1L)).thenReturn(List.of(order()));
+
+        mvc.perform(get("/api/shop/brands/ai-flower/customers/me/orders").header("Authorization", customer(9L, 1L)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].order.orderNo").value("S-20261202-ABC234"))
+            // 본인 주문이라 진행 상태 재조회용 휴대폰은 있고, 원가·온우림 정보는 없다
+            .andExpect(jsonPath("$[0].ordererPhone").exists())
+            .andExpect(jsonPath("$[0].itemRefs").doesNotExist())
+            .andExpect(jsonPath("$[0].order.items[0].onurimPrice").doesNotExist());
+    }
+
+    @Test
+    void 회원_토큰으로는_관리자_API를_쓸_수_없다() throws Exception {
+        String token = customer(9L, 1L);
+        mvc.perform(get("/api/me").header("Authorization", token)).andExpect(status().isForbidden());
+        mvc.perform(post("/api/auth/refresh").header("Authorization", token)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/menus").header("Authorization", token)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/admin/brands").header("Authorization", token)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void 로그인한_회원의_주문은_회원_고객과_브랜드를_넘긴다() throws Exception {
+        when(orderUseCase.place(eq("ai-flower"), any(), anyString(), any(), any(), any())).thenReturn(order());
+
+        mvc.perform(post("/api/shop/brands/ai-flower/orders").header("Authorization", customer(9L, 1L))
+                .contentType(MediaType.APPLICATION_JSON).content(ORDER_BODY))
+            .andExpect(status().isCreated());
+
+        verify(orderUseCase).place(eq("ai-flower"), any(), anyString(), any(), eq(9L), eq(1L));
     }
 
     @Test

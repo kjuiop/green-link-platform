@@ -12,10 +12,12 @@ import { authStore } from '@/lib/auth/authStore'
 import { calcPoints } from '@/lib/points'
 import { emptyEvent } from '@/lib/event'
 import { REGION_TABLE } from '@/lib/regionTable'
+import { formatPhoneInput } from '@/lib/format'
 import type { OrderProgress,
   PlaceOption,
   CreateOrderInput,
   EventKind,
+  Gender,
   Member,
   Order,
   OrderStatus,
@@ -273,15 +275,6 @@ export async function loginWithKakao(): Promise<Member> {
   return MOCK_MEMBER
 }
 
-/** 아이디·비밀번호 로그인. 서버 연동 전 Mock: 형식만 맞으면 Mock 회원으로 로그인한다. */
-export async function loginWithPassword(loginId: string, password: string): Promise<Member> {
-  await delay(500)
-  if (!loginId.trim() || !password) throw new ApiError(400, null, '아이디와 비밀번호를 입력해 주세요.')
-  const member = { ...MOCK_MEMBER, nickname: loginId.trim() }
-  authStore.set(member)
-  return member
-}
-
 /** 이전 주문 다시 담기. 주문 지역의 꽃집 목록에서 같은 꽃집·상품을 찾는다(판매가는 지금 값). */
 export async function getVendorProduct(
   vendorId: string,
@@ -369,6 +362,125 @@ export async function confirmPhoneVerification(phone: string, code: string): Pro
   if (!res.ok) throw await orderError(res, '인증하지 못했어요. 잠시 후 다시 시도해 주세요.')
   const body = (await res.json()) as { verificationToken: string }
   return body.verificationToken
+}
+
+/** shop-api 회원 정보(본인). 토큰은 프록시가 httpOnly 쿠키로 두고 화면에는 오지 않는다. */
+interface MemberResponse {
+  id: number
+  loginId: string | null
+  name: string
+  phone: string
+  gender: Gender | null
+  ageRange: string | null
+  birthday: string | null
+  birthyear: string | null
+  marketingAgreed: boolean
+}
+
+function toMember(m: MemberResponse): Member {
+  return {
+    id: String(m.id),
+    nickname: m.loginId ?? m.name,
+    name: m.name,
+    phone: formatPhoneInput(m.phone),
+    ribbonLeft: '',
+    gender: m.gender ?? undefined,
+    ageRange: m.ageRange ?? undefined,
+    birthday: m.birthday ?? undefined,
+    birthyear: m.birthyear ?? undefined,
+    marketingAgreed: m.marketingAgreed,
+  }
+}
+
+const MEMBER_ERRORS: Record<string, string> = {
+  SHOP_MEMBER_001: '가입 정보를 다시 확인해 주세요.',
+  SHOP_MEMBER_002: '이미 사용 중인 아이디예요. 다른 아이디를 입력해 주세요.',
+  SHOP_MEMBER_003: '이미 가입된 휴대폰 번호예요. 로그인해 주세요.',
+  SHOP_PHONE_009: '휴대폰 인증 시간이 지났어요. 인증번호를 다시 받아 주세요.',
+}
+
+async function memberApi(method: 'GET' | 'POST', path: string, body?: unknown): Promise<Response> {
+  try {
+    return await fetch(`/api/shop/brands/${BRAND_SLUG}/${path}`, {
+      method,
+      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  } catch {
+    throw new ApiError(0, null, '네트워크 연결을 확인해 주세요.')
+  }
+}
+
+async function memberError(res: Response, fallback: string): Promise<ApiError> {
+  const body = (await res.json().catch(() => null)) as { code?: string; message?: string } | null
+  const code = body?.code ?? null
+  return new ApiError(res.status, code, (code && MEMBER_ERRORS[code]) || body?.message || fallback)
+}
+
+async function signedIn(res: Response): Promise<Member> {
+  const data = (await res.json()) as { member: MemberResponse }
+  const member = toMember(data.member)
+  authStore.set(member)
+  return member
+}
+
+interface MemberOrderResponse {
+  order: OrderResponse
+  ordererPhone: string
+}
+
+export interface SignupInput {
+  loginId: string
+  password: string
+  name: string
+  phone: string
+  verificationToken: string
+  age14Agreed: boolean
+  termsAgreed: boolean
+  privacyAgreed: boolean
+  optionalAgreed: boolean
+  marketingAgreed: boolean
+  termsVersion: string
+  privacyVersion: string
+  gender?: string
+  ageRange?: string
+  birthday?: string
+  birthyear?: string
+}
+
+/** 일반 회원가입. 성공하면 바로 로그인 상태가 된다(회원 쿠키). */
+export async function signup(input: SignupInput): Promise<Member> {
+  const res = await memberApi('POST', 'customers/signup', input)
+  if (!res.ok) throw await memberError(res, '가입하지 못했어요. 잠시 후 다시 시도해 주세요.')
+  return signedIn(res)
+}
+
+/** 아이디·비밀번호 로그인 */
+export async function loginWithPassword(loginId: string, password: string): Promise<Member> {
+  if (!loginId.trim() || !password) throw new ApiError(400, null, '아이디와 비밀번호를 입력해 주세요.')
+  const res = await memberApi('POST', 'customers/login', { loginId: loginId.trim(), password })
+  if (!res.ok) throw await memberError(res, '로그인하지 못했어요. 잠시 후 다시 시도해 주세요.')
+  return signedIn(res)
+}
+
+/** 회원 쿠키로 내 정보. 로그인하지 않았거나 만료면 null, 서버·네트워크 오류는 예외. */
+export async function fetchMe(): Promise<Member | null> {
+  const res = await memberApi('GET', 'customers/me')
+  if (res.status === 401 || res.status === 403) return null
+  if (!res.ok) throw await memberError(res, '회원 정보를 불러오지 못했어요.')
+  return toMember((await res.json()) as MemberResponse)
+}
+
+/** 회원 주문(최근 50건). 로그인하지 않았으면 빈 목록. */
+export async function fetchMyOrders(): Promise<Order[]> {
+  const res = await memberApi('GET', 'customers/me/orders')
+  if (res.status === 401 || res.status === 403) return []
+  if (!res.ok) throw await memberError(res, '주문을 불러오지 못했어요.')
+  return ((await res.json()) as MemberOrderResponse[]).map((m) => {
+    // 본인 주문: 내 주문 화면이 진행 상태를 최신으로 다시 조회(주문번호+휴대폰)할 수 있게 휴대폰을 채운다
+    const order = fromOrderResponse(m.order)
+    return { ...order, form: { ...order.form, senderPhone: formatPhoneInput(m.ordererPhone) } }
+  })
 }
 
 /**

@@ -1,0 +1,286 @@
+package com.greenlink.shopcore.application.customerauth.service;
+
+import com.greenlink.shopcore.application.auth.port.SignupRateLimiter;
+import com.greenlink.shopcore.application.customerauth.dto.CustomerSession;
+import com.greenlink.shopcore.application.customerauth.dto.CustomerSignupCommand;
+import com.greenlink.shopcore.application.customerauth.port.CustomerPasswordHasher;
+import com.greenlink.shopcore.application.customerauth.port.CustomerTokenIssuer;
+import com.greenlink.shopcore.application.phoneverification.usecase.PhoneVerificationUseCase;
+import com.greenlink.shopcore.domain.brand.model.ShopBrand;
+import com.greenlink.shopcore.domain.brand.port.ShopBrandRepository;
+import com.greenlink.shopcore.domain.customer.model.MemberAccount;
+import com.greenlink.shopcore.domain.customer.model.MemberConsent;
+import com.greenlink.shopcore.domain.customer.model.MemberProfile;
+import com.greenlink.shopcore.domain.customer.model.ShopCustomer;
+import com.greenlink.shopcore.domain.customer.model.ShopCustomerType;
+import com.greenlink.shopcore.domain.customer.port.ShopCustomerRepository;
+import com.greenlink.shopcore.domain.order.port.ShopOrderRepository;
+import com.greenlink.shopcore.global.exception.ShopBusinessException;
+import com.greenlink.shopcore.global.exception.ShopErrorCode;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
+import org.springframework.dao.DataIntegrityViolationException;
+
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+
+@ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
+class CustomerAuthServiceTest {
+
+    private static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
+    private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 5, 10, 0);
+    private static final String PHONE = "01012345678";
+
+    @Mock ShopBrandRepository brandRepository;
+    @Mock ShopCustomerRepository customerRepository;
+    @Mock ShopOrderRepository orderRepository;
+    @Mock PhoneVerificationUseCase phoneVerification;
+    @Mock CustomerPasswordHasher passwordHasher;
+    @Mock CustomerTokenIssuer tokenIssuer;
+    @Mock SignupRateLimiter rateLimiter;
+
+    CustomerAuthService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new CustomerAuthService(brandRepository, customerRepository, orderRepository, phoneVerification,
+            passwordHasher, tokenIssuer, rateLimiter, Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE));
+        given(brandRepository.findBySlug("ai-flower")).willReturn(Optional.of(ShopBrand.of(1L, 7L, "AI flower", "ai-flower", null)));
+        given(rateLimiter.tryAcquire(any(), any())).willReturn(true);
+        given(customerRepository.findByBrandIdAndPhone(1L, PHONE)).willReturn(Optional.empty());
+        given(passwordHasher.hash("abcd1234")).willReturn("bcrypt-hash");
+        given(tokenIssuer.issueCustomer(any(), eq(1L))).willReturn("member-token");
+        given(customerRepository.saveMember(any())).willAnswer(inv -> {
+            ShopCustomer c = inv.getArgument(0);
+            return ShopCustomer.restore(c.getId() == null ? 30L : c.getId(), c.getBrandId(), c.getCompanyId(), c.getPhone(),
+                c.getName(), c.getType(), c.getMemo(), null, null, null, c.getCreatedAt(), c.getLastOrderAt())
+                .withAccount(c.getAccount());
+        });
+    }
+
+    private static CustomerSignupCommand command(boolean optional, String birthyear) {
+        return new CustomerSignupCommand(" Minsu01 ", "abcd1234", " 김민수 ", "010-1234-5678", "verify-token",
+            true, true, true, optional, true, "v1", "v1", "MALE", "30대", "0229", birthyear);
+    }
+
+    private ShopCustomer member(String hash) {
+        MemberAccount account = new MemberAccount("minsu01", hash, MemberProfile.EMPTY,
+            new MemberConsent("v1", "v1", NOW, null, false, null), NOW, 0, null);
+        return ShopCustomer.restore(30L, 1L, 7L, PHONE, "김민수", ShopCustomerType.MEMBER, null, null, null, null, NOW, null)
+            .withAccount(account);
+    }
+
+    @Test
+    void 같은_번호_고객이_없으면_새_회원을_만들고_토큰을_준다() {
+        CustomerSession session = service.signup("ai-flower", command(true, "1990"), "1.1.1.1");
+
+        assertThat(session.accessToken()).isEqualTo("member-token");
+        assertThat(session.member().loginId()).isEqualTo("minsu01");
+        ArgumentCaptor<ShopCustomer> saved = ArgumentCaptor.forClass(ShopCustomer.class);
+        verify(customerRepository).saveMember(saved.capture());
+        ShopCustomer c = saved.getValue();
+        assertThat(c.getType()).isEqualTo(ShopCustomerType.MEMBER);
+        assertThat(c.getName()).isEqualTo("김민수");
+        assertThat(c.getPhone()).isEqualTo(PHONE);
+        assertThat(c.getAccount().getPasswordHash()).isEqualTo("bcrypt-hash");
+        assertThat(c.getAccount().getProfile()).isEqualTo(new MemberProfile("MALE", "30대", "0229", "1990"));
+        assertThat(c.getAccount().getConsent().marketingAgreedAt()).isEqualTo(NOW);
+        verify(phoneVerification).consume(1L, PHONE, "verify-token");
+    }
+
+    @Test
+    void 같은_번호_비회원은_회원으로_전환한다() {
+        ShopCustomer guest = ShopCustomer.restore(12L, 1L, 7L, PHONE, "주문자", ShopCustomerType.GUEST, "메모", null, null,
+            null, NOW.minusDays(5), NOW.minusDays(1));
+        given(customerRepository.findByBrandIdAndPhone(1L, PHONE)).willReturn(Optional.of(guest));
+
+        service.signup("ai-flower", command(false, null), "1.1.1.1");
+
+        verify(customerRepository).saveMember(guest);
+        assertThat(guest.getType()).isEqualTo(ShopCustomerType.MEMBER);
+        assertThat(guest.getId()).isEqualTo(12L);
+        assertThat(guest.getAccount().getProfile()).isEqualTo(MemberProfile.EMPTY);
+    }
+
+    @Test
+    void 이미_회원인_번호는_인증_토큰을_쓰기_전에_거부한다() {
+        given(customerRepository.findByBrandIdAndPhone(1L, PHONE)).willReturn(Optional.of(member("h")));
+
+        assertThatThrownBy(() -> service.signup("ai-flower", command(false, null), "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_ALREADY_MEMBER);
+        verify(phoneVerification, never()).consume(any(), any(), any());
+        verify(customerRepository, never()).saveMember(any());
+    }
+
+    @Test
+    void 아이디가_겹치면_인증_토큰을_쓰기_전에_거부한다() {
+        given(customerRepository.existsByBrandIdAndLoginId(1L, "minsu01")).willReturn(true);
+
+        assertThatThrownBy(() -> service.signup("ai-flower", command(false, null), "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_LOGIN_ID_TAKEN);
+        verify(phoneVerification, never()).consume(any(), any(), any());
+    }
+
+    @Test
+    void 휴대폰_인증_토큰이_맞지_않으면_저장하지_않는다() {
+        doThrow(new ShopBusinessException(ShopErrorCode.PHONE_VERIFICATION_REQUIRED))
+            .when(phoneVerification).consume(1L, PHONE, "verify-token");
+
+        assertThatThrownBy(() -> service.signup("ai-flower", command(false, null), "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.PHONE_VERIFICATION_REQUIRED);
+        verify(customerRepository, never()).saveMember(any());
+    }
+
+    @Test
+    void 동시_가입_유니크_충돌은_가입_충돌_오류다() {
+        doThrow(new DataIntegrityViolationException("dup")).when(customerRepository).saveMember(any());
+
+        assertThatThrownBy(() -> service.signup("ai-flower", command(false, null), "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_SIGNUP_CONFLICT);
+    }
+
+    @Test
+    void 필수_동의나_형식이_틀리면_거부한다() {
+        List<CustomerSignupCommand> bad = List.of(
+            new CustomerSignupCommand("ab", "abcd1234", "김민수", PHONE, "t", true, true, true, false, false, "v1", "v1", null, null, null, null),
+            new CustomerSignupCommand("minsu01", "abcdefgh", "김민수", PHONE, "t", true, true, true, false, false, "v1", "v1", null, null, null, null),
+            new CustomerSignupCommand("minsu01", "abcd1234", " ", PHONE, "t", true, true, true, false, false, "v1", "v1", null, null, null, null),
+            new CustomerSignupCommand("minsu01", "abcd1234", "김민수", "0212345678", "t", true, true, true, false, false, "v1", "v1", null, null, null, null),
+            new CustomerSignupCommand("minsu01", "abcd1234", "김민수", PHONE, "t", false, true, true, false, false, "v1", "v1", null, null, null, null),
+            new CustomerSignupCommand("minsu01", "abcd1234", "김민수", PHONE, "t", true, true, false, false, false, "v1", "v1", null, null, null, null),
+            new CustomerSignupCommand("minsu01", "abcd1234", "김민수", PHONE, "t", true, true, true, false, false, "", "v1", null, null, null, null));
+        for (CustomerSignupCommand cmd : bad) {
+            assertThatThrownBy(() -> service.signup("ai-flower", cmd, "1.1.1.1"))
+                .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_SIGNUP_INVALID);
+        }
+        verify(phoneVerification, never()).consume(any(), any(), any());
+    }
+
+    @Test
+    void 선택_정보는_형식이_틀리면_거부하고_만_14세_미만_출생연도는_받지_않는다() {
+        LocalDate today = NOW.toLocalDate();
+        assertThat(CustomerAuthService.profileOf(command(true, "2012"), today).birthyear()).isEqualTo("2012");
+        assertThatThrownBy(() -> CustomerAuthService.profileOf(command(true, "2013"), today))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_SIGNUP_INVALID);
+        assertThatThrownBy(() -> CustomerAuthService.profileOf(
+                new CustomerSignupCommand("a", "b", "c", "d", "e", true, true, true, true, false, "v1", "v1", "X", null, null, null), today))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_SIGNUP_INVALID);
+        assertThatThrownBy(() -> CustomerAuthService.profileOf(
+                new CustomerSignupCommand("a", "b", "c", "d", "e", true, true, true, true, false, "v1", "v1", null, null, "0431", null), today))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_SIGNUP_INVALID);
+    }
+
+    @Test
+    void 선택_정보_동의가_없으면_선택_값이_틀려도_무시한다() {
+        CustomerSignupCommand cmd = new CustomerSignupCommand("minsu01", "abcd1234", "김민수", PHONE, "t", true, true, true,
+            false, false, "v1", "v1", "X", "?", "9999", "2025");
+
+        service.signup("ai-flower", cmd, "1.1.1.1");
+
+        ArgumentCaptor<ShopCustomer> saved = ArgumentCaptor.forClass(ShopCustomer.class);
+        verify(customerRepository).saveMember(saved.capture());
+        assertThat(saved.getValue().getAccount().getProfile()).isEqualTo(MemberProfile.EMPTY);
+        assertThat(saved.getValue().getAccount().getConsent().optionalAgreedAt()).isNull();
+    }
+
+    @Test
+    void 가입_한도를_넘으면_거부한다() {
+        given(rateLimiter.tryAcquire(SignupRateLimiter.Bucket.CUSTOMER_SIGNUP, "1.1.1.1")).willReturn(false);
+
+        assertThatThrownBy(() -> service.signup("ai-flower", command(false, null), "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_RATE_LIMITED);
+    }
+
+    @Test
+    void 로그인은_아이디를_소문자로_찾고_비밀번호가_맞으면_토큰을_준다() {
+        given(customerRepository.findByBrandIdAndLoginId(1L, "minsu01")).willReturn(Optional.of(member("h")));
+        given(passwordHasher.matches("abcd1234", "h")).willReturn(true);
+
+        CustomerSession session = service.login("ai-flower", " MINSU01 ", "abcd1234", "1.1.1.1");
+
+        assertThat(session.accessToken()).isEqualTo("member-token");
+        verify(tokenIssuer).issueCustomer(30L, 1L);
+        verify(customerRepository, never()).saveLoginState(any());
+    }
+
+    @Test
+    void 없는_아이디와_틀린_비밀번호는_같은_오류다() {
+        given(customerRepository.findByBrandIdAndLoginId(1L, "minsu01")).willReturn(Optional.of(member("h")));
+        given(passwordHasher.matches("wrong", "h")).willReturn(false);
+
+        assertThatThrownBy(() -> service.login("ai-flower", "nobody", "abcd1234", "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_LOGIN_FAILED);
+        verify(passwordHasher).matches("abcd1234", null);
+        assertThatThrownBy(() -> service.login("ai-flower", "minsu01", "wrong", "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_LOGIN_FAILED);
+        verify(customerRepository).saveLoginState(any());
+    }
+
+    @Test
+    void 다섯_번째로_틀리면_잠기고_잠긴_동안은_맞는_비밀번호도_거부한다() {
+        ShopCustomer m = member("h");
+        for (int i = 0; i < 4; i++) {
+            m.getAccount().recordLoginFailure(NOW);
+        }
+        given(customerRepository.findByBrandIdAndLoginId(1L, "minsu01")).willReturn(Optional.of(m));
+        given(passwordHasher.matches("wrong", "h")).willReturn(false);
+        given(passwordHasher.matches("abcd1234", "h")).willReturn(true);
+
+        assertThatThrownBy(() -> service.login("ai-flower", "minsu01", "wrong", "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_LOCKED);
+        assertThatThrownBy(() -> service.login("ai-flower", "minsu01", "abcd1234", "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_LOCKED);
+        verify(tokenIssuer, never()).issueCustomer(any(), any());
+    }
+
+    @Test
+    void 내_정보는_토큰_브랜드가_경로_브랜드와_같은_회원만() {
+        given(customerRepository.findByIdAndBrandId(30L, 1L)).willReturn(Optional.of(member("h")));
+
+        assertThat(service.me("ai-flower", 30L, 1L).loginId()).isEqualTo("minsu01");
+        assertThatThrownBy(() -> service.me("ai-flower", 30L, 2L))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_UNAUTHORIZED);
+        assertThatThrownBy(() -> service.me("ai-flower", 31L, 1L))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_UNAUTHORIZED);
+    }
+
+    @Test
+    void 내_주문은_회원_고객의_최근_주문이다() {
+        given(customerRepository.findByIdAndBrandId(30L, 1L)).willReturn(Optional.of(member("h")));
+
+        service.myOrders("ai-flower", 30L, 1L);
+
+        verify(orderRepository).findRecentByCustomer(1L, 30L, CustomerAuthService.MY_ORDERS_LIMIT);
+    }
+
+    @Test
+    void 비회원_고객_id로는_내_정보를_볼_수_없다() {
+        given(customerRepository.findByIdAndBrandId(12L, 1L)).willReturn(Optional.of(
+            ShopCustomer.restore(12L, 1L, 7L, PHONE, "주문자", ShopCustomerType.GUEST, null, null, null, null, NOW, NOW)));
+
+        assertThatThrownBy(() -> service.me("ai-flower", 12L, 1L))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_UNAUTHORIZED);
+        verify(orderRepository, never()).findRecentByCustomer(any(), any(), org.mockito.ArgumentMatchers.anyInt());
+    }
+}
