@@ -259,6 +259,11 @@ export default function OnurimApplicationsPage() {
                   <p className="text-xs text-gray-500">
                     희망 유형은 참고용이며 여기서 선택한 유형이 최종 적용됩니다. 발주사로 승인하면 팩스·계좌·지역 정보는 반영되지 않습니다.
                   </p>
+                  {approveType !== 'VENDOR' && (
+                    <p className="text-xs text-green-700">
+                      발주사·수발주사로 승인하면 &apos;shop 대리 발주&apos;가 함께 켜집니다. (업체 계정관리 &gt; 기능 허용에서 끌 수 있어요)
+                    </p>
+                  )}
                 </div>
               )}
 
