@@ -1,5 +1,8 @@
+import { eventKindLabel } from '@/lib/event'
 import { formatScheduledAt, isValidPhone } from '@/lib/format'
+import { NOTICE_TEXT } from '@/lib/privacyNotice'
 import type { EventInfo, EventKind, SenderInfo, SlotKey } from '@/types/wreath'
+import { POINT_RATE } from '@/lib/points'
 
 export interface ChatMessage {
   role: 'ai' | 'user'
@@ -13,10 +16,12 @@ export type ChatStep =
   | { type: 'kind' }
   | { type: 'asking'; slot: SlotKey; back: boolean }
   | { type: 'login' }
+  | { type: 'notice' }
   | { type: 'sender'; field: SenderField; back: boolean }
   | { type: 'summary' }
 
-export const SLOT_ORDER: SlotKey[] = ['venueName', 'region', 'scheduledAt', 'targetName']
+// 온우림 발주 필수값(장소 이름·지역·주소·일시·받는 분)은 건너뛸 수 없다. 대상(고인·주인공)만 선택
+export const SLOT_ORDER: SlotKey[] = ['venueName', 'region', 'address', 'scheduledAt', 'targetName', 'receiverName']
 export const SKIPPABLE_SLOTS: SlotKey[] = ['targetName']
 
 export function isFilled(slot: SlotKey, event: EventInfo): boolean {
@@ -25,10 +30,14 @@ export function isFilled(slot: SlotKey, event: EventInfo): boolean {
       return !!event.venueName.trim()
     case 'region':
       return !!event.sido && !!event.sigungu
+    case 'address':
+      return !!event.address.trim()
     case 'scheduledAt':
       return !!event.scheduledAt
     case 'targetName':
       return !!event.targetName.trim()
+    case 'receiverName':
+      return !!(event.receiverName ?? '').trim()
   }
 }
 
@@ -42,6 +51,10 @@ export function slotLabel(slot: SlotKey, kind: EventKind): string {
       return kind === 'FUNERAL' ? '장례식장' : '행사 장소'
     case 'region':
       return '배송 지역'
+    case 'address':
+      return '배송 주소'
+    case 'receiverName':
+      return '받는 분'
     case 'scheduledAt':
       return kind === 'FUNERAL' ? '발인·조문 일시' : '행사 일시'
     case 'targetName':
@@ -55,6 +68,10 @@ export function slotValue(slot: SlotKey, event: EventInfo): string {
       return event.venueName
     case 'region':
       return event.sido && event.sigungu ? `${event.sido} ${event.sigungu}` : ''
+    case 'address':
+      return event.address
+    case 'receiverName':
+      return event.receiverName ?? ''
     case 'scheduledAt':
       return formatScheduledAt(event.scheduledAt)
     case 'targetName':
@@ -72,6 +89,14 @@ export function questionFor(slot: SlotKey, event: EventInfo): string {
       return event.venueName.trim()
         ? `'${event.venueName.trim()}'은(는) 어느 지역에 있나요?`
         : '화환을 보낼 지역을 골라 주세요.'
+    case 'address':
+      return event.venueName.trim()
+        ? `'${event.venueName.trim()}' 주소를 알려 주세요. 꽃집이 배송할 때 써요.`
+        : '화환을 배송할 주소를 알려 주세요.'
+    case 'receiverName':
+      if (event.kind === 'FUNERAL') return '화환을 받으실 분(상주) 성함을 알려 주세요.'
+      if (event.kind === 'WEDDING') return '화환을 받으실 분(혼주 또는 신랑·신부) 성함을 알려 주세요.'
+      return '화환을 받으실 분 성함을 알려 주세요.'
     case 'scheduledAt':
       if (event.scheduleCandidates.length > 0) {
         return '일정이 여러 개 보여요. 화환이 도착해야 하는 시간은 언제인가요?'
@@ -86,8 +111,7 @@ export function questionFor(slot: SlotKey, event: EventInfo): string {
   }
 }
 
-export const LOGIN_QUESTION =
-  '로그인하면 보내는 분 정보가 자동으로 채워지고, 이전 주문 확인과 포인트 적립(주문금액의 1%)도 돼요. 로그인할까요?'
+export const LOGIN_QUESTION = `로그인하면 보내는 분 정보가 자동으로 채워지고, 이전 주문 확인과 포인트 적립(주문금액의 ${POINT_RATE * 100}%)도 돼요. 로그인할까요?`
 
 export function senderQuestion(field: SenderField): string {
   return field === 'senderName'
@@ -104,10 +128,12 @@ export function nextStep(
   skipped: SlotKey[],
   sender: SenderInfo,
   loginAsked: boolean,
+  noticeAcked: boolean,
 ): { step: ChatStep; text: string } {
   const slot = nextSlot(event, skipped)
   if (slot) return { step: { type: 'asking', slot, back: false }, text: questionFor(slot, event) }
   if (!loginAsked) return { step: { type: 'login' }, text: LOGIN_QUESTION }
+  if (!noticeAcked) return { step: { type: 'notice' }, text: NOTICE_TEXT }
   if (!sender.name.trim()) {
     return { step: { type: 'sender', field: 'senderName', back: false }, text: senderQuestion('senderName') }
   }
@@ -125,9 +151,20 @@ export interface ChatSeed {
   step: ChatStep
 }
 
-export function initChat(event: EventInfo, sender: SenderInfo, loginAsked: boolean): ChatSeed {
+export function initChat(event: EventInfo, sender: SenderInfo, loginAsked: boolean, noticeAcked: boolean): ChatSeed {
   const filled = SLOT_ORDER.filter((slot) => isFilled(slot, event))
   const hasHint = filled.length > 0 || event.scheduleCandidates.length > 0
+
+  if (!hasHint && event.kindPreset) {
+    const next = nextStep(event, [], sender, loginAsked, noticeAcked)
+    return {
+      messages: [
+        { role: 'ai', text: `${eventKindLabel(event.kind)} 화환을 보내실 곳과 일시를 여쭤볼게요.` },
+        { role: 'ai', text: next.text },
+      ],
+      step: next.step,
+    }
+  }
 
   if (!hasHint) {
     return {
@@ -148,7 +185,7 @@ export function initChat(event: EventInfo, sender: SenderInfo, loginAsked: boole
     })),
   ]
 
-  const next = nextStep(event, [], sender, loginAsked)
+  const next = nextStep(event, [], sender, loginAsked, noticeAcked)
   if (next.step.type === 'asking') {
     const missing = SLOT_ORDER.filter((slot) => !isFilled(slot, event)).map((slot) => slotLabel(slot, event.kind))
     messages.push({ role: 'ai', text: `읽지 못한 항목이 있어요: ${missing.join(', ')}. 하나씩 여쭤볼게요.` })

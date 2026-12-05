@@ -13,7 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { createBrand, deleteBrand, fetchBrands, renameBrand } from '@/lib/api/brandApi'
+import { createBrand, deleteBrand, fetchBrands, renameBrand, updateBrandSlug } from '@/lib/api/brandApi'
 import { fetchCompanies } from '@/lib/api/shopAdminApi'
 import { useSession } from '@/lib/useSession'
 import type { Brand, CompanyOption } from '@/types/brand'
@@ -36,6 +36,8 @@ export default function BrandsPage() {
   const [newCompany, setNewCompany] = useState('')
   const [editingId, setEditingId] = useState<number | null>(null)
   const [editName, setEditName] = useState('')
+  const [slugEditingId, setSlugEditingId] = useState<number | null>(null)
+  const [editSlug, setEditSlug] = useState('')
 
   useEffect(() => {
     if (!isSuper) return
@@ -111,6 +113,16 @@ export default function BrandsPage() {
     }
     const ok = await run(async () => { await renameBrand(id, name) }, '이름을 변경하지 못했습니다.')
     if (ok) setEditingId(null)
+  }
+
+  async function handleSlug(id: number) {
+    const slug = editSlug.trim()
+    if (!slug) {
+      setActionError('주소(slug)를 입력하세요.')
+      return
+    }
+    const ok = await run(async () => { await updateBrandSlug(id, slug) }, '주소를 변경하지 못했습니다.')
+    if (ok) setSlugEditingId(null)
   }
 
   async function handleDelete(brand: Brand) {
@@ -189,6 +201,7 @@ export default function BrandsPage() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>브랜드</TableHead>
+                    <TableHead>주소(slug)</TableHead>
                     {isSuper && <TableHead>회사</TableHead>}
                     <TableHead className="text-right">동작</TableHead>
                   </TableRow>
@@ -210,6 +223,50 @@ export default function BrandsPage() {
                           />
                         ) : (
                           <span className="font-medium">{brand.name}</span>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        {slugEditingId === brand.id ? (
+                          <div className="flex items-center gap-1">
+                            <Input
+                              className="w-40"
+                              aria-label="브랜드 주소 수정"
+                              placeholder="예: ai-flower"
+                              maxLength={50}
+                              value={editSlug}
+                              disabled={busy}
+                              autoFocus
+                              onChange={(e) => { setEditSlug(e.target.value); setActionError('') }}
+                              onKeyDown={(e) => e.key === 'Enter' && handleSlug(brand.id)}
+                            />
+                            <Button size="sm" disabled={busy} onClick={() => handleSlug(brand.id)}>저장</Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              disabled={busy}
+                              onClick={() => { setSlugEditingId(null); setActionError('') }}
+                            >
+                              취소
+                            </Button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-2">
+                            <span className={brand.slug ? 'font-mono text-sm' : 'text-xs text-gray-400'}>
+                              {brand.slug ?? '미설정'}
+                            </span>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              disabled={busy}
+                              onClick={() => {
+                                setSlugEditingId(brand.id)
+                                setEditSlug(brand.slug ?? '')
+                                setActionError('')
+                              }}
+                            >
+                              수정
+                            </Button>
+                          </div>
                         )}
                       </TableCell>
                       {isSuper && <TableCell className="whitespace-nowrap">{companyName(brand.companyId)}</TableCell>}

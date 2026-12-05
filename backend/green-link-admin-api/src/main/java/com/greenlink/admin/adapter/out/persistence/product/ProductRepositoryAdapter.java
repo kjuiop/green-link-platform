@@ -7,6 +7,7 @@ import com.querydsl.core.BooleanBuilder;
 import com.querydsl.core.Tuple;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 
@@ -54,24 +55,32 @@ public class ProductRepositoryAdapter implements ProductRepository {
     }
 
     @Override
+    public List<Product> findAllEnabledByCompanyId(Long companyId) {
+        return jpaRepository.findAllEnabledByCompanyId(companyId).stream()
+                .map(ProductJpaEntity::toDomain).toList();
+    }
+
+    @Override
     public List<Long> findBaseProductIdsByCompanyId(Long companyId) {
         return jpaRepository.findBaseProductIdsByCompanyId(companyId);
     }
 
     @Override
-    public void delete(Long id) {
-        jpaRepository.deleteById(id);
+    public List<Product> findAllOwnedIncludingDeletedAfterId(long afterId, int limit) {
+        return jpaRepository.findOwnedIncludingDeletedAfterId(afterId, PageRequest.of(0, limit))
+                .stream().map(ProductJpaEntity::toDomain).toList();
     }
 
     @Override
-    public void deleteAllByBaseProductId(Long baseProductId) {
-        jpaRepository.deleteAllByBaseProductId(baseProductId);
+    public List<Product> findDeletedBaseCopiesByCompanyId(Long companyId) {
+        return jpaRepository.findDeletedBaseCopiesByCompanyId(companyId).stream().map(ProductJpaEntity::toDomain).toList();
     }
 
     @Override
     public List<VendorMatch> findVendorMatches(ProductCategory category, Long baseProductId, String keyword) {
         BooleanBuilder where = new BooleanBuilder();
         where.and(productJpaEntity.enabled.isTrue());
+        where.and(productJpaEntity.isDeleted.isFalse());
         where.and(productJpaEntity.companyId.isNotNull());
         if (category != null) where.and(productJpaEntity.category.eq(category));
         if (baseProductId != null) where.and(productJpaEntity.baseProductId.eq(baseProductId));

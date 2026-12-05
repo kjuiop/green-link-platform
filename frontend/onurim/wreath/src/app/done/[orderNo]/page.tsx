@@ -45,9 +45,9 @@ export default function DonePage({ params }: { params: Promise<{ orderNo: string
       <main className="flex-1 space-y-5 px-5 py-8 lg:space-y-8 lg:py-14">
         <div className="flex flex-col items-center gap-2 text-center">
           <CircleCheck className="size-12 text-brand-600 lg:size-16" aria-hidden />
-          <h1 className="text-xl font-bold lg:text-3xl">주문이 접수됐어요</h1>
+          <h1 className="text-xl font-bold lg:text-3xl">주문서가 저장됐어요</h1>
           <p className="text-sm text-gray-500 lg:text-base">
-            꽃집이 확인하면 연락드려요. 배송이 끝나면 사진을 보내드려요.
+            결제 연동 후 꽃집에 전달돼요. 배송이 끝나면 보내는 분 휴대폰으로 사진을 보내드려요.
           </p>
         </div>
         <OrderSummary order={order} />

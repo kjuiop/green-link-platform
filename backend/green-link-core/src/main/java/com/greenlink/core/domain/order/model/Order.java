@@ -53,6 +53,8 @@ public class Order {
     private Long createdByAdminId;
     private Long updatedByAdminId;
     private boolean isDeleted;
+    private Long customerOrderId;
+    private Long coupangOrderId;
 
     private Order() {}
 
@@ -359,6 +361,14 @@ public class Order {
     public String getProductName() { return productName; }
     public int getQuantity() { return quantity; }
     public long getAmount() { return amount; }
+    public void assignSource(Long customerOrderId, Long coupangOrderId) {
+        this.customerOrderId = customerOrderId;
+        this.coupangOrderId = coupangOrderId;
+    }
+
+    public Long getCustomerOrderId() { return customerOrderId; }
+    public Long getCoupangOrderId() { return coupangOrderId; }
+
     public void assignVendorFee(Long vendorFee) {
         if (vendorFee != null && vendorFee < 0) {
             throw new IllegalArgumentException("수수료는 0 이상이어야 합니다.");

@@ -9,6 +9,7 @@ export interface RegionDto {
 
 export interface Vendor {
   id: string
+  companyId?: number
   name: string
   businessNumber?: string
   faxNumber?: string

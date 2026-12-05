@@ -79,6 +79,20 @@ public class BrandManagementService implements BrandManagementUseCase {
     }
 
     @Override
+    public ShopBrand updateSlug(ManagementActor actor, Long brandId, String slug) {
+        ShopBrand brand = find(brandId);
+        guard.requireCanManage(actor, brand.getCompanyId());
+        String normalized = ShopBrand.normalizeSlug(slug);
+        if (!normalized.equals(brand.getSlug())) {
+            if (brandRepository.existsBySlug(normalized)) {
+                throw new ShopBusinessException(ShopErrorCode.BRAND_SLUG_DUPLICATED);
+            }
+            brand.changeSlug(normalized);
+        }
+        return brandRepository.save(brand);
+    }
+
+    @Override
     public void delete(ManagementActor actor, Long brandId) {
         ShopBrand brand = find(brandId);
         guard.requireCanManage(actor, brand.getCompanyId());

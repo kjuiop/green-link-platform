@@ -32,7 +32,8 @@ export function sumEarned(member: Member, sessionOrders: Order[]): number {
 export function useMyOrders(): Order[] {
   const member = useMember()
   const orders = useOrders()
-  return useMemo(() => (member ? mergeMemberOrders(member, orders) : []), [member, orders])
+  // 로그인 전에는 이 브라우저에서 한 주문(카카오 로그인 연동 후에는 회원 주문 전체)
+  return useMemo(() => (member ? mergeMemberOrders(member, orders) : orders), [member, orders])
 }
 
 export function usePointBalance(): number {

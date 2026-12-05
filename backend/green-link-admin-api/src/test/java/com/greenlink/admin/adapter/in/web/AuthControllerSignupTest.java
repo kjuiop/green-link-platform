@@ -55,7 +55,7 @@ class AuthControllerSignupTest {
     }
 
     private VendorResult vendor() {
-        return new VendorResult(10L, "꽃집", null, null, null, "홍길동", "010-1234-5678", null, null, null,
+        return new VendorResult(10L, 5L, "꽃집", null, null, null, "홍길동", "010-1234-5678", null, null, null,
                 "vendor01", "PENDING", null, "VENDOR", List.of(), List.of(), null, null, null, null, null, null);
     }
 

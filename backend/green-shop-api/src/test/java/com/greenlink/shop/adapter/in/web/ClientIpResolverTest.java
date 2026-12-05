@@ -40,4 +40,37 @@ class ClientIpResolverTest {
 
         assertThat(new ClientIpResolver("").resolve(r)).isEqualTo("10.0.0.1");
     }
+
+    private static final String UUID = "0f8fad5b-d9cb-469f-a165-70867728950e";
+
+    @Test
+    void 시크릿이_맞고_UUID면_세션_사용자_키를_돌려준다() {
+        MockHttpServletRequest r = request();
+        r.addHeader("X-Shop-Client-Session", " " + UUID + " ");
+        r.addHeader("X-Shop-Proxy-Secret", "s3cret");
+
+        assertThat(new ClientIpResolver("s3cret").userKey(r)).isEqualTo("session:" + UUID);
+    }
+
+    @Test
+    void 시크릿이_틀리거나_없거나_UUID가_아니면_사용자_키가_없다() {
+        MockHttpServletRequest wrongSecret = request();
+        wrongSecret.addHeader("X-Shop-Client-Session", UUID);
+        wrongSecret.addHeader("X-Shop-Proxy-Secret", "wrong");
+        assertThat(new ClientIpResolver("s3cret").userKey(wrongSecret)).isNull();
+
+        MockHttpServletRequest noSecretConfigured = request();
+        noSecretConfigured.addHeader("X-Shop-Client-Session", UUID);
+        noSecretConfigured.addHeader("X-Shop-Proxy-Secret", "");
+        assertThat(new ClientIpResolver("").userKey(noSecretConfigured)).isNull();
+
+        MockHttpServletRequest notUuid = request();
+        notUuid.addHeader("X-Shop-Client-Session", "member:1");
+        notUuid.addHeader("X-Shop-Proxy-Secret", "s3cret");
+        assertThat(new ClientIpResolver("s3cret").userKey(notUuid)).isNull();
+
+        MockHttpServletRequest missing = request();
+        missing.addHeader("X-Shop-Proxy-Secret", "s3cret");
+        assertThat(new ClientIpResolver("s3cret").userKey(missing)).isNull();
+    }
 }

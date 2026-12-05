@@ -5,6 +5,8 @@ import com.greenlink.core.domain.product.model.Product;
 import com.greenlink.core.domain.product.model.ProductCategory;
 import jakarta.persistence.*;
 
+import java.time.LocalDateTime;
+
 @Entity
 @Table(name = "products")
 public class ProductJpaEntity extends BaseJpaEntity {
@@ -38,6 +40,12 @@ public class ProductJpaEntity extends BaseJpaEntity {
     @Column(length = 20)
     private ProductCategory category;
 
+    @Column(name = "is_deleted", nullable = false, columnDefinition = "TINYINT(1) DEFAULT 0")
+    private boolean isDeleted;
+
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
+
     protected ProductJpaEntity() {}
 
     public static ProductJpaEntity from(Product product) {
@@ -51,11 +59,14 @@ public class ProductJpaEntity extends BaseJpaEntity {
         e.sortOrder = product.getSortOrder();
         e.enabled = product.isEnabled();
         e.category = product.getCategory();
+        e.isDeleted = product.isDeleted();
+        e.deletedAt = product.getDeletedAt();
         return e;
     }
 
     public Product toDomain() {
         return Product.of(id, companyId, baseProductId, name, price, memo,
-                getCreatedAt() != null ? getCreatedAt().toString() : null, sortOrder, enabled, category);
+                getCreatedAt() != null ? getCreatedAt().toString() : null, sortOrder, enabled, category,
+                isDeleted, deletedAt);
     }
 }

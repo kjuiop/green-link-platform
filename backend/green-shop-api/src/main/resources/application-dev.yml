@@ -1,3 +1,7 @@
+shop:
+  order:
+    test-payment-enabled: true
+
 spring:
   jpa:
     hibernate:

@@ -1,0 +1,61 @@
+package com.greenlink.shop.adapter.in.web;
+
+import com.greenlink.shop.adapter.in.web.dto.AdminCustomerDetailResponse;
+import com.greenlink.shop.adapter.in.web.dto.AdminCustomerListResponse;
+import com.greenlink.shop.adapter.in.web.dto.UpdateCustomerMemoRequest;
+import com.greenlink.shop.security.ShopPrincipal;
+import com.greenlink.shopcore.application.customer.usecase.ShopCustomerManagementUseCase;
+import com.greenlink.shopcore.domain.customer.model.ShopCustomerType;
+import jakarta.validation.Valid;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.time.Clock;
+import java.time.LocalDateTime;
+
+/** 고객 관리 — 슈퍼·파트너·브랜드 관리자 공용(브랜드 접근 규칙은 주문 관리와 같다). */
+@RestController
+@RequestMapping("/api/brands/{brandId}/customers")
+public class ShopAdminCustomerController {
+
+    private final ShopCustomerManagementUseCase customerUseCase;
+    private final Clock clock;
+
+    public ShopAdminCustomerController(ShopCustomerManagementUseCase customerUseCase, Clock clock) {
+        this.customerUseCase = customerUseCase;
+        this.clock = clock;
+    }
+
+    @GetMapping
+    public AdminCustomerListResponse list(@PathVariable Long brandId,
+                                          @RequestParam(required = false) String keyword,
+                                          @RequestParam(required = false) ShopCustomerType type,
+                                          @RequestParam(defaultValue = "0") int page,
+                                          @RequestParam(defaultValue = "20") int size,
+                                          @AuthenticationPrincipal ShopPrincipal principal) {
+        return AdminCustomerListResponse.from(
+            customerUseCase.list(principal.toActor(), brandId, keyword, type, page, size));
+    }
+
+    @GetMapping("/{customerId}")
+    public AdminCustomerDetailResponse get(@PathVariable Long brandId, @PathVariable Long customerId,
+                                           @AuthenticationPrincipal ShopPrincipal principal) {
+        return AdminCustomerDetailResponse.from(customerUseCase.get(principal.toActor(), brandId, customerId),
+            LocalDateTime.now(clock));
+    }
+
+    @PutMapping("/{customerId}/memo")
+    public AdminCustomerDetailResponse updateMemo(@PathVariable Long brandId, @PathVariable Long customerId,
+                                                  @Valid @RequestBody UpdateCustomerMemoRequest request,
+                                                  @AuthenticationPrincipal ShopPrincipal principal) {
+        return AdminCustomerDetailResponse.from(
+            customerUseCase.updateMemo(principal.toActor(), brandId, customerId, request.memo()),
+            LocalDateTime.now(clock));
+    }
+}

@@ -109,7 +109,7 @@ function AdminsContent() {
   const searchParams = useSearchParams()
   const isSuper = session?.role === 'SUPER_ADMIN'
 
-  const [filter, setFilter] = useState<Filter>('PENDING')
+  const [filter, setFilter] = useState<Filter>('ALL')
   const [companyFilter, setCompanyFilter] = useState(() => searchParams.get('companyId') ?? '')
   const [companies, setCompanies] = useState<CompanyOption[]>([])
   const [brands, setBrands] = useState<Brand[]>([])

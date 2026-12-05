@@ -88,7 +88,7 @@ function OrderActions({ order, busy, onHoldToggle }: {
         {order.status === 'PENDING' ? '보류' : '보류 해제'}
       </Button>
       {order.channel === 'COUPANG' && order.coupangMeta && (
-        <Link href={`/orders/new?coupangOrderId=${order.id}`}>
+        <Link href={`/orders/new?customerOrderId=${order.id}`}>
           <Button size="sm" className="bg-green-700 hover:bg-green-800">발주서 작성·승인</Button>
         </Link>
       )}

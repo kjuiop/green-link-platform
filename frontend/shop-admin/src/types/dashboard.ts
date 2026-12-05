@@ -1,20 +1,17 @@
-export type RecentOrderStatus = '신규' | '발주대기' | '배송중' | '완료' | '취소'
+import type { AdminOrderRow } from '@/types/order'
 
-export interface RecentOrder {
-  id: number
-  orderNo: string
-  customerName: string
-  productName: string
-  amount: number
-  status: RecentOrderStatus
-  orderedAt: string
-}
-
+/** 운영자 대시보드(한 브랜드). attention = orderFailed + rejectedOrCancelled + delayed */
 export interface DashboardSummary {
-  scopeLabel: string
-  shopOpen: boolean
-  newOrders: number
-  pendingOrders: number
-  productCount: number
-  recentOrders: RecentOrder[]
+  todayOrders: number
+  todayPaidAmount: number
+  attention: number
+  orderFailed: number
+  rejectedOrCancelled: number
+  delayed: number
+  paymentPending: number
+  waiting: number
+  preparing: number
+  exposedProducts: number
+  reverseMarginProducts: number
+  recentOrders: AdminOrderRow[]
 }

@@ -27,27 +27,22 @@ public class BaseProductRepositoryAdapter implements BaseProductRepository {
 
     @Override
     public Optional<BaseProduct> findById(Long id) {
-        return jpaRepository.findById(id).map(BaseProductJpaEntity::toDomain);
+        return jpaRepository.findActiveById(id).map(BaseProductJpaEntity::toDomain);
     }
 
     @Override
     public Page<BaseProduct> findAll(Pageable pageable) {
-        return jpaRepository.findAll(pageable).map(BaseProductJpaEntity::toDomain);
+        return jpaRepository.findAllActive(pageable).map(BaseProductJpaEntity::toDomain);
     }
 
     @Override
     public List<BaseProduct> findAll() {
-        return jpaRepository.findAll(Sort.by("sortOrder").ascending().and(Sort.by("id").ascending()))
+        return jpaRepository.findAllActive(Sort.by("sortOrder").ascending().and(Sort.by("id").ascending()))
                 .stream().map(BaseProductJpaEntity::toDomain).toList();
     }
 
     @Override
     public List<BaseProduct> findAllByIdIn(Collection<Long> ids) {
-        return jpaRepository.findAllById(ids).stream().map(BaseProductJpaEntity::toDomain).toList();
-    }
-
-    @Override
-    public void delete(Long id) {
-        jpaRepository.deleteById(id);
+        return jpaRepository.findAllActiveByIdIn(ids).stream().map(BaseProductJpaEntity::toDomain).toList();
     }
 }

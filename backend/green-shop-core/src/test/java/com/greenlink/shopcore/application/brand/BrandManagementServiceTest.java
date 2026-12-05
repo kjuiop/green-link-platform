@@ -210,4 +210,54 @@ class BrandManagementServiceTest {
         verify(brandRepository).save(b);
         verify(brandMemberRepository).unassignAllByBrandId(100L, NOW);
     }
+
+    @Test
+    void 슬러그를_설정하면_정규화되어_저장된다() {
+        partnerIsApproved();
+        ShopBrand b = brand(100L, 7L, "A");
+        given(brandRepository.findById(100L)).willReturn(Optional.of(b));
+        given(brandRepository.existsBySlug("ai-flower")).willReturn(false);
+        given(brandRepository.save(b)).willReturn(b);
+
+        assertThat(service.updateSlug(PARTNER, 100L, " AI-Flower ").getSlug()).isEqualTo("ai-flower");
+    }
+
+    @Test
+    void 이미_쓰는_슬러그는_거부된다() {
+        partnerIsApproved();
+        given(brandRepository.findById(100L)).willReturn(Optional.of(brand(100L, 7L, "A")));
+        given(brandRepository.existsBySlug("ai-flower")).willReturn(true);
+
+        assertCode(() -> service.updateSlug(PARTNER, 100L, "ai-flower"), ShopErrorCode.BRAND_SLUG_DUPLICATED);
+        verify(brandRepository, never()).save(any());
+    }
+
+    @Test
+    void 같은_슬러그로_다시_저장해도_중복으로_취급하지_않는다() {
+        partnerIsApproved();
+        ShopBrand b = ShopBrand.of(100L, 7L, "A", "ai-flower", null);
+        given(brandRepository.findById(100L)).willReturn(Optional.of(b));
+        given(brandRepository.save(b)).willReturn(b);
+
+        service.updateSlug(PARTNER, 100L, "ai-flower");
+
+        verify(brandRepository, never()).existsBySlug(any());
+    }
+
+    @Test
+    void 다른_회사_브랜드의_슬러그는_바꿀_수_없다() {
+        partnerIsApproved();
+        given(brandRepository.findById(200L)).willReturn(Optional.of(brand(200L, 8L, "타사")));
+
+        assertCode(() -> service.updateSlug(PARTNER, 200L, "other-shop"), ShopErrorCode.ACCESS_MANAGE_FORBIDDEN);
+        verify(brandRepository, never()).save(any());
+    }
+
+    @Test
+    void 슬러그_형식이_틀리면_거부된다() {
+        partnerIsApproved();
+        given(brandRepository.findById(100L)).willReturn(Optional.of(brand(100L, 7L, "A")));
+
+        assertCode(() -> service.updateSlug(PARTNER, 100L, "a"), ShopErrorCode.BRAND_SLUG_INVALID);
+    }
 }

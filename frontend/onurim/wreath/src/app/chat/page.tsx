@@ -6,12 +6,13 @@ import { PencilLine } from 'lucide-react'
 import { StepHeader } from '@/components/Header'
 import { DraftGate } from '@/components/DraftGate'
 import { ChatBubble } from '@/components/chat/ChatBubble'
-import { KindAnswer, LoginAnswer, PhoneAnswer, RegionAnswer, ScheduleAnswer, TextAnswer } from '@/components/chat/AnswerInputs'
+import { KindAnswer, LoginAnswer, NoticeAnswer, PhoneAnswer, PlaceAnswer, RegionAnswer, ScheduleAnswer, TextAnswer } from '@/components/chat/AnswerInputs'
 import { EventSummaryCard } from '@/components/chat/EventSummaryCard'
 import {
   KIND_QUESTION,
   SUMMARY_MESSAGE,
   initChat,
+  nextSlot,
   isSenderFilled,
   nextStep,
   questionFor,
@@ -22,7 +23,9 @@ import {
 } from '@/lib/conversation'
 import { useMember } from '@/lib/auth/authStore'
 import { draftStore, patchDraft } from '@/lib/draft/draftStore'
-import { computeMissing, eventKindLabel } from '@/lib/event'
+import { logMessages, logNoticeAck } from '@/lib/conversationLog'
+import { NOTICE_ACK_LABEL, NOTICE_TEXT, NOTICE_VERSION } from '@/lib/privacyNotice'
+import { computeMissing, eventKindLabel, suggestedReceiver } from '@/lib/event'
 import { formatScheduledAt } from '@/lib/format'
 import type { EventInfo, EventKind, Member, SenderInfo, SlotKey } from '@/types/wreath'
 
@@ -33,6 +36,7 @@ interface ChatState {
   skipped: SlotKey[]
   sender: SenderInfo
   loginAsked: boolean
+  noticeAcked: boolean
 }
 
 interface ChatInit {
@@ -48,24 +52,28 @@ type Action =
   | { type: 'editKind' }
   | { type: 'login'; member: Member }
   | { type: 'guest' }
+  | { type: 'ackNotice' }
   | { type: 'sender'; field: SenderField; value: string }
   | { type: 'editSender'; field: SenderField }
 
-function init({ event, member }: ChatInit): ChatState {
+function init({ event: initial, member }: ChatInit): ChatState {
+  // 읽은 상주·혼주가 있으면 받는 분으로 미리 채운다(없으면 대화에서 묻는다)
+  const event = { ...initial, receiverName: initial.receiverName || suggestedReceiver(initial) }
   const saved = draftStore.getSnapshot().sender
   const base: SenderInfo = saved ?? { name: '', phone: '' }
   const sender: SenderInfo = member
     ? { name: base.name || member.name, phone: base.phone || (member.phone ?? '') }
     : base
   const loginAsked = !!member || isSenderFilled(sender)
-  return { event, skipped: [], sender, loginAsked, ...initChat(event, sender, loginAsked) }
+  const noticeAcked = !!draftStore.getSnapshot().noticeAckAt
+  return { event, skipped: [], sender, loginAsked, noticeAcked, ...initChat(event, sender, loginAsked, noticeAcked) }
 }
 
 function advance(
-  base: Pick<ChatState, 'event' | 'skipped' | 'sender' | 'loginAsked'>,
+  base: Pick<ChatState, 'event' | 'skipped' | 'sender' | 'loginAsked' | 'noticeAcked'>,
   messages: ChatMessage[],
 ): ChatState {
-  const next = nextStep(base.event, base.skipped, base.sender, base.loginAsked)
+  const next = nextStep(base.event, base.skipped, base.sender, base.loginAsked, base.noticeAcked)
   return { ...base, messages: [...messages, { role: 'ai', text: next.text }], step: next.step }
 }
 
@@ -76,12 +84,15 @@ function reducer(state: ChatState, action: Action): ChatState {
       if (action.evidence) evidence[action.slot] = action.evidence
       else delete evidence[action.slot]
       if (action.slot === 'venueName' || action.slot === 'region') delete evidence.region
-      const staleAddress = action.slot === 'venueName' || action.slot === 'region' ? { address: '' } : {}
+      // 장소·지역이 바뀌면 이전 주소는 맞지 않는다. 장소 후보를 고른 경우(patch 에 주소)만 새 주소를 쓴다
+      const staleAddress =
+        (action.slot === 'venueName' || action.slot === 'region') && !action.patch.address ? { address: '' } : {}
       const event = { ...state.event, ...action.patch, ...staleAddress, evidence }
       const skipped = state.skipped.filter((slot) => slot !== action.slot)
       const messages: ChatMessage[] = [...state.messages, { role: 'user', text: action.userText }]
       if (action.echo) messages.push({ role: 'ai', text: action.echo })
-      if (state.step.type === 'asking' && state.step.back) {
+      // 요약에서 고친 경우 요약으로 돌아간다. 단 장소·지역을 바꿔 주소가 비는 등 필수 항목이 비면 그 질문부터 이어간다
+      if (state.step.type === 'asking' && state.step.back && nextSlot(event, skipped) === null) {
         return { ...state, event, skipped, messages: [...messages, { role: 'ai', text: SUMMARY_MESSAGE }], step: { type: 'summary' } }
       }
       return advance({ ...state, event, skipped }, messages)
@@ -108,6 +119,10 @@ function reducer(state: ChatState, action: Action): ChatState {
     case 'guest': {
       const messages: ChatMessage[] = [...state.messages, { role: 'user', text: '아니요, 직접 입력할게요' }]
       return advance({ ...state, loginAsked: true }, messages)
+    }
+    case 'ackNotice': {
+      const messages: ChatMessage[] = [...state.messages, { role: 'user', text: NOTICE_ACK_LABEL }]
+      return advance({ ...state, noticeAcked: true }, messages)
     }
     case 'sender': {
       const sender = action.field === 'senderName' ? { ...state.sender, name: action.value } : { ...state.sender, phone: action.value }
@@ -153,6 +168,14 @@ function ChatView({ initial }: { initial: EventInfo }) {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
   }, [messages.length])
 
+  // 대화 기록: 새로 붙은 메시지만 보낸다(새로고침하면 처음부터 다시 그려져 일부 중복될 수 있음)
+  const loggedRef = useRef(0)
+  useEffect(() => {
+    if (messages.length <= loggedRef.current) return
+    logMessages('EVENT', messages.slice(loggedRef.current))
+    loggedRef.current = messages.length
+  }, [messages])
+
   function goDirectInput() {
     patchDraft({ event: { ...event, missingFields: computeMissing(event) }, vendor: null, product: null, vendorChat: null })
     router.push('/confirm')
@@ -174,6 +197,19 @@ function ChatView({ initial }: { initial: EventInfo }) {
           key={key}
           onLoggedIn={(loggedIn) => dispatch({ type: 'login', member: loggedIn })}
           onGuest={() => dispatch({ type: 'guest' })}
+        />
+      )
+    }
+    if (step.type === 'notice') {
+      return (
+        <NoticeAnswer
+          key={key}
+          onAck={() => {
+            // 확인 일시: draft(같은 주문에서 다시 묻지 않음) + 대화 기록 NOTICE_ACK(서버 저장 시각)
+            patchDraft({ noticeAckAt: new Date().toISOString() })
+            logNoticeAck('EVENT', NOTICE_VERSION, NOTICE_TEXT)
+            dispatch({ type: 'ackNotice' })
+          }}
         />
       )
     }
@@ -200,19 +236,31 @@ function ChatView({ initial }: { initial: EventInfo }) {
             }
           />
         )
-      case 'region':
+      case 'region': {
+        const pickRegion = (sido: string, sigungu: string) =>
+          dispatch({ type: 'answer', slot: 'region', patch: { sido, sigungu }, userText: `${sido} ${sigungu}` })
+        if (!event.venueName.trim()) return <RegionAnswer key={key} onSubmit={pickRegion} />
         return (
-          <RegionAnswer
+          <PlaceAnswer
             key={key}
-            onSubmit={(sido, sigungu) =>
-              dispatch({ type: 'answer', slot: 'region', patch: { sido, sigungu }, userText: `${sido} ${sigungu}` })
+            venueName={event.venueName}
+            onRegion={pickRegion}
+            onPick={(place) =>
+              dispatch({
+                type: 'answer',
+                slot: 'region',
+                patch: { sido: place.sido, sigungu: place.sigungu, address: place.roadAddress || place.address },
+                userText: `${place.name} (${place.roadAddress || place.address})`,
+              })
             }
           />
         )
+      }
       case 'scheduledAt':
         return (
           <ScheduleAnswer
             key={key}
+            eventKind={event.kind}
             candidates={event.scheduleCandidates}
             onPickCandidate={(candidate) =>
               dispatch({
@@ -243,6 +291,26 @@ function ChatView({ initial }: { initial: EventInfo }) {
               dispatch({ type: 'answer', slot: 'targetName', patch: { targetName: value }, userText: value })
             }
             onSkip={() => dispatch({ type: 'skip', slot: 'targetName' })}
+          />
+        )
+      case 'address':
+        return (
+          <TextAnswer
+            key={key}
+            placeholder="예) 서울 송파구 올림픽로43길 88"
+            onSubmit={(value) =>
+              dispatch({ type: 'answer', slot: 'address', patch: { address: value }, userText: value })
+            }
+          />
+        )
+      case 'receiverName':
+        return (
+          <TextAnswer
+            key={key}
+            placeholder="성함"
+            onSubmit={(value) =>
+              dispatch({ type: 'answer', slot: 'receiverName', patch: { receiverName: value }, userText: value })
+            }
           />
         )
     }
