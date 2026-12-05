@@ -11,7 +11,7 @@ import { interpretAnswer, searchPlaces } from '@/lib/api/wreathApi'
 import { EVENT_KINDS } from '@/lib/event'
 import { NOTICE_ACK_LABEL } from '@/lib/privacyNotice'
 import { formatPhoneInput, formatScheduledAt, isValidPhone } from '@/lib/format'
-import type { EventKind, Member, PlaceOption, ScheduleCandidate } from '@/types/wreath'
+import type { EventKind, PlaceOption, ScheduleCandidate } from '@/types/wreath'
 
 const primaryButton =
   'flex size-11 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white disabled:bg-gray-300'
@@ -65,10 +65,11 @@ export function TextAnswer({
   )
 }
 
-export function LoginAnswer({ onLoggedIn, onGuest }: { onLoggedIn: (member: Member) => void; onGuest: () => void }) {
+/** 로그인하면 채팅으로 돌아오고, 채팅이 회원 정보로 보내는 분을 채운다 */
+export function LoginAnswer({ onGuest }: { onGuest: () => void }) {
   return (
     <div className="space-y-2">
-      <KakaoLoginButton onLoggedIn={onLoggedIn} label="카카오로 간편 로그인" className="w-full" />
+      <KakaoLoginButton returnTo="/chat" label="카카오로 간편 로그인" className="w-full" />
       <Link
         href="/login?returnTo=%2Fchat"
         className="flex w-full items-center justify-center rounded-xl border border-gray-300 py-3 text-sm font-medium text-gray-700"

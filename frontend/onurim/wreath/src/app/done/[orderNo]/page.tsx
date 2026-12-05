@@ -17,6 +17,11 @@ export default function DonePage({ params }: { params: Promise<{ orderNo: string
   const order = useOrders().find((o) => o.orderNo === orderNo)
   const member = useMember()
 
+  // 이 화면에서 로그인하고 돌아오면 방금 한 주문을 회원 주문으로 표시한다(포인트 적립 안내)
+  useEffect(() => {
+    if (member && order && order.memberId !== member.id) attachOrderToMember(order.orderNo, member)
+  }, [member, order])
+
   useEffect(() => {
     resetDraft()
   }, [])
@@ -64,7 +69,7 @@ export default function DonePage({ params }: { params: Promise<{ orderNo: string
               이 주문에서 {calcPoints(order.amount).toLocaleString('ko-KR')}P({POINT_RATE * 100}%)를 적립하고, 다음 주문부터는 보내는 분 정보가
               자동으로 채워져요.
             </p>
-            <KakaoLoginButton className="mt-3 w-full" onLoggedIn={(loggedIn) => attachOrderToMember(order.orderNo, loggedIn)} />
+            <KakaoLoginButton className="mt-3 w-full" />
           </section>
         )}
         <p className="text-xs text-gray-500 lg:text-sm">

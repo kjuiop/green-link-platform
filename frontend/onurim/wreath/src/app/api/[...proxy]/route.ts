@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { SESSION_COOKIE, SESSION_MAX_AGE, newSessionId, signSession, verifySession } from '@/lib/server/session'
 import { MEMBER_COOKIE, MEMBER_MAX_AGE, memberCookieOptions } from '@/lib/server/memberCookie'
+import { BACKEND_URL } from '@/lib/server/backend'
 
 // 브라우저는 같은 오리진 /api/shop/... 만 호출하고, 이 라우트가 shop-api 로 넘긴다(CORS·시크릿 노출 없음).
 // shop-admin 프록시와 같은 방식이지만 앱 간 코드 공유는 하지 않는다(README).
-const BACKEND_URL = process.env.API_URL ?? 'http://localhost:8082'
 
 // 이 앱이 실제로 쓰는 경로만 통과시킨다. 공개 프록시가 shop-api 의 다른 API(로그인·주문 등)로 가는 통로가 되지 않게 한다.
 // 새 API 를 쓰게 되면 여기에 추가한다.

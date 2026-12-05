@@ -138,7 +138,7 @@ public class CustomerAuthService implements CustomerAuthUseCase {
         String raw = password == null ? "" : password;
         ShopCustomer customer = normalized.isEmpty() ? null
             : customerRepository.findByBrandIdAndLoginId(brand.getId(), normalized)
-                .filter(c -> c.isMember() && c.getAccount() != null).orElse(null);
+                .filter(c -> c.isMember() && c.getAccount() != null && c.getAccount().hasPassword()).orElse(null);
         if (customer == null) {
             // 없는 아이디도 해시 비교 시간만큼 걸리게 한다
             passwordHasher.matches(raw, null);

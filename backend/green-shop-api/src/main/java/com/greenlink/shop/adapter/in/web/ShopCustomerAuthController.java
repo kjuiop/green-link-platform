@@ -7,6 +7,10 @@ import com.greenlink.shop.security.ShopCustomerPrincipal;
 import com.greenlink.shopcore.application.customerauth.dto.CustomerMember;
 import com.greenlink.shopcore.application.customerauth.dto.CustomerSession;
 import com.greenlink.shopcore.application.customerauth.usecase.CustomerAuthUseCase;
+import com.greenlink.shopcore.application.customerauth.usecase.CustomerKakaoAuthUseCase;
+import com.greenlink.shop.adapter.in.web.dto.KakaoLoginRequest;
+import org.springframework.web.bind.annotation.RequestParam;
+import java.util.Map;
 import com.greenlink.shopcore.global.exception.ShopBusinessException;
 import com.greenlink.shopcore.global.exception.ShopErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
@@ -29,11 +33,28 @@ import java.util.List;
 public class ShopCustomerAuthController {
 
     private final CustomerAuthUseCase useCase;
+    private final CustomerKakaoAuthUseCase kakaoUseCase;
     private final ClientIpResolver clientIp;
 
-    public ShopCustomerAuthController(CustomerAuthUseCase useCase, ClientIpResolver clientIp) {
+    public ShopCustomerAuthController(CustomerAuthUseCase useCase, CustomerKakaoAuthUseCase kakaoUseCase,
+                                      ClientIpResolver clientIp) {
         this.useCase = useCase;
+        this.kakaoUseCase = kakaoUseCase;
         this.clientIp = clientIp;
+    }
+
+    /** 카카오 로그인 화면 주소(wreath 서버가 state 를 만들어 요청하고 그 주소로 보낸다) */
+    @GetMapping("/api/shop/brands/{slug}/customers/kakao/authorize-url")
+    public Map<String, String> kakaoAuthorizeUrl(@PathVariable String slug, @RequestParam String redirectUri,
+                                                 @RequestParam String state) {
+        return Map.of("url", kakaoUseCase.authorizeUrl(slug, redirectUri, state));
+    }
+
+    /** 카카오 인가 코드로 로그인(처음이면 가입) */
+    @PostMapping("/api/shop/brands/{slug}/customers/kakao/login")
+    public CustomerSession kakaoLogin(@PathVariable String slug, @Valid @RequestBody KakaoLoginRequest request,
+                                      HttpServletRequest http) {
+        return kakaoUseCase.login(slug, request.code(), request.redirectUri(), clientIp.resolve(http));
     }
 
     @PostMapping("/api/shop/brands/{slug}/customers/signup")

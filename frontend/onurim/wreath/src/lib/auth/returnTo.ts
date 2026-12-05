@@ -1,6 +1,7 @@
 /** 로그인·가입 후 돌아갈 경로. 외부 주소로 튕기지 않도록 같은 사이트 경로만 허용한다. */
 export function safeReturnTo(value: string | null | undefined): string {
-  return value && value.startsWith('/') && !value.startsWith('//') ? value : '/'
+  // 브라우저는 '\\' 를 '/' 로 읽어 '/\\evil.com' 이 외부 주소가 되므로 역슬래시·제어 문자도 막는다
+  return value && value.startsWith('/') && !value.startsWith('//') && !/[\\\u0000-\u001f]/.test(value) ? value : '/'
 }
 
 const AUTH_PATHS = ['/login', '/signup']

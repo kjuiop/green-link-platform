@@ -111,7 +111,7 @@ function reducer(state: ChatState, action: Action): ChatState {
       const sender = { name: action.member.name, phone: action.member.phone ?? state.sender.phone }
       const messages: ChatMessage[] = [
         ...state.messages,
-        { role: 'user', text: '카카오로 간편 로그인' },
+        { role: 'user', text: '로그인했어요' },
         { role: 'ai', text: `${action.member.nickname}님, 로그인됐어요. 보내는 분 정보는 계정 정보로 채워 둘게요.` },
       ]
       return advance({ ...state, sender, loginAsked: true }, messages)
@@ -153,6 +153,8 @@ function ChatView({ initial }: { initial: EventInfo }) {
   const router = useRouter()
   const member = useMember()
   const [state, dispatch] = useReducer(reducer, { event: initial, member }, init)
+  // 로그인 화면(아이디·카카오)에서 돌아오면 회원 정보가 조금 늦게 들어온다(MemberSync). 그때 보내는 분을 채운다
+  if (member && !state.loginAsked) dispatch({ type: 'login', member })
   const bottomRef = useRef<HTMLDivElement>(null)
   const { event, messages, step, sender } = state
 
@@ -195,7 +197,6 @@ function ChatView({ initial }: { initial: EventInfo }) {
       return (
         <LoginAnswer
           key={key}
-          onLoggedIn={(loggedIn) => dispatch({ type: 'login', member: loggedIn })}
           onGuest={() => dispatch({ type: 'guest' })}
         />
       )

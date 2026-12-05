@@ -4,7 +4,6 @@ import { useState } from 'react'
 import { Coins, History, UserCheck } from 'lucide-react'
 import { KakaoLoginButton } from '@/components/auth/KakaoLoginButton'
 import { POINT_RATE } from '@/lib/points'
-import type { Member } from '@/types/wreath'
 
 const BENEFITS = [
   { icon: UserCheck, text: '보내는 분 성함·번호를 자동으로 채워요' },
@@ -12,7 +11,8 @@ const BENEFITS = [
   { icon: Coins, text: `주문금액의 ${POINT_RATE * 100}%를 포인트로 적립해요` },
 ]
 
-export function LoginPrompt({ onLoggedIn }: { onLoggedIn: (member: Member) => void }) {
+/** 로그인하면 주문서로 돌아오고, 주문서가 회원 정보로 보내는 분을 채운다 */
+export function LoginPrompt() {
   const [dismissed, setDismissed] = useState(false)
   if (dismissed) return null
 
@@ -28,7 +28,7 @@ export function LoginPrompt({ onLoggedIn }: { onLoggedIn: (member: Member) => vo
         ))}
       </ul>
       <div className="mt-4 flex flex-col gap-2 lg:flex-row">
-        <KakaoLoginButton onLoggedIn={onLoggedIn} className="lg:flex-1" />
+        <KakaoLoginButton returnTo="/order" className="lg:flex-1" />
         <button
           type="button"
           onClick={() => setDismissed(true)}

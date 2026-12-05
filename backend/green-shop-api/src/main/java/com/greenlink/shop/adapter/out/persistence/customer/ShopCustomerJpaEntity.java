@@ -22,7 +22,8 @@ import java.time.LocalDateTime;
 @Table(name = "shop_customers",
     uniqueConstraints = {
         @UniqueConstraint(name = "uk_shop_customers_brand_phone", columnNames = {"brand_id", "phone"}),
-        @UniqueConstraint(name = "uk_shop_customers_brand_login_id", columnNames = {"brand_id", "login_id"})},
+        @UniqueConstraint(name = "uk_shop_customers_brand_login_id", columnNames = {"brand_id", "login_id"}),
+        @UniqueConstraint(name = "uk_shop_customers_brand_kakao_id", columnNames = {"brand_id", "kakao_id"})},
     indexes = @Index(name = "idx_shop_customers_brand_last_order", columnList = "brand_id, last_order_at"))
 public class ShopCustomerJpaEntity {
 
@@ -71,6 +72,10 @@ public class ShopCustomerJpaEntity {
 
     @Column(name = "password_hash", length = 100)
     private String passwordHash;
+
+    /** 카카오 회원번호(카카오 간편로그인) */
+    @Column(name = "kakao_id", length = 30)
+    private String kakaoId;
 
     @Column(length = 10)
     private String gender;
@@ -136,6 +141,7 @@ public class ShopCustomerJpaEntity {
         }
         this.loginId = a.getLoginId();
         this.passwordHash = a.getPasswordHash();
+        this.kakaoId = a.getKakaoId();
         MemberProfile p = a.getProfile();
         this.gender = p.gender();
         this.ageRange = p.ageRange();
@@ -177,10 +183,10 @@ public class ShopCustomerJpaEntity {
     ShopCustomer toDomain() {
         ShopCustomer c = ShopCustomer.restore(id, brandId, companyId, phone, name, type, memo, memoUpdatedBy,
             memoUpdatedByName, memoUpdatedAt, createdAt, lastOrderAt);
-        if (loginId == null) {
+        if (loginId == null && kakaoId == null) {
             return c;
         }
-        return c.withAccount(new MemberAccount(loginId, passwordHash,
+        return c.withAccount(new MemberAccount(loginId, passwordHash, kakaoId,
             new MemberProfile(gender, ageRange, birthday, birthyear),
             new MemberConsent(termsVersion, privacyVersion, agreedAt, optionalAgreedAt, marketingAgreed, marketingAgreedAt),
             joinedAt, failedLoginCount, lockedUntil));

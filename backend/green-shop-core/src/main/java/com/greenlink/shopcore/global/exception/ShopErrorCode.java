@@ -104,6 +104,10 @@ public enum ShopErrorCode implements ErrorCode {
     CUSTOMER_LOCKED(423, "SHOP_MEMBER_006", "비밀번호를 여러 번 틀려 10분 동안 로그인할 수 없어요."),
     CUSTOMER_RATE_LIMITED(429, "SHOP_MEMBER_007", "요청이 너무 많습니다. 잠시 후 다시 시도해주세요."),
     CUSTOMER_UNAUTHORIZED(401, "SHOP_MEMBER_008", "다시 로그인해 주세요."),
+    KAKAO_LOGIN_UNAVAILABLE(503, "SHOP_MEMBER_009", "지금은 카카오 로그인을 쓸 수 없어요. 아이디로 로그인해 주세요."),
+    KAKAO_LOGIN_FAILED(502, "SHOP_MEMBER_010", "카카오 로그인에 실패했어요. 다시 시도해 주세요."),
+    KAKAO_PHONE_REQUIRED(400, "SHOP_MEMBER_011", "카카오 계정에 휴대폰 번호가 없어요. 일반 회원가입을 이용해 주세요."),
+    KAKAO_ALREADY_LINKED(409, "SHOP_MEMBER_012", "이 휴대폰 번호는 다른 카카오 계정과 연결되어 있어요."),
 
     VENDOR_REGION_INVALID(400, "SHOP_VENDOR_001", "지역을 확인해주세요. (시도 20자, 시군구 30자 이내)"),
 

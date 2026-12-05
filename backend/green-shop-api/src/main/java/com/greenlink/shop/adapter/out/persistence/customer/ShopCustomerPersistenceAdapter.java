@@ -65,6 +65,12 @@ class ShopCustomerPersistenceAdapter implements ShopCustomerRepository {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<ShopCustomer> findByBrandIdAndKakaoId(Long brandId, String kakaoId) {
+        return jpaRepository.findByBrandIdAndKakaoId(brandId, kakaoId).map(ShopCustomerJpaEntity::toDomain);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public boolean existsByBrandIdAndLoginId(Long brandId, String loginId) {
         return jpaRepository.existsByBrandIdAndLoginId(brandId, loginId);
     }

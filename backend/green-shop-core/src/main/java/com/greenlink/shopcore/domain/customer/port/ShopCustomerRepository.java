@@ -18,6 +18,7 @@ public interface ShopCustomerRepository {
     /** 아이디는 소문자로 저장·조회한다 */
     Optional<ShopCustomer> findByBrandIdAndLoginId(Long brandId, String loginId);
     boolean existsByBrandIdAndLoginId(Long brandId, String loginId);
+    Optional<ShopCustomer> findByBrandIdAndKakaoId(Long brandId, String kakaoId);
     /**
      * 회원 가입 저장: 새 회원이면 만들고, 있는 고객이면 유형·이름·계정만 반영한다(주문 정보·메모와 서로 덮어쓰지 않게).
      * 바로 반영해 (brand_id, phone)·(brand_id, login_id) 유니크 충돌이면 DataIntegrityViolationException.
