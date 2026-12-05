@@ -161,8 +161,8 @@ public class AiReadService implements AiReadUseCase {
         ImageReading read = reader.readImage(credentials(setting), mediaType,
             Base64.getEncoder().encodeToString(image), text, now.toLocalDate());
         String transcript = read == null ? "" : sanitizePage(read.transcript());
-        EventReadResult result = normalize(read == null ? null : read.reading(), transcript + "\n" + text, now,
-            ReadSource.IMAGE);
+        EventReadResult result = normalize(read == null ? null : withValueEvidence(read.reading()),
+            transcript + "\n" + text, now, ReadSource.IMAGE);
         if (result.status() == ReadStatus.FAILED) {
             // 부고·청첩이 아닌 사진: 다시 보내면 새로 읽도록 저장하지 않는다.
             result = result.withFailure(ReadFailure.NOT_EVENT);
@@ -172,6 +172,29 @@ public class AiReadService implements AiReadUseCase {
         log.info("ai.read companyId={} source={} status={} failure={} cached=false imageBytes={}", companyId,
             result.source(), result.status(), result.failureReason(), image.length);
         return result;
+    }
+
+    /**
+     * 이미지 읽기에서 AI 가 근거 칸을 가끔 비운다. 장소·이름은 값 자체가 원문 그대로인 경우가 많아 근거 후보로 넣는다.
+     * normalize 가 원문(transcript·문구)에 그대로 있는 것만 남기므로 없는 값은 근거가 되지 않는다.
+     * 일시는 ISO 형식이라 원문과 달라 보강하지 않는다.
+     */
+    private static EventReading withValueEvidence(EventReading r) {
+        if (r == null) {
+            return null;
+        }
+        Map<String, String> evidence = new LinkedHashMap<>(r.evidence() == null ? Map.of() : r.evidence());
+        putIfBlank(evidence, "venueName", r.venueName());
+        putIfBlank(evidence, "targetName", r.targetName());
+        return new EventReading(r.kind(), r.venueName(), r.address(), r.scheduledAt(), r.targetName(), r.hostName(),
+            r.scheduleCandidates(), evidence);
+    }
+
+    private static void putIfBlank(Map<String, String> evidence, String key, String value) {
+        String current = evidence.get(key);
+        if ((current == null || current.isBlank()) && value != null && !value.isBlank()) {
+            evidence.put(key, value);
+        }
     }
 
     /** base64 를 풀어 크기를 확인한다. data URL 접두사는 받지 않는다(wreath 가 순수 base64 를 보낸다). */
