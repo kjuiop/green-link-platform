@@ -8,7 +8,7 @@ import com.greenlink.shopcore.application.phoneverification.usecase.PhoneVerific
 import com.greenlink.shopcore.domain.brand.model.ShopBrand;
 import com.greenlink.shopcore.domain.brand.port.ShopBrandRepository;
 import com.greenlink.shopcore.domain.phoneverification.model.PhoneVerification;
-import com.greenlink.shopcore.domain.phoneverification.model.PhoneVerification.ConfirmResult;
+import com.greenlink.shopcore.domain.phoneverification.model.PhoneVerification.Rejection;
 import com.greenlink.shopcore.domain.phoneverification.port.PhoneVerificationRepository;
 import com.greenlink.shopcore.global.exception.ShopBusinessException;
 import com.greenlink.shopcore.global.exception.ShopErrorCode;
@@ -28,6 +28,7 @@ import java.util.regex.Pattern;
 /**
  * shop 고객 휴대폰 인증. 문자 발송(외부 호출) 동안 DB 커넥션을 잡지 않도록 @Transactional 을 두지 않고,
  * 저장은 저장소 호출마다 따로 반영한다. 틀린 횟수가 오류 응답과 함께 되돌아가지 않게 하는 이유이기도 하다.
+ * 시도 횟수·인증·소진은 조건부 갱신(결과 건수)으로 판단해 동시 요청에도 한 번만 통과한다.
  */
 @Service
 public class PhoneVerificationService implements PhoneVerificationUseCase {
@@ -95,19 +96,27 @@ public class PhoneVerificationService implements PhoneVerificationUseCase {
         }
         PhoneVerification verification = verificationRepository.findLatest(brand.getId(), phone)
             .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.PHONE_CODE_INVALID));
-        String token = randomToken();
-        ConfirmResult result = verification.confirm(code == null ? null : code.trim(), token, LocalDateTime.now(clock));
-        if (result == ConfirmResult.MISMATCH || result == ConfirmResult.ATTEMPTS_EXCEEDED || result == ConfirmResult.CONFIRMED) {
-            verificationRepository.save(verification);
+        LocalDateTime now = LocalDateTime.now(clock);
+        Rejection rejection = verification.precheck(now);
+        if (rejection != null) {
+            throw new ShopBusinessException(errorOf(rejection));
         }
-        return switch (result) {
-            case CONFIRMED -> new PhoneVerificationConfirmed(token, PhoneVerification.TOKEN_TTL.toSeconds());
-            case MISMATCH -> throw new ShopBusinessException(ShopErrorCode.PHONE_CODE_INVALID);
-            case EXPIRED -> throw new ShopBusinessException(ShopErrorCode.PHONE_CODE_EXPIRED);
-            case ATTEMPTS_EXCEEDED -> throw new ShopBusinessException(ShopErrorCode.PHONE_CODE_ATTEMPTS_EXCEEDED);
-            // 이미 인증한 번호면 새 번호를 받아 다시 인증한다(토큰을 다시 주지 않는다)
-            case ALREADY_CONFIRMED -> throw new ShopBusinessException(ShopErrorCode.PHONE_VERIFICATION_REQUIRED);
-        };
+        // 비교 전에 시도 1회를 DB 에서 차지한다. 동시 요청이 와도 한 건당 5회를 넘지 못한다
+        if (!verificationRepository.claimAttempt(verification.getId(), PhoneVerification.MAX_ATTEMPTS)) {
+            throw new ShopBusinessException(ShopErrorCode.PHONE_CODE_ATTEMPTS_EXCEEDED);
+        }
+        if (!verification.matches(code == null ? null : code.trim())) {
+            boolean lastAttempt = verification.getAttempts() + 1 >= PhoneVerification.MAX_ATTEMPTS;
+            throw new ShopBusinessException(lastAttempt
+                ? ShopErrorCode.PHONE_CODE_ATTEMPTS_EXCEEDED : ShopErrorCode.PHONE_CODE_INVALID);
+        }
+        String token = randomToken();
+        // 맞는 번호로 동시에 확인해도 토큰은 하나만 발급된다
+        if (!verificationRepository.markVerified(verification.getId(), PhoneVerification.sha256(token),
+                now.plus(PhoneVerification.TOKEN_TTL), now)) {
+            throw new ShopBusinessException(ShopErrorCode.PHONE_VERIFICATION_REQUIRED);
+        }
+        return new PhoneVerificationConfirmed(token, PhoneVerification.TOKEN_TTL.toSeconds());
     }
 
     @Override
@@ -119,8 +128,19 @@ public class PhoneVerificationService implements PhoneVerificationUseCase {
         PhoneVerification verification = verificationRepository.findByTokenHash(PhoneVerification.sha256(verificationToken))
             .filter(v -> v.canConsume(brandId, phone, now))
             .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.PHONE_VERIFICATION_REQUIRED));
-        verification.consume(now);
-        verificationRepository.save(verification);
+        // 같은 토큰으로 동시에 와도 한 번만 통과
+        if (!verificationRepository.markConsumed(verification.getId(), now)) {
+            throw new ShopBusinessException(ShopErrorCode.PHONE_VERIFICATION_REQUIRED);
+        }
+    }
+
+    private static ShopErrorCode errorOf(Rejection rejection) {
+        return switch (rejection) {
+            case EXPIRED -> ShopErrorCode.PHONE_CODE_EXPIRED;
+            case ATTEMPTS_EXCEEDED -> ShopErrorCode.PHONE_CODE_ATTEMPTS_EXCEEDED;
+            // 이미 인증한 건이면 새 번호를 받아 다시 인증한다(토큰을 다시 주지 않는다)
+            case ALREADY_CONFIRMED -> ShopErrorCode.PHONE_VERIFICATION_REQUIRED;
+        };
     }
 
     private ShopBrand findBrand(String slug) {

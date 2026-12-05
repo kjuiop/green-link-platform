@@ -10,6 +10,7 @@ import java.util.HexFormat;
 /**
  * shop 고객 휴대폰 인증 한 건. 인증번호·인증 토큰은 원문을 저장하지 않고 해시만 둔다.
  * 흐름: 발급(3분) → 확인(5회까지) → 인증 토큰(10분, 1회용) → 가입 등에서 소진.
+ * 발급 후 바뀌는 값(시도 횟수·인증·소진)은 저장소의 조건부 갱신으로만 바꾼다(동시 요청 대비).
  */
 public class PhoneVerification {
 
@@ -17,7 +18,7 @@ public class PhoneVerification {
     public static final Duration TOKEN_TTL = Duration.ofMinutes(10);
     public static final int MAX_ATTEMPTS = 5;
 
-    public enum ConfirmResult { CONFIRMED, MISMATCH, EXPIRED, ATTEMPTS_EXCEEDED, ALREADY_CONFIRMED }
+    public enum Rejection { EXPIRED, ATTEMPTS_EXCEEDED, ALREADY_CONFIRMED }
 
     private Long id;
     private Long brandId;
@@ -68,29 +69,26 @@ public class PhoneVerification {
     }
 
     /**
-     * 인증번호 확인. 틀리면 시도 횟수만 늘린다(호출한 쪽이 저장 후 오류를 낸다).
-     * 맞으면 rawToken 의 해시를 인증 토큰으로 둔다.
+     * 인증번호를 비교하기 전에 이 건을 아직 쓸 수 있는지. 쓸 수 있으면 null.
+     * 시도 횟수 증가·인증 완료는 동시 요청에도 맞도록 저장소의 조건부 갱신으로 한다.
      */
-    public ConfirmResult confirm(String code, String rawToken, LocalDateTime now) {
+    public Rejection precheck(LocalDateTime now) {
         if (verifiedAt != null) {
-            return ConfirmResult.ALREADY_CONFIRMED;
+            return Rejection.ALREADY_CONFIRMED;
         }
         if (attempts >= MAX_ATTEMPTS) {
-            return ConfirmResult.ATTEMPTS_EXCEEDED;
+            return Rejection.ATTEMPTS_EXCEEDED;
         }
         if (!now.isBefore(expiresAt)) {
-            return ConfirmResult.EXPIRED;
+            return Rejection.EXPIRED;
         }
-        if (code == null || !MessageDigest.isEqual(
-                sha256(codeSalt + ":" + code).getBytes(StandardCharsets.UTF_8),
-                codeHash.getBytes(StandardCharsets.UTF_8))) {
-            attempts++;
-            return attempts >= MAX_ATTEMPTS ? ConfirmResult.ATTEMPTS_EXCEEDED : ConfirmResult.MISMATCH;
-        }
-        verifiedAt = now;
-        tokenHash = sha256(rawToken);
-        tokenExpiresAt = now.plus(TOKEN_TTL);
-        return ConfirmResult.CONFIRMED;
+        return null;
+    }
+
+    public boolean matches(String code) {
+        return code != null && MessageDigest.isEqual(
+            sha256(codeSalt + ":" + code).getBytes(StandardCharsets.UTF_8),
+            codeHash.getBytes(StandardCharsets.UTF_8));
     }
 
     /** 이 인증 토큰을 이 브랜드·번호에 아직 쓸 수 있는지. */
@@ -98,10 +96,6 @@ public class PhoneVerification {
         return verifiedAt != null && consumedAt == null
             && this.brandId.equals(brandId) && this.phone.equals(phone)
             && tokenExpiresAt != null && now.isBefore(tokenExpiresAt);
-    }
-
-    public void consume(LocalDateTime now) {
-        this.consumedAt = now;
     }
 
     public static String sha256(String raw) {

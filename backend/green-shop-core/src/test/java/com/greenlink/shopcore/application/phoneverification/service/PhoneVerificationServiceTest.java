@@ -76,7 +76,7 @@ class PhoneVerificationServiceTest {
         assertThat(saved.getValue().getPhone()).isEqualTo(PHONE);
         assertThat(saved.getValue().getCodeHash()).isNotEqualTo(code.getValue());
         // 발송된 번호로 확인되는지
-        assertThat(saved.getValue().confirm(code.getValue(), "t", NOW)).isEqualTo(PhoneVerification.ConfirmResult.CONFIRMED);
+        assertThat(saved.getValue().matches(code.getValue())).isTrue();
     }
 
     @Test
@@ -140,37 +140,79 @@ class PhoneVerificationServiceTest {
         assertThat(PhoneVerificationService.senderName(ShopBrand.of(1L, 7L, "가".repeat(25), "x", null))).hasSize(20);
     }
 
+    private PhoneVerification stored(int attempts, LocalDateTime createdAt) {
+        PhoneVerification v = PhoneVerification.issue(1L, PHONE, "123456", "s", createdAt);
+        return PhoneVerification.restore(5L, 1L, PHONE, v.getCodeSalt(), v.getCodeHash(), v.getExpiresAt(), attempts,
+            null, null, null, null, createdAt);
+    }
+
+    private PhoneVerification verified(String token, LocalDateTime consumedAt) {
+        PhoneVerification v = PhoneVerification.issue(1L, PHONE, "123456", "s", NOW);
+        return PhoneVerification.restore(5L, 1L, PHONE, v.getCodeSalt(), v.getCodeHash(), v.getExpiresAt(), 1,
+            NOW, PhoneVerification.sha256(token), NOW.plusMinutes(10), consumedAt, NOW);
+    }
+
     @Test
-    void 맞는_번호면_토큰을_주고_저장한다() {
-        PhoneVerification v = PhoneVerification.issue(1L, PHONE, "123456", "s", NOW.minusMinutes(1));
-        given(verificationRepository.findLatest(1L, PHONE)).willReturn(Optional.of(v));
+    void 맞는_번호면_시도를_차지하고_토큰_해시를_조건부로_기록한다() {
+        given(verificationRepository.findLatest(1L, PHONE)).willReturn(Optional.of(stored(0, NOW.minusMinutes(1))));
+        given(verificationRepository.claimAttempt(5L, 5)).willReturn(true);
+        given(verificationRepository.markVerified(eq(5L), anyString(), any(), any())).willReturn(true);
 
         PhoneVerificationConfirmed confirmed = service.confirm("ai-flower", "010-1234-5678", " 123456 ", "1.1.1.1");
 
         assertThat(confirmed.verificationToken()).hasSizeGreaterThanOrEqualTo(40);
         assertThat(confirmed.expiresInSeconds()).isEqualTo(600);
-        assertThat(v.getTokenHash()).isEqualTo(PhoneVerification.sha256(confirmed.verificationToken()));
-        verify(verificationRepository).save(v);
+        verify(verificationRepository).markVerified(5L, PhoneVerification.sha256(confirmed.verificationToken()),
+            NOW.plusMinutes(10), NOW);
     }
 
     @Test
-    void 틀리면_시도_횟수를_저장하고_오류를_낸다() {
-        PhoneVerification v = PhoneVerification.issue(1L, PHONE, "123456", "s", NOW);
-        given(verificationRepository.findLatest(1L, PHONE)).willReturn(Optional.of(v));
+    void 틀리면_시도만_차지하고_인증하지_않는다() {
+        given(verificationRepository.findLatest(1L, PHONE)).willReturn(Optional.of(stored(0, NOW)));
+        given(verificationRepository.claimAttempt(5L, 5)).willReturn(true);
 
         assertThatThrownBy(() -> service.confirm("ai-flower", PHONE, "000000", "1.1.1.1"))
             .extracting("errorCode").isEqualTo(ShopErrorCode.PHONE_CODE_INVALID);
-        assertThat(v.getAttempts()).isEqualTo(1);
-        verify(verificationRepository).save(v);
+        verify(verificationRepository).claimAttempt(5L, 5);
+        verify(verificationRepository, never()).markVerified(any(), any(), any(), any());
     }
 
     @Test
-    void 만료면_만료_오류다() {
-        given(verificationRepository.findLatest(1L, PHONE))
-            .willReturn(Optional.of(PhoneVerification.issue(1L, PHONE, "123456", "s", NOW.minusMinutes(4))));
+    void 다섯_번째로_틀리면_차단_오류다() {
+        given(verificationRepository.findLatest(1L, PHONE)).willReturn(Optional.of(stored(4, NOW)));
+        given(verificationRepository.claimAttempt(5L, 5)).willReturn(true);
+
+        assertThatThrownBy(() -> service.confirm("ai-flower", PHONE, "000000", "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.PHONE_CODE_ATTEMPTS_EXCEEDED);
+    }
+
+    @Test
+    void 동시_요청으로_시도를_차지하지_못하면_맞는_번호도_거부한다() {
+        given(verificationRepository.findLatest(1L, PHONE)).willReturn(Optional.of(stored(4, NOW)));
+        given(verificationRepository.claimAttempt(5L, 5)).willReturn(false);
+
+        assertThatThrownBy(() -> service.confirm("ai-flower", PHONE, "123456", "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.PHONE_CODE_ATTEMPTS_EXCEEDED);
+        verify(verificationRepository, never()).markVerified(any(), any(), any(), any());
+    }
+
+    @Test
+    void 동시에_먼저_인증된_건이면_토큰을_주지_않는다() {
+        given(verificationRepository.findLatest(1L, PHONE)).willReturn(Optional.of(stored(0, NOW)));
+        given(verificationRepository.claimAttempt(5L, 5)).willReturn(true);
+        given(verificationRepository.markVerified(eq(5L), anyString(), any(), any())).willReturn(false);
+
+        assertThatThrownBy(() -> service.confirm("ai-flower", PHONE, "123456", "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.PHONE_VERIFICATION_REQUIRED);
+    }
+
+    @Test
+    void 만료면_시도를_차지하지_않고_만료_오류다() {
+        given(verificationRepository.findLatest(1L, PHONE)).willReturn(Optional.of(stored(0, NOW.minusMinutes(4))));
 
         assertThatThrownBy(() -> service.confirm("ai-flower", PHONE, "123456", "1.1.1.1"))
             .extracting("errorCode").isEqualTo(ShopErrorCode.PHONE_CODE_EXPIRED);
+        verify(verificationRepository, never()).claimAttempt(any(), org.mockito.ArgumentMatchers.anyInt());
     }
 
     @Test
@@ -180,31 +222,29 @@ class PhoneVerificationServiceTest {
     }
 
     @Test
-    void 토큰을_소진하면_다시_쓸_수_없다() {
-        PhoneVerification v = PhoneVerification.issue(1L, PHONE, "123456", "s", NOW);
-        v.confirm("123456", "tok", NOW);
-        given(verificationRepository.findByTokenHash(PhoneVerification.sha256("tok"))).willReturn(Optional.of(v));
+    void 토큰은_조건부_소진에_성공해야_통과한다() {
+        given(verificationRepository.findByTokenHash(PhoneVerification.sha256("tok"))).willReturn(Optional.of(verified("tok", null)));
+        given(verificationRepository.markConsumed(5L, NOW)).willReturn(true, false);
 
         service.consume(1L, PHONE, "tok");
-
-        assertThat(v.getConsumedAt()).isEqualTo(NOW);
-        verify(verificationRepository).save(v);
+        // 같은 토큰 동시 요청: 두 번째는 조건부 갱신이 0건
         assertThatThrownBy(() -> service.consume(1L, PHONE, "tok"))
             .extracting("errorCode").isEqualTo(ShopErrorCode.PHONE_VERIFICATION_REQUIRED);
     }
 
     @Test
-    void 다른_번호나_없는_토큰은_소진할_수_없다() {
-        PhoneVerification v = PhoneVerification.issue(1L, PHONE, "123456", "s", NOW);
-        v.confirm("123456", "tok", NOW);
-        given(verificationRepository.findByTokenHash(PhoneVerification.sha256("tok"))).willReturn(Optional.of(v));
+    void 이미_소진했거나_다른_번호_없는_토큰은_거부한다() {
+        given(verificationRepository.findByTokenHash(PhoneVerification.sha256("used"))).willReturn(Optional.of(verified("used", NOW)));
+        given(verificationRepository.findByTokenHash(PhoneVerification.sha256("tok"))).willReturn(Optional.of(verified("tok", null)));
 
+        assertThatThrownBy(() -> service.consume(1L, PHONE, "used"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.PHONE_VERIFICATION_REQUIRED);
         assertThatThrownBy(() -> service.consume(1L, "01099998888", "tok"))
             .extracting("errorCode").isEqualTo(ShopErrorCode.PHONE_VERIFICATION_REQUIRED);
         assertThatThrownBy(() -> service.consume(1L, PHONE, ""))
             .extracting("errorCode").isEqualTo(ShopErrorCode.PHONE_VERIFICATION_REQUIRED);
         assertThatThrownBy(() -> service.consume(1L, PHONE, "unknown"))
             .extracting("errorCode").isEqualTo(ShopErrorCode.PHONE_VERIFICATION_REQUIRED);
-        assertThat(v.getConsumedAt()).isNull();
+        verify(verificationRepository, never()).markConsumed(any(), any());
     }
 }

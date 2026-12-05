@@ -24,6 +24,21 @@ class PhoneVerificationPersistenceAdapter implements PhoneVerificationRepository
     }
 
     @Override
+    public boolean claimAttempt(Long id, int max) {
+        return jpaRepository.claimAttempt(id, max) == 1;
+    }
+
+    @Override
+    public boolean markVerified(Long id, String tokenHash, LocalDateTime tokenExpiresAt, LocalDateTime verifiedAt) {
+        return jpaRepository.markVerified(id, tokenHash, tokenExpiresAt, verifiedAt) == 1;
+    }
+
+    @Override
+    public boolean markConsumed(Long id, LocalDateTime consumedAt) {
+        return jpaRepository.markConsumed(id, consumedAt) == 1;
+    }
+
+    @Override
     public void delete(Long id) {
         jpaRepository.deleteById(id);
     }
