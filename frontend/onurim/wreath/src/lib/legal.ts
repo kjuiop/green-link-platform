@@ -22,3 +22,9 @@ export const PRIVACY_VERSION = 'v1'
 export const PRIVACY_EFFECTIVE_DATE = '2026-12-08'
 export const TERMS_VERSION = 'v1'
 export const TERMS_EFFECTIVE_DATE = '2026-12-08'
+
+// 회원가입 선택 정보와 광고 수신 동의. 문구를 바꾸면 버전을 올린다(가입 시 동의 버전을 함께 저장).
+export const SIGNUP_OPTIONAL_ITEMS = '성별, 연령대, 생일, 출생연도'
+export const SIGNUP_OPTIONAL_PURPOSE = '맞춤 상품 추천, 생일 혜택 안내'
+export const MARKETING_CHANNELS = '문자, 카카오톡'
+export const MARKETING_VERSION = 'v1'

@@ -1,7 +1,15 @@
 import type { Metadata } from 'next'
 import { Bullets, LegalDoc, LegalTable, type LegalSection } from '@/components/legal/LegalDoc'
 import { BRAND_NAME } from '@/lib/brand'
-import { BUSINESS, PRIVACY_EFFECTIVE_DATE, PRIVACY_OFFICER, PRIVACY_VERSION } from '@/lib/legal'
+import {
+  BUSINESS,
+  MARKETING_CHANNELS,
+  PRIVACY_EFFECTIVE_DATE,
+  PRIVACY_OFFICER,
+  PRIVACY_VERSION,
+  SIGNUP_OPTIONAL_ITEMS,
+  SIGNUP_OPTIONAL_PURPOSE,
+} from '@/lib/legal'
 
 export const metadata: Metadata = { title: `개인정보처리방침 | ${BRAND_NAME}` }
 
@@ -27,15 +35,18 @@ const sections: LegalSection[] = [
               '이용자가 붙여넣거나 올림',
             ],
             ['상담 대화', '채팅 대화 내용, 개인정보 안내 확인 일시', '채팅 이용 시 자동 저장'],
+            ['회원 가입 (필수)', '카카오 회원번호, 닉네임, 이름, 휴대폰 번호', '카카오 로그인, 회원가입 화면 입력'],
             [
-              '카카오 회원',
-              '카카오 회원번호, 닉네임, 휴대폰 번호(카카오 동의항목 승인 후 이용자가 동의한 경우)',
-              '카카오 로그인',
+              '회원 가입 (선택)',
+              `${SIGNUP_OPTIONAL_ITEMS} (선택 정보 수집·이용에 동의한 경우)`,
+              '카카오 로그인, 회원가입 화면 입력',
             ],
+            ['광고성 정보 수신 (선택)', '수신 동의 여부·동의 일시', '회원가입 화면, 회원 정보에서 선택'],
             ['자동 수집', '서비스 이용 기록, 접속 기록, 브라우저 식별용 쿠키', '서비스 이용 시 자동 생성'],
           ]}
         />
         <p>받는 분의 정보는 주문하시는 분이 받는 분에게 배송 목적임을 알리고 입력해 주셔야 합니다.</p>
+        <p>회사는 법정대리인 동의 절차를 두지 않으므로 만 14세 미만 아동은 회원으로 가입할 수 없습니다.</p>
       </>
     ),
   },
@@ -48,7 +59,8 @@ const sections: LegalSection[] = [
           '화환 주문 접수, 꽃집 배정, 배송',
           '배송 완료 사진 문자 발송(주문하신 분, 번호가 있으면 받는 분)',
           '주문 조회, 주문·배송 관련 상담과 문의 응대',
-          '회원 식별, 가입 전 주문 내역을 같은 휴대폰 번호의 회원 계정에 연결',
+          '회원 식별, 주문서 보내는 분 정보 자동 입력, 가입 전 주문 내역을 같은 휴대폰 번호의 회원 계정에 연결',
+          `(선택 정보) ${SIGNUP_OPTIONAL_PURPOSE}: 성별·연령대·출생연도에 맞는 상품 추천, 생일 혜택 안내(광고성 정보 수신에 동의한 경우에만 발송)`,
           '부정 이용 방지, 서비스 이용 횟수 제한, 분쟁 처리',
         ]}
       />
@@ -73,6 +85,8 @@ const sections: LegalSection[] = [
             ['상담 대화 기록', '주문 확인·상담 및 분쟁 대응', '5년'],
             ['접속 기록', '통신비밀보호법', '3개월'],
             ['회원 정보', '회원 관리', '회원 탈퇴 시까지'],
+            ['선택 정보(성별·연령대·생일·출생연도)', '맞춤 추천·생일 혜택', '동의 철회 또는 회원 탈퇴 시까지'],
+            ['광고성 정보 수신 동의 기록', '정보통신망법 수신 동의 확인', '동의 철회 또는 회원 탈퇴 시까지'],
           ]}
         />
       </>
@@ -118,6 +132,22 @@ const sections: LegalSection[] = [
           ]}
         />
         <p>국외 이전을 원하지 않으시면 붙여넣기 대신 장소와 일시를 직접 입력해 주문하실 수 있습니다.</p>
+      </>
+    ),
+  },
+  {
+    id: 'marketing',
+    title: '광고성 정보의 전송',
+    body: (
+      <>
+        <p>
+          광고성 정보 수신에 동의한 회원에게만 {MARKETING_CHANNELS}로 생일 혜택, 이벤트, 상품 안내를 보냅니다. 동의하지
+          않아도 서비스 이용과 주문에는 제한이 없습니다.
+        </p>
+        <p>
+          주문·배송 안내, 배송 완료 사진처럼 거래에 필요한 안내는 수신 동의와 관계없이 보냅니다. 수신 동의는 언제든지 개인정보
+          보호책임자에게 요청해 철회할 수 있습니다.
+        </p>
       </>
     ),
   },

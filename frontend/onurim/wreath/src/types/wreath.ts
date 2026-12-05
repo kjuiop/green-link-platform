@@ -164,12 +164,20 @@ export interface SenderInfo {
   phone: string
 }
 
+export type Gender = 'FEMALE' | 'MALE'
+
 export interface Member {
   id: string
   nickname: string
   name: string
   phone: string | null
   ribbonLeft: string
+  /** 선택 정보: 선택 정보 수집에 동의한 회원만 있다. */
+  gender?: Gender
+  ageRange?: string
+  birthday?: string // MMDD
+  birthyear?: string // YYYY
+  marketingAgreed?: boolean
 }
 
 export interface Order {
