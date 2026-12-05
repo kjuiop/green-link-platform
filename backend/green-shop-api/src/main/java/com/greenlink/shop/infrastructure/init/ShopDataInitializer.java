@@ -48,14 +48,15 @@ public class ShopDataInitializer implements ApplicationRunner {
         menuRepository.save(ShopMenu.create("대시보드", "/dashboard", "dashboard", 1, all));
         menuRepository.save(ShopMenu.create("주문 관리", "/orders", "orders", 2, all));
         menuRepository.save(ShopMenu.create("고객 관리", "/customers", "customers", 3, all));
-        menuRepository.save(ShopMenu.create("상품 관리", "/products", "products", 4, all));
-        menuRepository.save(ShopMenu.create("온우림 상품 관리", "/onurim-products", "onurim-products", 5, managers));
-        menuRepository.save(ShopMenu.create("AI 설정", "/ai-settings", "shop", 6, managers));
-        menuRepository.save(ShopMenu.create("브랜드 관리", "/brands", "brands", 7, managers));
-        menuRepository.save(ShopMenu.create("관리자 관리", "/admins", "admins", 8, partnerOnly));
-        menuRepository.save(ShopMenu.create("온우림 이용 신청", "/onurim", "onurim", 9, partnerOnly));
+        menuRepository.save(ShopMenu.create("상담 기록", "/conversations", "conversations", 4, all));
+        menuRepository.save(ShopMenu.create("상품 관리", "/products", "products", 5, all));
+        menuRepository.save(ShopMenu.create("온우림 상품 관리", "/onurim-products", "onurim-products", 6, managers));
+        menuRepository.save(ShopMenu.create("AI 설정", "/ai-settings", "shop", 7, managers));
+        menuRepository.save(ShopMenu.create("브랜드 관리", "/brands", "brands", 8, managers));
+        menuRepository.save(ShopMenu.create("관리자 관리", "/admins", "admins", 9, partnerOnly));
+        menuRepository.save(ShopMenu.create("온우림 이용 신청", "/onurim", "onurim", 10, partnerOnly));
 
-        ShopMenu settings = menuRepository.save(ShopMenu.create(null, "설정", null, "settings", 10, Set.of()));
+        ShopMenu settings = menuRepository.save(ShopMenu.create(null, "설정", null, "settings", 11, Set.of()));
         Long groupId = settings.getId();
         menuRepository.save(ShopMenu.create(groupId, "메뉴 관리", "/settings/menus", "menus", 1, superOnly));
         menuRepository.save(ShopMenu.create(groupId, "업체 계정 관리", "/settings/companies", "companies", 2, superOnly));
