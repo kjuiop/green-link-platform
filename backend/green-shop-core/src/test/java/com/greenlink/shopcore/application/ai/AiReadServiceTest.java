@@ -790,6 +790,30 @@ class AiReadServiceTest {
     }
 
     @Test
+    void 이미지_읽기에서_AI가_근거를_비워도_옮겨_적은_글에_있는_장소_이름은_근거로_남긴다() {
+        givenBrandAndSetting(true, null);
+        givenImageReading(new ImageReading(new EventReading("FUNERAL", "서울아산병원 장례식장 3호실", "",
+            "2026-12-05T09:00", "김영희", "", List.of(), Map.of()), TRANSCRIPT));
+
+        EventReadResult result = service.readEventImage(SLUG, JPEG_B64, null, "1.1.1.1", USER);
+
+        assertThat(result.evidence()).containsEntry("venueName", "서울아산병원 장례식장 3호실")
+            .containsEntry("targetName", "김영희").doesNotContainKey("scheduledAt");
+    }
+
+    @Test
+    void 이미지_읽기에서_옮겨_적은_글에_없는_값은_근거로_보강하지_않는다() {
+        givenBrandAndSetting(true, null);
+        givenImageReading(new ImageReading(new EventReading("FUNERAL", "가상 추모공원", "", "2026-12-05T09:00",
+            "이몽룡", "", List.of(), Map.of("venueName", " ")), TRANSCRIPT));
+
+        EventReadResult result = service.readEventImage(SLUG, JPEG_B64, null, "1.1.1.1", USER);
+
+        assertThat(result.venueName()).isEqualTo("가상 추모공원");
+        assertThat(result.evidence()).isEmpty();
+    }
+
+    @Test
     void 같은_캡처는_다시_AI를_부르지_않고_같이_보낸_문구가_다르면_새로_읽는다() {
         givenBrandAndSetting(true, null);
         givenImageReading(new ImageReading(reading("서울아산병원 장례식장 3호실", "2026-12-05T09:00", "김영희", Map.of()),
