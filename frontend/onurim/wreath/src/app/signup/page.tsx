@@ -1,12 +1,15 @@
 'use client'
 
-import { Suspense, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
+import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { StepHeader } from '@/components/Header'
 import { BottomBar } from '@/components/BottomBar'
 import { Chips, Field, inputClass } from '@/components/Field'
 import { NO_AGREEMENTS, SignupAgreements, hasRequiredAgreements, type Agreements } from '@/components/auth/SignupAgreements'
 import { authStore } from '@/lib/auth/authStore'
+import { LOGIN_ID_RULE, PASSWORD_RULE, isValidLoginId, isValidPassword } from '@/lib/auth/credentials'
+import { loginHref, safeReturnTo } from '@/lib/auth/returnTo'
 import { formatPhoneInput, isValidPhone } from '@/lib/format'
 import type { Gender } from '@/types/wreath'
 
@@ -30,11 +33,6 @@ const YEARS = Array.from({ length: 90 }, (_, i) => String(THIS_YEAR - 14 - i))
 type Optional = { gender: Gender | ''; ageRange: string; birthMonth: string; birthDay: string; birthyear: string }
 const EMPTY_OPTIONAL: Optional = { gender: '', ageRange: '', birthMonth: '', birthDay: '', birthyear: '' }
 
-/** 외부 주소로 돌려보내지 않도록 같은 사이트 경로만 허용한다. */
-function safeReturnTo(value: string | null): string {
-  return value && value.startsWith('/') && !value.startsWith('//') ? value : '/'
-}
-
 export default function SignupPage() {
   return (
     <Suspense>
@@ -44,21 +42,34 @@ export default function SignupPage() {
 }
 
 /**
- * 카카오로 처음 로그인한 회원의 가입 화면. 필수(이름·휴대폰)와 선택(성별·연령대·생일·출생연도) 정보를 나눠 받는다.
- * 카카오 로그인 연동 전이라 [가입하기]는 Mock 회원으로 저장한다(연동 때 서버 가입 API 로 교체).
+ * 일반 회원가입: 계정(아이디·비밀번호), 필수(이름·휴대폰), 선택(성별·연령대·생일·출생연도) 정보와 동의를 받는다.
+ * 카카오 간편로그인은 이 화면 없이 카카오 동의만으로 가입된다.
+ * 서버 연동 전이라 [가입하기]는 Mock 회원으로 저장한다(다음 이슈에서 서버 가입 API 로 교체).
  */
 function SignupForm() {
   const router = useRouter()
   const returnTo = safeReturnTo(useSearchParams().get('returnTo'))
+  const [loginId, setLoginId] = useState('')
+  const [password, setPassword] = useState('')
+  const [passwordConfirm, setPasswordConfirm] = useState('')
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [optional, setOptional] = useState<Optional>(EMPTY_OPTIONAL)
   const [agreements, setAgreements] = useState<Agreements>(NO_AGREEMENTS)
   const [touched, setTouched] = useState(false)
 
+  // 이미 로그인했으면 가입하지 않고 돌아갈 화면으로
+  useEffect(() => {
+    if (authStore.getSnapshot()) router.replace(returnTo)
+  }, [router, returnTo])
+
+  const loginIdValid = isValidLoginId(loginId)
+  const passwordValid = isValidPassword(password)
+  const passwordConfirmed = passwordConfirm !== '' && passwordConfirm === password
   const nameValid = name.trim() !== ''
   const phoneValid = isValidPhone(phone)
-  const canSubmit = nameValid && phoneValid && hasRequiredAgreements(agreements)
+  const canSubmit =
+    loginIdValid && passwordValid && passwordConfirmed && nameValid && phoneValid && hasRequiredAgreements(agreements)
 
   function changeAgreements(next: Agreements) {
     // 선택 정보 동의를 거두면 입력한 선택 정보도 지운다
@@ -81,7 +92,7 @@ function SignupForm() {
     const birthday = optional.birthMonth && optional.birthDay ? `${optional.birthMonth}${optional.birthDay}` : undefined
     authStore.set({
       id: 'member-1',
-      nickname: name.trim(),
+      nickname: loginId,
       name: name.trim(),
       phone,
       ribbonLeft: '',
@@ -103,8 +114,53 @@ function SignupForm() {
       <StepHeader title="회원가입" backHref="/" />
       <main className="flex-1 space-y-6 px-5 pb-6 pt-4">
         <p className="text-sm text-gray-600 lg:text-base">
-          카카오에서 받은 정보를 확인해 주세요. 주문할 때 보내는 분 정보로 자동으로 채워 드려요.
+          이름과 휴대폰 번호는 주문할 때 보내는 분 정보로 자동으로 채워 드려요.
         </p>
+
+        <section className="space-y-4">
+          <h2 className="text-base font-semibold text-gray-900">계정</h2>
+          <Field
+            label="아이디"
+            hint={LOGIN_ID_RULE}
+            error={touched && !loginIdValid ? `아이디는 ${LOGIN_ID_RULE}로 입력해 주세요.` : undefined}
+          >
+            <input
+              value={loginId}
+              onChange={(e) => setLoginId(e.target.value.trim())}
+              autoComplete="username"
+              autoCapitalize="none"
+              placeholder="아이디"
+              className={inputClass}
+            />
+          </Field>
+          <Field
+            label="비밀번호"
+            hint={PASSWORD_RULE}
+            error={touched && !passwordValid ? `비밀번호는 ${PASSWORD_RULE}로 입력해 주세요.` : undefined}
+          >
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="new-password"
+              placeholder="비밀번호"
+              className={inputClass}
+            />
+          </Field>
+          <Field
+            label="비밀번호 확인"
+            error={touched && !passwordConfirmed ? '비밀번호가 같지 않아요.' : undefined}
+          >
+            <input
+              type="password"
+              value={passwordConfirm}
+              onChange={(e) => setPasswordConfirm(e.target.value)}
+              autoComplete="new-password"
+              placeholder="비밀번호 확인"
+              className={inputClass}
+            />
+          </Field>
+        </section>
 
         <section className="space-y-4">
           <h2 className="text-base font-semibold text-gray-900">필수 정보</h2>
@@ -216,6 +272,13 @@ function SignupForm() {
             </p>
           )}
         </section>
+
+        <p className="text-center text-sm text-gray-600">
+          이미 계정이 있으신가요?{' '}
+          <Link href={loginHref('/signup', returnTo)} className="font-semibold text-gray-900 underline">
+            로그인
+          </Link>
+        </p>
       </main>
 
       <BottomBar>

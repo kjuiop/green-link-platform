@@ -1,14 +1,26 @@
 'use client'
 
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 import { Coins } from 'lucide-react'
-import { KakaoLoginButton } from '@/components/auth/KakaoLoginButton'
 import { logout, useMember, usePointBalance } from '@/lib/auth/authStore'
+import { loginHref } from '@/lib/auth/returnTo'
 
 export function AccountMenu() {
   const member = useMember()
   const points = usePointBalance()
+  const pathname = usePathname()
 
-  if (!member) return <KakaoLoginButton label="카카오로 로그인" className="w-full" />
+  if (!member) {
+    return (
+      <Link
+        href={loginHref(pathname)}
+        className="flex w-full items-center justify-center rounded-xl bg-gray-900 px-4 py-3 text-sm font-semibold text-white"
+      >
+        로그인
+      </Link>
+    )
+  }
 
   return (
     <div className="rounded-xl border border-gray-200 bg-white p-3 text-sm">
