@@ -11,9 +11,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 상담 기록(wreath 고객 대화) — 슈퍼·파트너·브랜드 관리자 공용, 브랜드 접근 규칙은 주문·고객 관리와 같다. */
+/** 고객 관리 안의 상담 기록 — 그 고객 주문과 연결된 wreath 대화. 브랜드 접근 규칙은 고객 관리와 같다. */
 @RestController
-@RequestMapping("/api/brands/{brandId}/conversations")
+@RequestMapping("/api/brands/{brandId}/customers/{customerId}/conversations")
 public class ShopAdminConversationController {
 
     private final ConversationLogQueryUseCase queryUseCase;
@@ -23,21 +23,19 @@ public class ShopAdminConversationController {
     }
 
     @GetMapping
-    public AdminConversationListResponse list(@PathVariable Long brandId,
-                                              @RequestParam(required = false) String keyword,
-                                              @RequestParam(required = false) Long customerId,
-                                              @RequestParam(defaultValue = "false") boolean problemsOnly,
+    public AdminConversationListResponse list(@PathVariable Long brandId, @PathVariable Long customerId,
                                               @RequestParam(defaultValue = "0") int page,
                                               @RequestParam(defaultValue = "20") int size,
                                               @AuthenticationPrincipal ShopPrincipal principal) {
         return AdminConversationListResponse.from(
-            queryUseCase.list(principal.toActor(), brandId, keyword, customerId, problemsOnly, page, size));
+            queryUseCase.listForCustomer(principal.toActor(), brandId, customerId, page, size));
     }
 
     @GetMapping("/{conversationId}")
-    public AdminConversationResponse get(@PathVariable Long brandId, @PathVariable String conversationId,
+    public AdminConversationResponse get(@PathVariable Long brandId, @PathVariable Long customerId,
+                                         @PathVariable String conversationId,
                                          @AuthenticationPrincipal ShopPrincipal principal) {
         return AdminConversationResponse.from(conversationId,
-            queryUseCase.get(principal.toActor(), brandId, conversationId));
+            queryUseCase.getForCustomer(principal.toActor(), brandId, customerId, conversationId));
     }
 }

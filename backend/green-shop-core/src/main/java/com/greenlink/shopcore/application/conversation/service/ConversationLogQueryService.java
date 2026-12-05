@@ -4,7 +4,6 @@ import com.greenlink.shopcore.application.brand.usecase.BrandAccessUseCase;
 import com.greenlink.shopcore.application.common.ManagementActor;
 import com.greenlink.shopcore.application.conversation.usecase.ConversationLogQueryUseCase;
 import com.greenlink.shopcore.domain.conversation.model.ConversationLog;
-import com.greenlink.shopcore.domain.conversation.model.ConversationSearch;
 import com.greenlink.shopcore.domain.conversation.model.ConversationSummaryPage;
 import com.greenlink.shopcore.domain.conversation.port.ConversationLogRepository;
 import com.greenlink.shopcore.domain.customer.port.ShopCustomerRepository;
@@ -20,7 +19,7 @@ import java.util.regex.Pattern;
 @Service
 public class ConversationLogQueryService implements ConversationLogQueryUseCase {
 
-    private static final int MAX_SIZE = 100;
+    private static final int MAX_SIZE = 50;
     static final int MAX_LINES = 500;
     /** 고객 대화를 찾을 때 보는 최근 주문 수 */
     static final int CUSTOMER_ORDERS = 100;
@@ -40,40 +39,33 @@ public class ConversationLogQueryService implements ConversationLogQueryUseCase 
     }
 
     @Override
-    public ConversationSummaryPage list(ManagementActor actor, Long brandId, String keyword, Long customerId,
-                                        boolean problemsOnly, int page, int size) {
-        requireAccess(actor, brandId);
+    public ConversationSummaryPage listForCustomer(ManagementActor actor, Long brandId, Long customerId, int page,
+                                                   int size) {
         int safePage = Math.max(page, 0);
         int safeSize = Math.min(Math.max(size, 1), MAX_SIZE);
-        List<String> orderNos = null;
-        if (customerId != null) {
-            customerRepository.findByIdAndBrandId(customerId, brandId)
-                .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.CUSTOMER_NOT_FOUND));
-            orderNos = orderRepository.findRecentByCustomer(brandId, customerId, CUSTOMER_ORDERS).stream()
-                .map(ShopOrder::getOrderNo).toList();
-            if (orderNos.isEmpty()) {
-                return ConversationSummaryPage.empty(safePage, safeSize);
-            }
+        List<String> orderNos = customerOrderNos(actor, brandId, customerId);
+        if (orderNos.isEmpty()) {
+            return ConversationSummaryPage.empty(safePage, safeSize);
         }
-        String kw = keyword == null || keyword.isBlank() ? null : keyword.trim();
-        return repository.searchConversations(brandId, new ConversationSearch(kw, orderNos, problemsOnly), safePage,
-            safeSize);
+        return repository.searchByOrderNos(brandId, orderNos, safePage, safeSize);
     }
 
     @Override
-    public List<ConversationLog> get(ManagementActor actor, Long brandId, String conversationId) {
-        requireAccess(actor, brandId);
-        if (conversationId == null || !UUID.matcher(conversationId).matches()) {
+    public List<ConversationLog> getForCustomer(ManagementActor actor, Long brandId, Long customerId,
+                                                String conversationId) {
+        List<String> orderNos = customerOrderNos(actor, brandId, customerId);
+        if (conversationId == null || !UUID.matcher(conversationId).matches() || orderNos.isEmpty()
+            || !repository.containsOrder(brandId, conversationId, orderNos)) {
             throw new ShopBusinessException(ShopErrorCode.CONVERSATION_NOT_FOUND);
         }
-        List<ConversationLog> lines = repository.findConversation(brandId, conversationId, MAX_LINES);
-        if (lines.isEmpty()) {
-            throw new ShopBusinessException(ShopErrorCode.CONVERSATION_NOT_FOUND);
-        }
-        return lines;
+        return repository.findConversation(brandId, conversationId, MAX_LINES);
     }
 
-    private void requireAccess(ManagementActor actor, Long brandId) {
+    private List<String> customerOrderNos(ManagementActor actor, Long brandId, Long customerId) {
         brandAccess.requireAccess(actor.adminId(), actor.role(), actor.companyId(), brandId);
+        customerRepository.findByIdAndBrandId(customerId, brandId)
+            .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.CUSTOMER_NOT_FOUND));
+        return orderRepository.findRecentByCustomer(brandId, customerId, CUSTOMER_ORDERS).stream()
+            .map(ShopOrder::getOrderNo).toList();
     }
 }
