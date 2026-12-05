@@ -3,6 +3,7 @@ package com.greenlink.shopcore.application.order.service;
 import com.greenlink.shopcore.application.ai.port.AiUsageLimiter;
 import com.greenlink.shopcore.application.auth.port.SignupRateLimiter;
 import com.greenlink.shopcore.application.auth.port.SignupRateLimiter.Bucket;
+import com.greenlink.shopcore.application.customer.service.ShopCustomerRegistry;
 import com.greenlink.shopcore.application.order.dto.PlaceOrderCommand;
 import com.greenlink.shopcore.application.order.usecase.ShopOrderProgressUseCase;
 import com.greenlink.shopcore.application.order.usecase.ShopOrderUseCase;
@@ -15,7 +16,10 @@ import com.greenlink.shopcore.domain.salesetting.model.BrandSaleSetting;
 import com.greenlink.shopcore.domain.salesetting.port.BrandSaleSettingRepository;
 import com.greenlink.shopcore.global.exception.ShopBusinessException;
 import com.greenlink.shopcore.global.exception.ShopErrorCode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,6 +34,7 @@ import java.util.Map;
 @Service
 public class ShopOrderService implements ShopOrderUseCase {
 
+    private static final Logger log = LoggerFactory.getLogger(ShopOrderService.class);
     private static final int ORDER_NO_RETRY = 3;
 
     private final ShopBrandRepository brandRepository;
@@ -42,13 +47,14 @@ public class ShopOrderService implements ShopOrderUseCase {
     private final long expiryMinutes;
     private final long minLeadHours;
     private final ShopOrderProgressUseCase progress;
+    private final ShopCustomerRegistry customerRegistry;
 
     public ShopOrderService(ShopBrandRepository brandRepository, BrandSaleSettingRepository saleSettingRepository,
                             ShopOrderRepository orderRepository, SignupRateLimiter rateLimiter,
                             OrderNoGenerator orderNoGenerator, AiUsageLimiter aiUsageLimiter, Clock clock,
                             @Value("${shop.order.expiry-minutes:30}") long expiryMinutes,
                             @Value("${shop.order.min-lead-hours:3}") long minLeadHours,
-                            ShopOrderProgressUseCase progress) {
+                            ShopOrderProgressUseCase progress, ShopCustomerRegistry customerRegistry) {
         this.brandRepository = brandRepository;
         this.saleSettingRepository = saleSettingRepository;
         this.orderRepository = orderRepository;
@@ -59,6 +65,7 @@ public class ShopOrderService implements ShopOrderUseCase {
         this.expiryMinutes = expiryMinutes;
         this.minLeadHours = minLeadHours;
         this.progress = progress;
+        this.customerRegistry = customerRegistry;
     }
 
     @Override
@@ -76,6 +83,7 @@ public class ShopOrderService implements ShopOrderUseCase {
         String orderNo = nextOrderNo(brand.getId(), now);
         ShopOrder order = ShopOrder.place(brand.getId(), brand.getCompanyId(), orderNo, command.toDetails(),
             items, now, expiryMinutes);
+        order.withCustomer(recordCustomer(brand, order, now));
         ShopOrder saved = orderRepository.save(order);
         // 주문까지 온 고객은 AI 호출 횟수를 비운다. 토스 연동 시 결제 완료 시점으로 옮긴다(결제 전 주문으로 우회 방지).
         aiUsageLimiter.reset(userKey);
@@ -120,6 +128,25 @@ public class ShopOrderService implements ShopOrderUseCase {
             items.add(ShopOrderItem.of(setting, e.getValue()));
         }
         return items;
+    }
+
+    /**
+     * 주문 검증이 끝난 뒤 보내는 분 휴대폰으로 고객을 찾거나 비회원으로 만든다.
+     * 같은 번호 동시 주문으로 먼저 만들어졌으면 한 번 더 찾는다. 그래도 안 되면 고객 없이 주문은 받는다.
+     */
+    private Long recordCustomer(ShopBrand brand, ShopOrder order, LocalDateTime now) {
+        String phone = order.getDetails().ordererPhone();
+        String name = order.getDetails().ordererName();
+        try {
+            return customerRegistry.recordOrder(brand.getId(), brand.getCompanyId(), phone, name, now);
+        } catch (DataIntegrityViolationException first) {
+            try {
+                return customerRegistry.recordOrder(brand.getId(), brand.getCompanyId(), phone, name, now);
+            } catch (RuntimeException e) {
+                log.warn("주문 고객 연결 실패, 고객 없이 접수합니다: brandId={}, {}", brand.getId(), e.getMessage());
+                return null;
+            }
+        }
     }
 
     private String nextOrderNo(Long brandId, LocalDateTime now) {

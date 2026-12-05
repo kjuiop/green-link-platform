@@ -12,12 +12,14 @@ import {
   Store,
   Tag,
   UserCog,
+  Users,
   type LucideIcon,
 } from 'lucide-react'
 
 export const ICON_MAP: Record<string, LucideIcon> = {
   dashboard: LayoutDashboard,
   orders: ShoppingCart,
+  customers: Users,
   products: Package,
   'onurim-products': Boxes,
   shop: Store,

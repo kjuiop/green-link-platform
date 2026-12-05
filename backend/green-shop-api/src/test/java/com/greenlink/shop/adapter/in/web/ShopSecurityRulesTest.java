@@ -38,6 +38,7 @@ import com.greenlink.shopcore.application.salesetting.dto.SaleSettingPage;
 import com.greenlink.shopcore.application.salesetting.dto.SyncResult;
 import com.greenlink.shopcore.application.salesetting.usecase.BrandSaleSettingManagementUseCase;
 import com.greenlink.shopcore.application.order.usecase.ShopOrderManagementUseCase;
+import com.greenlink.shopcore.application.customer.usecase.ShopCustomerManagementUseCase;
 import com.greenlink.shopcore.application.order.usecase.ShopOrderUseCase;
 import com.greenlink.shopcore.application.salesetting.usecase.BrandSaleSettingQueryUseCase;
 import com.greenlink.shopcore.application.salesetting.usecase.BrandSaleSettingSyncUseCase;
@@ -101,7 +102,8 @@ class ShopSecurityRulesTest {
         MenuManagementController.class, CompanyOverviewController.class,
         BrandSaleSettingController.class, ShopCustomerProductController.class, ShopCustomerOrderController.class, ShopAdminOrderController.class, ShopAdminDashboardController.class,
         ShopCustomerAiController.class, ShopAdminAiSettingController.class, ShopConversationLogController.class,
-        ShopCustomerPlaceController.class, ShopAdminSiteSettingController.class, ShopCustomerVendorController.class})
+        ShopCustomerPlaceController.class, ShopAdminSiteSettingController.class, ShopCustomerVendorController.class,
+        ShopAdminCustomerController.class})
     static class TestConfig {
         @Bean java.time.Clock clock() { return java.time.Clock.systemDefaultZone(); }
         @Bean ShopLoginUseCase shopLoginUseCase() { return mock(ShopLoginUseCase.class); }
@@ -120,6 +122,7 @@ class ShopSecurityRulesTest {
         @Bean BrandSaleSettingQueryUseCase saleSettingQueryUseCase() { return mock(BrandSaleSettingQueryUseCase.class); }
         @Bean ShopOrderUseCase shopOrderUseCase() { return mock(ShopOrderUseCase.class); }
         @Bean ShopOrderManagementUseCase shopOrderManagementUseCase() { return mock(ShopOrderManagementUseCase.class); }
+        @Bean ShopCustomerManagementUseCase shopCustomerManagementUseCase() { return mock(ShopCustomerManagementUseCase.class); }
         @Bean com.greenlink.shopcore.application.order.usecase.ShopDashboardUseCase shopDashboardUseCase() {
             return mock(com.greenlink.shopcore.application.order.usecase.ShopDashboardUseCase.class);
         }
@@ -162,6 +165,7 @@ class ShopSecurityRulesTest {
     @Autowired BrandSaleSettingQueryUseCase saleSettingQueryUseCase;
     @Autowired ShopOrderUseCase orderUseCase;
     @Autowired ShopOrderManagementUseCase orderManagementUseCase;
+    @Autowired ShopCustomerManagementUseCase customerUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopDashboardUseCase dashboardUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderHandOffUseCase handOffUseCase;
     @Autowired AiReadUseCase aiReadUseCase;
@@ -180,7 +184,7 @@ class ShopSecurityRulesTest {
         org.mockito.Mockito.reset(signupUseCase, managementUseCase, brandUseCase, passwordSetupUseCase, onurimUseCase,
             menuManagementUseCase, companyOverviewUseCase, saleSettingManagementUseCase, saleSettingSyncUseCase,
             saleSettingQueryUseCase, orderUseCase, orderManagementUseCase, aiReadUseCase, aiInterpretUseCase, aiSettingUseCase,
-            conversationLogUseCase, placeSearchUseCase, siteSettingUseCase, customerVendorQueryUseCase, handOffUseCase);
+            conversationLogUseCase, placeSearchUseCase, siteSettingUseCase, customerVendorQueryUseCase, handOffUseCase, customerUseCase);
         when(menusUseCase.getMenus(any())).thenReturn(List.of());
         when(managementUseCase.list(any(), any(), any())).thenReturn(List.of());
         when(brandUseCase.list(any(), any())).thenReturn(List.of());
@@ -887,6 +891,73 @@ class ShopSecurityRulesTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.testPaymentEnabled").value(true))
             .andExpect(jsonPath("$.orderAttempts").value(0));
+    }
+
+    private static com.greenlink.shopcore.domain.customer.model.ShopCustomer customer() {
+        var now = java.time.LocalDateTime.of(2026, 12, 2, 10, 0);
+        return com.greenlink.shopcore.domain.customer.model.ShopCustomer.restore(55L, 1L, 7L, "01012345678", "홍길동",
+            com.greenlink.shopcore.domain.customer.model.ShopCustomerType.GUEST, "리본 문구 꼭 확인\n전화 선호", 9L, "김관리",
+            now, now.minusDays(3), now);
+    }
+
+    @Test
+    void 고객_관리_API는_인증이_필요하다() throws Exception {
+        mvc.perform(get("/api/brands/1/customers")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/brands/1/customers/55")).andExpect(status().isUnauthorized());
+        mvc.perform(put("/api/brands/1/customers/55/memo").contentType(MediaType.APPLICATION_JSON).content("{\"memo\":\"x\"}"))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/brands/1/customers").header("Authorization", limited())).andExpect(status().isForbidden());
+        verifyNoInteractions(customerUseCase);
+    }
+
+    @Test
+    void 고객_목록은_전체_휴대폰과_결제_합계_메모_첫_줄을_준다() throws Exception {
+        var stats = new com.greenlink.shopcore.domain.customer.model.CustomerOrderStats(2, 140000);
+        when(customerUseCase.list(any(), eq(1L), eq("1234"), eq(com.greenlink.shopcore.domain.customer.model.ShopCustomerType.GUEST),
+            eq(0), eq(20))).thenReturn(new com.greenlink.shopcore.application.customer.dto.CustomerListView(
+                List.of(new com.greenlink.shopcore.application.customer.dto.CustomerSummary(customer(), stats)), 1, 0, 20));
+
+        mvc.perform(get("/api/brands/1/customers?keyword=1234&type=GUEST").header("Authorization", brandAdmin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].phone").value("01012345678"))
+            .andExpect(jsonPath("$.items[0].type").value("GUEST"))
+            .andExpect(jsonPath("$.items[0].orderCount").value(2))
+            .andExpect(jsonPath("$.items[0].paidAmount").value(140000))
+            .andExpect(jsonPath("$.items[0].memoPreview").value("리본 문구 꼭 확인"))
+            .andExpect(jsonPath("$.items[0].companyId").doesNotExist());
+    }
+
+    @Test
+    void 고객_상세와_메모_저장은_메모_수정자와_주문_목록을_준다() throws Exception {
+        var view = new com.greenlink.shopcore.application.customer.dto.CustomerDetailView(customer(),
+            com.greenlink.shopcore.domain.customer.model.CustomerOrderStats.EMPTY, List.of(order()));
+        when(customerUseCase.get(any(), eq(1L), eq(55L))).thenReturn(view);
+        when(customerUseCase.updateMemo(any(), eq(1L), eq(55L), eq("전화 선호"))).thenReturn(view);
+
+        mvc.perform(get("/api/brands/1/customers/55").header("Authorization", partnerAdmin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.memo").value("리본 문구 꼭 확인\n전화 선호"))
+            .andExpect(jsonPath("$.memoUpdatedByName").value("김관리"))
+            .andExpect(jsonPath("$.orders[0].orderNo").value("S-20261202-ABC234"));
+        mvc.perform(put("/api/brands/1/customers/55/memo").header("Authorization", brandAdmin())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"memo\":\"전화 선호\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(55));
+    }
+
+    @Test
+    void 고객_메모가_너무_길거나_권한이_없으면_거부한다() throws Exception {
+        mvc.perform(put("/api/brands/1/customers/55/memo").header("Authorization", brandAdmin())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"memo\":\"" + "가".repeat(2001) + "\"}"))
+            .andExpect(status().isBadRequest());
+        verifyNoInteractions(customerUseCase);
+
+        when(customerUseCase.get(any(), eq(2L), anyLong()))
+            .thenThrow(new ShopBusinessException(ShopErrorCode.BRAND_ACCESS_DENIED));
+        when(customerUseCase.get(any(), eq(1L), eq(99L)))
+            .thenThrow(new ShopBusinessException(ShopErrorCode.CUSTOMER_NOT_FOUND));
+        mvc.perform(get("/api/brands/2/customers/55").header("Authorization", brandAdmin())).andExpect(status().isForbidden());
+        mvc.perform(get("/api/brands/1/customers/99").header("Authorization", brandAdmin())).andExpect(status().isNotFound());
     }
 
     @Test

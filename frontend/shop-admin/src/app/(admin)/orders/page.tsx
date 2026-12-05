@@ -99,7 +99,7 @@ export default function OrdersPage() {
   )
 }
 
-/** ?status=·?progress= 로 필터를 걸어 들어올 수 있다(대시보드 카드) */
+/** ?status=·?progress=·?keyword= 로 필터를 걸어 들어올 수 있다(대시보드 카드·고객 관리) */
 function OrdersView() {
   const { session } = useSession()
   const searchParams = useSearchParams()
@@ -110,8 +110,9 @@ function OrdersView() {
 
   const [status, setStatus] = useState<OrderStatusFilter>(() => parseOrderStatus(searchParams.get('status')))
   const [progress, setProgress] = useState<OrderProgressFilter>(() => parseOrderProgress(searchParams.get('progress')))
-  const [keywordInput, setKeywordInput] = useState('')
-  const [keyword, setKeyword] = useState('')
+  // ?keyword= 로 들어오면 바로 검색(고객 관리에서 주문번호를 눌렀을 때)
+  const [keywordInput, setKeywordInput] = useState(() => searchParams.get('keyword') ?? '')
+  const [keyword, setKeyword] = useState(() => searchParams.get('keyword') ?? '')
   const [page, setPage] = useState(0)
 
   const [data, setData] = useState<AdminOrderPage | null>(null)

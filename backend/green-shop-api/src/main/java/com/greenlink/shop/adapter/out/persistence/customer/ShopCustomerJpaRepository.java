@@ -1,0 +1,12 @@
+package com.greenlink.shop.adapter.out.persistence.customer;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+
+import java.util.Optional;
+
+interface ShopCustomerJpaRepository extends JpaRepository<ShopCustomerJpaEntity, Long>,
+    JpaSpecificationExecutor<ShopCustomerJpaEntity> {
+    Optional<ShopCustomerJpaEntity> findByBrandIdAndPhone(Long brandId, String phone);
+    Optional<ShopCustomerJpaEntity> findByIdAndBrandId(Long id, Long brandId);
+}

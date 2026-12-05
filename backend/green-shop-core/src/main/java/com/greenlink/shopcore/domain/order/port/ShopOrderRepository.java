@@ -28,5 +28,10 @@ public interface ShopOrderRepository {
     /** 결제 완료이면서 다음 발주 시도 시각이 지난 주문(오래된 순). */
     List<ShopOrder> findDueForOnurim(LocalDateTime now, int limit);
     /** 발주 완료 + 진행이 끝나지 않음 + 배송 일시가 [from, to] + 마지막 확인이 checkedBefore 이전(또는 미확인). 오래 확인 안 한 순. */
+    /** 고객별 statuses 주문 수·금액 합. 주문이 없는 고객은 결과에 없다. */
+    java.util.Map<Long, com.greenlink.shopcore.domain.customer.model.CustomerOrderStats> statsByCustomer(
+        Collection<Long> customerIds, Collection<ShopOrderStatus> statuses);
+    /** 브랜드 안 고객의 주문, 최신순 limit 건 */
+    List<ShopOrder> findRecentByCustomer(Long brandId, Long customerId, int limit);
     List<ShopOrder> findProgressDue(LocalDateTime from, LocalDateTime to, LocalDateTime checkedBefore, int limit);
 }

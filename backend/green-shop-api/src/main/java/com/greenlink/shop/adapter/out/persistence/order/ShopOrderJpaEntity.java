@@ -32,7 +32,8 @@ import java.util.List;
         @Index(name = "idx_shop_orders_status_expires", columnList = "status, expires_at"),
         @Index(name = "idx_shop_orders_status_next_attempt", columnList = "status, next_attempt_at"),
         @Index(name = "idx_shop_orders_company", columnList = "company_id, created_at"),
-        @Index(name = "idx_shop_orders_brand_created", columnList = "brand_id, created_at")
+        @Index(name = "idx_shop_orders_brand_created", columnList = "brand_id, created_at"),
+        @Index(name = "idx_shop_orders_customer_created", columnList = "customer_id, created_at")
     })
 public class ShopOrderJpaEntity {
 
@@ -53,6 +54,10 @@ public class ShopOrderJpaEntity {
     // MySQL ENUM 으로 만들어지면 상태를 추가할 때마다 컬럼을 바꿔야 해서 VARCHAR 로 고정 (온우림 엔티티와 같은 방식)
     @Column(nullable = false, length = 20, columnDefinition = "VARCHAR(20) NOT NULL")
     private ShopOrderStatus status;
+
+    /** 고객(shop_customers.id). 고객 기능 전 주문은 백필 SQL 로 채운다 */
+    @Column(name = "customer_id")
+    private Long customerId;
 
     @Column(name = "orderer_name", nullable = false, length = 50)
     private String ordererName;
@@ -162,6 +167,9 @@ public class ShopOrderJpaEntity {
     void apply(ShopOrder o) {
         ShopOrderDetails d = o.getDetails();
         this.status = o.getStatus();
+        if (o.getCustomerId() != null) {
+            this.customerId = o.getCustomerId();
+        }
         this.ordererName = d.ordererName();
         this.ordererPhone = d.ordererPhone();
         this.receiverName = d.receiverName();
@@ -205,6 +213,7 @@ public class ShopOrderJpaEntity {
             items.stream().map(ShopOrderItemJpaEntity::toDomain).toList())
             .withHandOff(new OnurimHandOff(paidAt, onurimOrderId, onurimOrderNumber, orderAttempts, nextAttemptAt,
                 orderFailReason))
-            .withProgress(new OnurimProgress(onurimStatus, onurimAcceptedAt, onurimCompletedAt, onurimCheckedAt));
+            .withProgress(new OnurimProgress(onurimStatus, onurimAcceptedAt, onurimCompletedAt, onurimCheckedAt))
+            .withCustomer(customerId);
     }
 }

@@ -52,6 +52,7 @@ class ShopOrderServiceTest {
     @Mock OrderNoGenerator orderNoGenerator;
     @Mock AiUsageLimiter aiUsageLimiter;
     @Mock com.greenlink.shopcore.application.order.usecase.ShopOrderProgressUseCase progress;
+    @Mock com.greenlink.shopcore.application.customer.service.ShopCustomerRegistry customerRegistry;
 
     ShopOrderService service;
 
@@ -59,7 +60,7 @@ class ShopOrderServiceTest {
     void setUp() {
         Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
         service = new ShopOrderService(brandRepository, saleSettingRepository, orderRepository, rateLimiter,
-            orderNoGenerator, aiUsageLimiter, clock, 30, 3, progress);
+            orderNoGenerator, aiUsageLimiter, clock, 30, 3, progress, customerRegistry);
     }
 
     private static BrandSaleSetting setting(long id, long vendor, Long salePrice, boolean display, boolean sellable, long onurimPrice) {
@@ -106,6 +107,52 @@ class ShopOrderServiceTest {
         verify(aiUsageLimiter).reset(USER);
     }
 
+    private void normalOrder() {
+        allowRate();
+        brand();
+        saved();
+        given(saleSettingRepository.findAllByIdInAndBrandId(any(), eq(1L))).willReturn(List.of(
+            setting(1, 3, 60000L, true, true, 50000)));
+        given(orderNoGenerator.next(NOW.toLocalDate())).willReturn("S-20261202-ABC234");
+        given(orderRepository.existsByBrandIdAndOrderNo(1L, "S-20261202-ABC234")).willReturn(false);
+    }
+
+    @Test
+    void 접수하면_보내는_분_휴대폰으로_고객을_찾거나_만들어_주문에_연결한다() {
+        normalOrder();
+        given(customerRegistry.recordOrder(1L, 7L, "01012345678", "홍길동", NOW)).willReturn(55L);
+
+        ShopOrder order = service.place("ai-flower", command(new PlaceOrderCommand.Line(1L, 1)), IP, USER);
+
+        assertThat(order.getCustomerId()).isEqualTo(55L);
+    }
+
+    @Test
+    void 같은_번호_동시_주문으로_고객_생성이_충돌하면_한_번_더_찾아_연결한다() {
+        normalOrder();
+        given(customerRegistry.recordOrder(1L, 7L, "01012345678", "홍길동", NOW))
+            .willThrow(new org.springframework.dao.DataIntegrityViolationException("uk_shop_customers_brand_phone"))
+            .willReturn(55L);
+
+        ShopOrder order = service.place("ai-flower", command(new PlaceOrderCommand.Line(1L, 1)), IP, USER);
+
+        assertThat(order.getCustomerId()).isEqualTo(55L);
+        verify(customerRegistry, org.mockito.Mockito.times(2)).recordOrder(1L, 7L, "01012345678", "홍길동", NOW);
+    }
+
+    @Test
+    void 고객_연결이_다시_실패해도_주문은_고객_없이_접수한다() {
+        normalOrder();
+        given(customerRegistry.recordOrder(1L, 7L, "01012345678", "홍길동", NOW))
+            .willThrow(new org.springframework.dao.DataIntegrityViolationException("uk"))
+            .willThrow(new IllegalStateException("db"));
+
+        ShopOrder order = service.place("ai-flower", command(new PlaceOrderCommand.Line(1L, 1)), IP, USER);
+
+        assertThat(order.getCustomerId()).isNull();
+        verify(orderRepository).save(any(ShopOrder.class));
+    }
+
     @Test
     void 배송_일시가_지금부터_3시간_이내면_거부한다() {
         allowRate();
@@ -120,6 +167,7 @@ class ShopOrderServiceTest {
             .isInstanceOf(ShopBusinessException.class).extracting("errorCode")
             .isEqualTo(ShopErrorCode.ORDER_DELIVERY_AT_INVALID);
         verify(orderRepository, never()).save(any());
+        verify(customerRegistry, never()).recordOrder(any(), any(), any(), any(), any());
     }
 
     @Test

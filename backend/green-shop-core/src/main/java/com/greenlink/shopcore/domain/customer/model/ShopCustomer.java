@@ -1,0 +1,106 @@
+package com.greenlink.shopcore.domain.customer.model;
+
+import com.greenlink.shopcore.global.exception.ShopBusinessException;
+import com.greenlink.shopcore.global.exception.ShopErrorCode;
+
+import java.time.LocalDateTime;
+
+/**
+ * shop 고객. 브랜드별로 휴대폰(숫자만) 하나에 고객 하나.
+ * 주문 수·결제 합계는 저장하지 않고 주문에서 계산한다(값이 어긋나지 않게).
+ */
+public class ShopCustomer {
+
+    public static final int MEMO_MAX = 1000;
+    private static final int NAME_MAX = 50;
+
+    private Long id;
+    private Long brandId;
+    private Long companyId;
+    private String phone;
+    private String name;
+    private ShopCustomerType type;
+    private String memo;
+    private Long memoUpdatedBy;
+    private String memoUpdatedByName;
+    private LocalDateTime memoUpdatedAt;
+    private LocalDateTime createdAt;
+    private LocalDateTime lastOrderAt;
+
+    private ShopCustomer() {}
+
+    /** 첫 주문으로 만드는 비회원 고객. phone 은 숫자만(주문 정규화 후 값). */
+    public static ShopCustomer guest(Long brandId, Long companyId, String phone, String name, LocalDateTime now) {
+        ShopCustomer c = new ShopCustomer();
+        c.brandId = brandId;
+        c.companyId = companyId;
+        c.phone = phone;
+        c.name = trimName(name);
+        c.type = ShopCustomerType.GUEST;
+        c.createdAt = now;
+        c.lastOrderAt = now;
+        return c;
+    }
+
+    @SuppressWarnings("java:S107")
+    public static ShopCustomer restore(Long id, Long brandId, Long companyId, String phone, String name,
+                                       ShopCustomerType type, String memo, Long memoUpdatedBy,
+                                       String memoUpdatedByName, LocalDateTime memoUpdatedAt,
+                                       LocalDateTime createdAt, LocalDateTime lastOrderAt) {
+        ShopCustomer c = new ShopCustomer();
+        c.id = id;
+        c.brandId = brandId;
+        c.companyId = companyId;
+        c.phone = phone;
+        c.name = name;
+        c.type = type;
+        c.memo = memo;
+        c.memoUpdatedBy = memoUpdatedBy;
+        c.memoUpdatedByName = memoUpdatedByName;
+        c.memoUpdatedAt = memoUpdatedAt;
+        c.createdAt = createdAt;
+        c.lastOrderAt = lastOrderAt;
+        return c;
+    }
+
+    /** 새 주문: 이름은 최근 주문의 보내는 분 이름으로, 최근 주문 시각 갱신 */
+    public void recordOrder(String ordererName, LocalDateTime now) {
+        String trimmed = trimName(ordererName);
+        if (!trimmed.isEmpty()) {
+            this.name = trimmed;
+        }
+        if (lastOrderAt == null || now.isAfter(lastOrderAt)) {
+            this.lastOrderAt = now;
+        }
+    }
+
+    /** 관리자 메모. 앞뒤 공백 정리, 비우면 지운다. 1,000자 초과는 거부. */
+    public void updateMemo(String raw, Long adminId, String adminName, LocalDateTime now) {
+        String v = raw == null ? "" : raw.strip();
+        if (v.length() > MEMO_MAX) {
+            throw new ShopBusinessException(ShopErrorCode.CUSTOMER_MEMO_INVALID);
+        }
+        this.memo = v.isEmpty() ? null : v;
+        this.memoUpdatedBy = adminId;
+        this.memoUpdatedByName = adminName;
+        this.memoUpdatedAt = now;
+    }
+
+    private static String trimName(String name) {
+        String v = name == null ? "" : name.trim();
+        return v.length() > NAME_MAX ? v.substring(0, NAME_MAX) : v;
+    }
+
+    public Long getId() { return id; }
+    public Long getBrandId() { return brandId; }
+    public Long getCompanyId() { return companyId; }
+    public String getPhone() { return phone; }
+    public String getName() { return name; }
+    public ShopCustomerType getType() { return type; }
+    public String getMemo() { return memo; }
+    public Long getMemoUpdatedBy() { return memoUpdatedBy; }
+    public String getMemoUpdatedByName() { return memoUpdatedByName; }
+    public LocalDateTime getMemoUpdatedAt() { return memoUpdatedAt; }
+    public LocalDateTime getCreatedAt() { return createdAt; }
+    public LocalDateTime getLastOrderAt() { return lastOrderAt; }
+}

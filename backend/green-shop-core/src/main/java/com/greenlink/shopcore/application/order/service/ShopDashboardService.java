@@ -23,8 +23,7 @@ public class ShopDashboardService implements ShopDashboardUseCase {
 
     static final int RECENT_SIZE = 5;
     /** 오늘 결제 금액에 넣는 상태(결제가 끝난 주문) */
-    static final List<ShopOrderStatus> PAID_STATUSES =
-        List.of(ShopOrderStatus.PAID, ShopOrderStatus.ORDERED, ShopOrderStatus.ORDER_FAILED);
+    static final List<ShopOrderStatus> PAID_STATUSES = ShopOrderStatus.PAID_STATUSES;
 
     private final ShopOrderRepository orderRepository;
     private final BrandSaleSettingRepository saleSettingRepository;
