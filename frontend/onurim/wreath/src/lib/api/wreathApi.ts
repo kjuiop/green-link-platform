@@ -357,6 +357,20 @@ async function orderError(res: Response, fallback: string): Promise<ApiError> {
   return new ApiError(res.status, code, (code && ORDER_ERRORS[code]) || body?.message || fallback)
 }
 
+/** 휴대폰 인증번호 문자를 보낸다(1분 간격, 하루 10회). 번호는 하이픈이 있어도 된다. */
+export async function sendPhoneVerification(phone: string): Promise<void> {
+  const res = await postOrderApi('phone-verifications', { phone })
+  if (!res.ok) throw await orderError(res, '인증번호를 보내지 못했어요. 잠시 후 다시 시도해 주세요.')
+}
+
+/** 인증번호를 확인하고 가입에 함께 보낼 1회용 인증 토큰(10분)을 받는다. */
+export async function confirmPhoneVerification(phone: string, code: string): Promise<string> {
+  const res = await postOrderApi('phone-verifications/confirm', { phone, code })
+  if (!res.ok) throw await orderError(res, '인증하지 못했어요. 잠시 후 다시 시도해 주세요.')
+  const body = (await res.json()) as { verificationToken: string }
+  return body.verificationToken
+}
+
 /**
  * shop 에 주문을 저장한다(결제 대기, 결제 연동 전). 완료 화면·내 주문용으로 브라우저에도 사본을 둔다.
  * 배송 완료 사진은 보내는 분(주문자) 휴대폰으로 간다. 받는 분 휴대폰은 선택.

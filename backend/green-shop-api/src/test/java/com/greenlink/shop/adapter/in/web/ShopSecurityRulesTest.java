@@ -103,7 +103,8 @@ class ShopSecurityRulesTest {
         BrandSaleSettingController.class, ShopCustomerProductController.class, ShopCustomerOrderController.class, ShopAdminOrderController.class, ShopAdminDashboardController.class,
         ShopCustomerAiController.class, ShopAdminAiSettingController.class, ShopConversationLogController.class,
         ShopCustomerPlaceController.class, ShopAdminSiteSettingController.class, ShopCustomerVendorController.class,
-        ShopAdminCustomerController.class, ShopAdminConversationController.class})
+        ShopAdminCustomerController.class, ShopAdminConversationController.class,
+        ShopCustomerPhoneVerificationController.class})
     static class TestConfig {
         @Bean java.time.Clock clock() { return java.time.Clock.systemDefaultZone(); }
         @Bean ShopLoginUseCase shopLoginUseCase() { return mock(ShopLoginUseCase.class); }
@@ -147,6 +148,9 @@ class ShopSecurityRulesTest {
         @Bean com.greenlink.shopcore.application.place.usecase.PlaceSearchUseCase placeSearchUseCase() {
             return mock(com.greenlink.shopcore.application.place.usecase.PlaceSearchUseCase.class);
         }
+        @Bean com.greenlink.shopcore.application.phoneverification.usecase.PhoneVerificationUseCase phoneVerificationUseCase() {
+            return mock(com.greenlink.shopcore.application.phoneverification.usecase.PhoneVerificationUseCase.class);
+        }
     }
 
     @Autowired WebApplicationContext context;
@@ -176,6 +180,7 @@ class ShopSecurityRulesTest {
     @Autowired AiInterpretUseCase aiInterpretUseCase;
     @Autowired com.greenlink.shopcore.application.conversation.usecase.ConversationLogUseCase conversationLogUseCase;
     @Autowired com.greenlink.shopcore.application.place.usecase.PlaceSearchUseCase placeSearchUseCase;
+    @Autowired com.greenlink.shopcore.application.phoneverification.usecase.PhoneVerificationUseCase phoneVerificationUseCase;
     @Autowired com.greenlink.shopcore.application.vendor.usecase.CustomerVendorQueryUseCase customerVendorQueryUseCase;
     @Autowired com.greenlink.shopcore.application.sitesetting.usecase.SiteSettingUseCase siteSettingUseCase;
     @Autowired AiSettingUseCase aiSettingUseCase;
@@ -188,7 +193,8 @@ class ShopSecurityRulesTest {
         org.mockito.Mockito.reset(signupUseCase, managementUseCase, brandUseCase, passwordSetupUseCase, onurimUseCase,
             menuManagementUseCase, companyOverviewUseCase, saleSettingManagementUseCase, saleSettingSyncUseCase,
             saleSettingQueryUseCase, orderUseCase, orderManagementUseCase, aiReadUseCase, aiInterpretUseCase, aiSettingUseCase,
-            conversationLogUseCase, placeSearchUseCase, siteSettingUseCase, customerVendorQueryUseCase, handOffUseCase, customerUseCase, conversationQueryUseCase);
+            conversationLogUseCase, placeSearchUseCase, siteSettingUseCase, customerVendorQueryUseCase, handOffUseCase, customerUseCase, conversationQueryUseCase,
+            phoneVerificationUseCase);
         when(menusUseCase.getMenus(any())).thenReturn(List.of());
         when(managementUseCase.list(any(), any(), any())).thenReturn(List.of());
         when(brandUseCase.list(any(), any())).thenReturn(List.of());
@@ -1333,6 +1339,31 @@ class ShopSecurityRulesTest {
             .andExpect(jsonPath("$.places[0].sigungu").value("구로구"))
             .andExpect(jsonPath("$.places[0].category").doesNotExist());
         mvc.perform(get("/api/shop/brands/ai-flower/places/search")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 휴대폰_인증은_토큰없이_POST로_발송과_확인을_한다() throws Exception {
+        when(phoneVerificationUseCase.confirm(eq("ai-flower"), eq("010-1234-5678"), eq("123456"), anyString()))
+            .thenReturn(new com.greenlink.shopcore.application.phoneverification.dto.PhoneVerificationConfirmed("tok", 600));
+
+        mvc.perform(post("/api/shop/brands/ai-flower/phone-verifications")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"phone\":\"010-1234-5678\"}"))
+            .andExpect(status().isNoContent());
+        org.mockito.Mockito.verify(phoneVerificationUseCase).send(eq("ai-flower"), eq("010-1234-5678"), anyString());
+        mvc.perform(post("/api/shop/brands/ai-flower/phone-verifications/confirm")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"phone\":\"010-1234-5678\",\"code\":\"123456\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.verificationToken").value("tok"))
+            .andExpect(jsonPath("$.expiresInSeconds").value(600));
+        mvc.perform(get("/api/shop/brands/ai-flower/phone-verifications")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 휴대폰_인증_확인은_번호가_비면_400이다() throws Exception {
+        mvc.perform(post("/api/shop/brands/ai-flower/phone-verifications/confirm")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"phone\":\"010-1234-5678\",\"code\":\" \"}"))
+            .andExpect(status().isBadRequest());
+        verifyNoInteractions(phoneVerificationUseCase);
     }
 
     @Test

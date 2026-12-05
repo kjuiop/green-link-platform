@@ -46,10 +46,13 @@ class InternalShopServiceControllerTest {
     private final GetShopCatalogSnapshotUseCase snapshot = mock(GetShopCatalogSnapshotUseCase.class);
     private final PlaceShopOrderUseCase placeOrder = mock(PlaceShopOrderUseCase.class);
     private final GetShopOrderStatusUseCase status = mock(GetShopOrderStatusUseCase.class);
+    private final com.greenlink.core.application.shopservice.usecase.SendShopVerificationSmsUseCase verificationSms =
+            mock(com.greenlink.core.application.shopservice.usecase.SendShopVerificationSmsUseCase.class);
 
     private MockMvc mvc(String secret) {
         return MockMvcBuilders.standaloneSetup(
-                        new InternalShopServiceController(new InternalSecretVerifier(secret), catalog, snapshot, placeOrder, status))
+                        new InternalShopServiceController(new InternalSecretVerifier(secret), catalog, snapshot, placeOrder, status,
+                                verificationSms))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }
@@ -193,5 +196,24 @@ class InternalShopServiceControllerTest {
                         .contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("POINT_001"));
+    }
+
+    @Test
+    void 인증_문자는_시크릿이_없으면_403이고_발송하지_않는다() throws Exception {
+        mvc("s3cret").perform(post("/internal/shop/verification-sms").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"brandName\":\"AI flower\",\"phone\":\"01012345678\",\"code\":\"123456\"}"))
+                .andExpect(status().isForbidden());
+
+        verify(verificationSms, never()).sendShopVerification(any(), any(), any());
+    }
+
+    @Test
+    void 인증_문자는_시크릿이_맞으면_브랜드_이름과_번호_코드를_넘겨_발송한다() throws Exception {
+        mvc("s3cret").perform(post("/internal/shop/verification-sms").header("X-Internal-Secret", "s3cret")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"brandName\":\"AI flower\",\"phone\":\"01012345678\",\"code\":\"123456\"}"))
+                .andExpect(status().isOk());
+
+        verify(verificationSms).sendShopVerification("AI flower", "01012345678", "123456");
     }
 }
