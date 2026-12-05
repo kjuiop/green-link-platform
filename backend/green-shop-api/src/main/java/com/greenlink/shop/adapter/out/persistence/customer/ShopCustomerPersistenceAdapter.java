@@ -79,7 +79,7 @@ class ShopCustomerPersistenceAdapter implements ShopCustomerRepository {
             }
             return cb.and(where.toArray(new Predicate[0]));
         };
-        Sort sort = Sort.by(Sort.Order.desc("lastOrderAt").nullsLast(), Sort.Order.desc("id"));
+        Sort sort = Sort.by(Sort.Order.desc("lastOrderAt"), Sort.Order.desc("id"));
         Page<ShopCustomerJpaEntity> result = jpaRepository.findAll(spec, PageRequest.of(page, size, sort));
         return new ShopCustomerPage(result.getContent().stream().map(ShopCustomerJpaEntity::toDomain).toList(),
             result.getTotalElements(), page, size);
