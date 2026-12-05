@@ -58,6 +58,13 @@ class ShopCustomerPersistenceAdapter implements ShopCustomerRepository {
     }
 
     @Override
+    public void savePassword(ShopCustomer customer) {
+        ShopCustomerJpaEntity entity = jpaRepository.findById(customer.getId()).orElseThrow();
+        entity.applyPassword(customer);
+        jpaRepository.save(entity);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public Optional<ShopCustomer> findByBrandIdAndLoginId(Long brandId, String loginId) {
         return jpaRepository.findByBrandIdAndLoginId(brandId, loginId).map(ShopCustomerJpaEntity::toDomain);

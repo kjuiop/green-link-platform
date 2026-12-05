@@ -12,6 +12,10 @@ export function loginHref(pathname: string, currentReturnTo?: string | null): st
   return returnTo === '/' ? '/login' : `/login?returnTo=${encodeURIComponent(returnTo)}`
 }
 
+export function findAccountHref(returnTo: string): string {
+  return returnTo === '/' ? '/find-account' : `/find-account?returnTo=${encodeURIComponent(returnTo)}`
+}
+
 export function signupHref(returnTo: string): string {
   return returnTo === '/' ? '/signup' : `/signup?returnTo=${encodeURIComponent(returnTo)}`
 }

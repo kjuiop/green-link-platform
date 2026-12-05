@@ -456,6 +456,17 @@ export async function loginWithPassword(loginId: string, password: string): Prom
   return signedIn(res)
 }
 
+/** 휴대폰 인증 토큰으로 비밀번호를 새로 정한다. 로그인은 하지 않고 아이디를 돌려준다. */
+export async function resetPassword(phone: string, verificationToken: string, newPassword: string): Promise<string> {
+  const res = await memberApi('POST', 'customers/password-reset', {
+    phone: phone.replace(/\D/g, ''),
+    verificationToken,
+    newPassword,
+  })
+  if (!res.ok) throw await memberError(res, '비밀번호를 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.')
+  return ((await res.json()) as { loginId: string }).loginId
+}
+
 /** 회원 쿠키로 내 정보. 로그인하지 않았거나 만료면 null, 서버·네트워크 오류는 예외. */
 export async function fetchMe(): Promise<Member | null> {
   const res = await memberApi('GET', 'customers/me')

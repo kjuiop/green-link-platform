@@ -1394,6 +1394,18 @@ class ShopSecurityRulesTest {
     }
 
     @Test
+    void 비밀번호_재설정은_토큰없이_가능하고_아이디를_준다() throws Exception {
+        when(customerAuthUseCase.resetPassword(eq("ai-flower"), eq("01012345678"), eq("vt"), eq("abcd1234"), anyString()))
+            .thenReturn("minsu01");
+
+        mvc.perform(post("/api/shop/brands/ai-flower/customers/password-reset").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"phone\":\"01012345678\",\"verificationToken\":\"vt\",\"newPassword\":\"abcd1234\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.loginId").value("minsu01"))
+            .andExpect(jsonPath("$.accessToken").doesNotExist());
+    }
+
+    @Test
     void 회원_가입은_필수_값이_비면_400이다() throws Exception {
         mvc.perform(post("/api/shop/brands/ai-flower/customers/signup").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"loginId\":\"minsu01\",\"password\":\"abcd1234\"}"))

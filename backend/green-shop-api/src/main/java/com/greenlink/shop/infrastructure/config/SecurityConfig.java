@@ -47,7 +47,7 @@ public class SecurityConfig {
                     "/api/shop/brands/*/conversations/*/messages", "/api/shop/brands/*/places/search",
                     "/api/shop/brands/*/phone-verifications", "/api/shop/brands/*/phone-verifications/confirm",
                     "/api/shop/brands/*/customers/signup", "/api/shop/brands/*/customers/login",
-                    "/api/shop/brands/*/customers/kakao/login").permitAll()
+                    "/api/shop/brands/*/customers/kakao/login", "/api/shop/brands/*/customers/password-reset").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/shop/brands/*/customers/kakao/authorize-url").permitAll()
                 // 회원 토큰 전용(관리자 토큰 불가). 경로 브랜드와 토큰 브랜드 일치는 서비스가 본다
                 .requestMatchers(HttpMethod.GET, "/api/shop/brands/*/customers/me", "/api/shop/brands/*/customers/me/orders")

@@ -29,7 +29,11 @@ public class InMemorySignupRateLimiter implements SignupRateLimiter {
         Map.entry(Bucket.PLACE_SEARCH, 300),
         // 휴대폰 인증 문자(비용 발생). 번호별 한도(1분 간격·하루 10회)는 서비스에서 따로 본다
         Map.entry(Bucket.PHONE_VERIFY_SEND, 20),
-        Map.entry(Bucket.PHONE_VERIFY_CONFIRM, 60)));
+        Map.entry(Bucket.PHONE_VERIFY_CONFIRM, 60),
+        // wreath 회원 가입·로그인(카카오 포함)·비밀번호 재설정
+        Map.entry(Bucket.CUSTOMER_SIGNUP, 10),
+        Map.entry(Bucket.CUSTOMER_LOGIN, 30),
+        Map.entry(Bucket.CUSTOMER_PASSWORD_RESET, 10)));
 
     private final ConcurrentHashMap<String, Deque<Long>> hits = new ConcurrentHashMap<>();
     private final LongSupplier nowMillis;
