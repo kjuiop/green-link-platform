@@ -3,8 +3,7 @@
 import { lookupOrder } from '@/lib/api/wreathApi'
 import { eventKindLabel } from '@/lib/event'
 import { formatCreatedAt } from '@/lib/format'
-import { orderStatusText } from '@/components/OrderSummary'
-import type { Order } from '@/types/wreath'
+import type { Order, OrderProgress, OrderStatus } from '@/types/wreath'
 
 const CACHE_TTL_MS = 10 * 60 * 1000
 const CACHE_KEY = 'wreath.orderProgress.v2'
@@ -50,12 +49,15 @@ export async function lookupWithCache(orderNo: string, phone: string): Promise<O
   const hit = cachedOrder(key)
   if (hit) return hit
   const found = await lookupOrder(no, phone)
-  if (found) {
-    const cache = readCache()
-    cache[key] = { at: Date.now(), order: found }
-    writeCache(cache)
-  }
+  if (found) rememberOrder(no, phone, found)
   return found
+}
+
+/** 직접 조회한 결과도 저장해 내 주문 목록·채팅 문의가 예전 상태를 보여 주지 않게 한다 */
+export function rememberOrder(orderNo: string, phone: string, order: Order) {
+  const cache = readCache()
+  cache[cacheKey(orderNo.trim().toUpperCase(), phone)] = { at: Date.now(), order }
+  writeCache(cache)
 }
 
 /** 브라우저 사본(연락처·상품)에 서버의 최신 상태·진행만 덮는다 */
@@ -65,12 +67,36 @@ export function mergeLatest(order: Order, fresh: Order | null | undefined): Orde
     : order
 }
 
-/** 채팅 답 문구: "{장소} {행사} 화환(주문번호)은 {진행}" + 시각 */
+/** 채팅 답에 쓰는 문장. 화면 라벨(OrderSummary)은 '결제 대기'처럼 명사형이라 문장 끝에 붙이면 어색하다 */
+const PROGRESS_SENTENCE: Record<OrderProgress, string> = {
+  PAYMENT_PENDING: '아직 결제 대기 상태예요',
+  EXPIRED: '결제 기한이 지났어요',
+  PAID: '결제가 끝나 꽃집에 전달하고 있어요',
+  WAITING: '꽃집이 주문을 확인하고 있어요',
+  PREPARING: '꽃집이 준비하고 있어요',
+  DELIVERED: '배송이 끝났어요. 사진은 문자로 보내드렸어요',
+  CHECKING: '확인 중이에요, 곧 연락드릴게요',
+}
+
+const STATUS_SENTENCE: Record<OrderStatus, string> = {
+  PAYMENT_PENDING: PROGRESS_SENTENCE.PAYMENT_PENDING,
+  EXPIRED: PROGRESS_SENTENCE.EXPIRED,
+  PAID: PROGRESS_SENTENCE.PAID,
+  ORDERED: '꽃집에 전달됐어요',
+  ORDER_FAILED: PROGRESS_SENTENCE.CHECKING,
+  RECEIVED: '접수됐어요',
+}
+
+export function progressSentence(order: Order): string {
+  return order.progress ? PROGRESS_SENTENCE[order.progress] : STATUS_SENTENCE[order.status]
+}
+
+/** 채팅 답 문구: "{장소} {행사} 화환(주문번호)은 {진행 문장}" + 시각 */
 export function progressReply(order: Order): string {
   const place = order.form.placeName || order.event.venueName || order.form.address
   const head = `${place ? `${place} ` : ''}${eventKindLabel(order.event.kind)} 화환(${order.orderNo})은`
   const times: string[] = []
   if (order.acceptedAt) times.push(`${formatCreatedAt(order.acceptedAt)} 수락`)
   if (order.progress === 'DELIVERED' && order.completedAt) times.push(`${formatCreatedAt(order.completedAt)} 배송 완료`)
-  return `${head} ${orderStatusText(order)}${times.length ? ` (${times.join(', ')})` : ''}`
+  return `${head} ${progressSentence(order)}${times.length ? ` (${times.join(', ')})` : ''}`
 }

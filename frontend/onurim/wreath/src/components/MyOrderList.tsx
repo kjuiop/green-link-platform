@@ -10,7 +10,8 @@ import type { Order } from '@/types/wreath'
 /** 목록을 열 때 최신 진행 상태를 다시 묻는 최근 주문 수(조회 결과는 lib/orderProgress 가 10분 저장) */
 const REFRESH_LIMIT = 3
 
-export function MyOrderList() {
+/** fresh: 이 화면에서 방금 번호로 조회한 주문 — 목록에 같은 주문이 있으면 그 상태를 바로 보여 준다 */
+export function MyOrderList({ fresh }: { fresh?: Order | null }) {
   const member = useMember()
   const orders = useMyOrders()
   const [openNo, setOpenNo] = useState<string | null>(null)
@@ -51,7 +52,7 @@ export function MyOrderList() {
       </h2>
       <ul className="space-y-2">
         {orders.map((raw) => {
-          const order = mergeLatest(raw, latest[raw.orderNo])
+          const order = mergeLatest(raw, fresh?.orderNo === raw.orderNo ? fresh : latest[raw.orderNo])
           const open = openNo === order.orderNo
           return (
             <li key={order.orderNo}>
