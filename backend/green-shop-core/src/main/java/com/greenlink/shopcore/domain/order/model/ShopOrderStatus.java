@@ -10,5 +10,8 @@ public enum ShopOrderStatus {
     EXPIRED,
     PAID,
     ORDERED,
-    ORDER_FAILED
+    ORDER_FAILED;
+
+    /** 결제가 끝난 상태(매출·고객 결제 합계에 넣는다) */
+    public static final java.util.List<ShopOrderStatus> PAID_STATUSES = java.util.List.of(PAID, ORDERED, ORDER_FAILED);
 }

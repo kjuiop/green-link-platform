@@ -35,8 +35,16 @@ public class ShopOrder {
     private List<ShopOrderItem> items;
     private OnurimHandOff handOff = OnurimHandOff.NONE;
     private OnurimProgress progress = OnurimProgress.NONE;
+    /** 고객(보내는 분 휴대폰 기준). 고객 기능 전 주문은 백필 SQL 전까지 null */
+    private Long customerId;
 
     private ShopOrder() {}
+
+    /** 주문을 고객에 연결한다(접수 때, 영속 계층 복원 때). */
+    public ShopOrder withCustomer(Long customerId) {
+        this.customerId = customerId;
+        return this;
+    }
 
     /** 저장된 온우림 진행 상태를 붙인다(영속 계층 복원용). */
     public ShopOrder withProgress(OnurimProgress restored) {
@@ -272,6 +280,7 @@ public class ShopOrder {
     public long getTotalAmount() { return totalAmount; }
     public LocalDateTime getExpiresAt() { return expiresAt; }
     public LocalDateTime getCreatedAt() { return createdAt; }
+    public Long getCustomerId() { return customerId; }
     public List<ShopOrderItem> getItems() { return items; }
     public OnurimHandOff getHandOff() { return handOff; }
     public OnurimProgress getProgress() { return progress; }

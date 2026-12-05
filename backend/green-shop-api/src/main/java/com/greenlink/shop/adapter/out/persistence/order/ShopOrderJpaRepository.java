@@ -20,6 +20,13 @@ interface ShopOrderJpaRepository extends JpaRepository<ShopOrderJpaEntity, Long>
         + " where o.brandId = :brandId and o.createdAt >= :from and o.status in :statuses")
     long sumAmountCreatedSince(@Param("brandId") Long brandId, @Param("from") LocalDateTime from,
                                @Param("statuses") Collection<ShopOrderStatus> statuses);
+    /** [customerId, 건수, 금액 합] */
+    @Query("select o.customerId, count(o), coalesce(sum(o.totalAmount), 0) from ShopOrderJpaEntity o"
+        + " where o.customerId in :customerIds and o.status in :statuses group by o.customerId")
+    List<Object[]> statsByCustomer(@Param("customerIds") Collection<Long> customerIds,
+                                   @Param("statuses") Collection<ShopOrderStatus> statuses);
+    List<ShopOrderJpaEntity> findByBrandIdAndCustomerIdOrderByCreatedAtDescIdDesc(Long brandId, Long customerId,
+                                                                                org.springframework.data.domain.Pageable page);
     List<ShopOrderJpaEntity> findTop500ByStatusAndExpiresAtLessThanEqualOrderByExpiresAtAsc(ShopOrderStatus status, LocalDateTime now);
     List<ShopOrderJpaEntity> findByStatusAndNextAttemptAtLessThanEqualOrderByNextAttemptAtAsc(ShopOrderStatus status,
                                                                                             LocalDateTime now,

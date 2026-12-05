@@ -1,5 +1,6 @@
 package com.greenlink.shop.adapter.out.persistence.order;
 
+import com.greenlink.shopcore.domain.customer.model.CustomerOrderStats;
 import com.greenlink.shopcore.domain.order.model.OnurimProgress;
 import com.greenlink.shopcore.domain.order.model.ShopOrder;
 import com.greenlink.shopcore.domain.order.model.ShopOrderPage;
@@ -129,6 +130,25 @@ class ShopOrderPersistenceAdapter implements ShopOrderRepository {
             .findByStatusAndNextAttemptAtLessThanEqualOrderByNextAttemptAtAsc(ShopOrderStatus.PAID, now,
                 PageRequest.of(0, limit))
             .stream().map(ShopOrderJpaEntity::toDomain).toList();
+    }
+
+    @Override
+    public java.util.Map<Long, CustomerOrderStats> statsByCustomer(Collection<Long> customerIds,
+                                                                   Collection<ShopOrderStatus> statuses) {
+        if (customerIds.isEmpty()) {
+            return java.util.Map.of();
+        }
+        java.util.Map<Long, CustomerOrderStats> result = new java.util.HashMap<>();
+        for (Object[] row : jpaRepository.statsByCustomer(customerIds, statuses)) {
+            result.put((Long) row[0], new CustomerOrderStats(((Number) row[1]).longValue(), ((Number) row[2]).longValue()));
+        }
+        return result;
+    }
+
+    @Override
+    public List<ShopOrder> findRecentByCustomer(Long brandId, Long customerId, int limit) {
+        return jpaRepository.findByBrandIdAndCustomerIdOrderByCreatedAtDescIdDesc(brandId, customerId,
+            PageRequest.of(0, limit)).stream().map(ShopOrderJpaEntity::toDomain).toList();
     }
 
     @Override
