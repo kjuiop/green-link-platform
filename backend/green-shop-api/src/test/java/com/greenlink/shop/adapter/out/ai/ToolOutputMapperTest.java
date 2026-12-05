@@ -62,4 +62,14 @@ class ToolOutputMapperTest {
         assertThatThrownBy(() -> ToolOutputMapper.map(null)).isInstanceOfSatisfying(ShopBusinessException.class,
             e -> assertThat(e.getErrorCode()).isEqualTo(ShopErrorCode.AI_UNAVAILABLE));
     }
+
+    @Test
+    void 이미지_읽기는_transcript를_함께_옮기고_없거나_문자열이_아니면_빈_글() {
+        var withText = ToolOutputMapper.mapImage(Map.of("venueName", "가상 장례식장", "transcript", "빈소 가상 장례식장"));
+        assertThat(withText.reading().venueName()).isEqualTo("가상 장례식장");
+        assertThat(withText.transcript()).isEqualTo("빈소 가상 장례식장");
+
+        assertThat(ToolOutputMapper.mapImage(Map.of("transcript", 42)).transcript()).isEmpty();
+        assertThat(ToolOutputMapper.mapImage(Map.of()).transcript()).isEmpty();
+    }
 }

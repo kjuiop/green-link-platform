@@ -9,6 +9,7 @@ const BACKEND_URL = process.env.API_URL ?? 'http://localhost:8082'
 // 새 API 를 쓰게 되면 여기에 추가한다.
 const ALLOWED_ROUTES: { method: string; path: RegExp }[] = [
   { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/ai\/read-event$/ },
+  { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/ai\/read-event-image$/ },
   { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/ai\/interpret$/ },
   { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/conversations\/[0-9a-f-]{36}\/messages$/ },
   { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/places\/search$/ },

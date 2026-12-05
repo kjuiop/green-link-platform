@@ -5,6 +5,7 @@ import com.greenlink.shopcore.application.ai.dto.EventKind;
 import com.greenlink.shopcore.application.ai.dto.EventPage;
 import com.greenlink.shopcore.application.ai.dto.EventReadResult;
 import com.greenlink.shopcore.application.ai.dto.EventReading;
+import com.greenlink.shopcore.application.ai.dto.ImageReading;
 import com.greenlink.shopcore.application.ai.dto.ReadFailure;
 import com.greenlink.shopcore.application.ai.dto.ReadSource;
 import com.greenlink.shopcore.application.ai.dto.ReadStatus;
@@ -35,6 +36,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -757,5 +759,106 @@ class AiReadServiceTest {
         assertThat(service.readEvent(SLUG, "신도림 가상호텔 예식장 2", "1.1.1.1", USER).kind()).isEqualTo(EventKind.FUNERAL);
         assertThat(service.readEvent(SLUG, "신도림 가상호텔 예식장 3", "1.1.1.1", USER).kind()).isEqualTo(EventKind.WEDDING);
         assertThat(service.readEvent(SLUG, "신도림 가상호텔 예식장 4", "1.1.1.1", USER).kind()).isEqualTo(EventKind.OTHER);
+    }
+
+    // ── 캡처 이미지 읽기 ──
+
+    private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 1, 2, 3, 4};
+    private static final String JPEG_B64 = Base64.getEncoder().encodeToString(JPEG);
+    private static final String TRANSCRIPT = "부고 고 김영희님 별세 빈소 서울아산병원 장례식장 3호실 발인 12월 5일 오전 9시";
+
+    private void givenImageReading(ImageReading reading) {
+        given(cipher.decrypt("v1:cipher")).willReturn("sk-ant-plain-key-123456");
+        given(reader.readImage(any(AiCredentials.class), anyString(), anyString(), anyString(), any(LocalDate.class)))
+            .willReturn(reading);
+    }
+
+    @Test
+    void 이미지는_AI로_읽고_근거는_옮겨_적은_글에_있는_것만_남긴다() {
+        givenBrandAndSetting(true, null);
+        givenImageReading(new ImageReading(reading("서울아산병원 장례식장 3호실", "2026-12-05T09:00", "김영희",
+            Map.of("venueName", "서울아산병원 장례식장 3호실", "scheduledAt", "발인 12월 5일 오전 9시",
+                "targetName", "이미지에 없는 근거")), TRANSCRIPT));
+
+        EventReadResult result = service.readEventImage(SLUG, JPEG_B64, null, "1.1.1.1", USER);
+
+        assertThat(result.status()).isEqualTo(ReadStatus.READ);
+        assertThat(result.source()).isEqualTo(ReadSource.IMAGE);
+        assertThat(result.evidence()).containsKeys("venueName", "scheduledAt").doesNotContainKey("targetName");
+        verify(reader).readImage(any(AiCredentials.class), eq("image/jpeg"), eq(JPEG_B64), eq(""), eq(NOW.toLocalDate()));
+        assertThat(usage.consumed).isEqualTo(1);
+    }
+
+    @Test
+    void 같은_캡처는_다시_AI를_부르지_않고_같이_보낸_문구가_다르면_새로_읽는다() {
+        givenBrandAndSetting(true, null);
+        givenImageReading(new ImageReading(reading("서울아산병원 장례식장 3호실", "2026-12-05T09:00", "김영희", Map.of()),
+            TRANSCRIPT));
+
+        EventReadResult first = service.readEventImage(SLUG, JPEG_B64, null, "1.1.1.1", USER);
+        EventReadResult second = service.readEventImage(SLUG, JPEG_B64, "  ", "2.2.2.2", "session:other");
+        service.readEventImage(SLUG, JPEG_B64, "3호실 맞나요", "1.1.1.1", USER);
+
+        assertThat(second).isEqualTo(first);
+        verify(reader, org.mockito.Mockito.times(2))
+            .readImage(any(AiCredentials.class), anyString(), anyString(), anyString(), any(LocalDate.class));
+        assertThat(cache.map.keySet()).allMatch(k -> k.startsWith("7:image:")).hasSize(2);
+    }
+
+    @Test
+    void 행사가_아닌_사진은_NOT_EVENT이고_저장하지_않는다() {
+        givenBrandAndSetting(true, null);
+        givenImageReading(new ImageReading(new EventReading("OTHER", "", "", "", "", "", List.of(), Map.of()),
+            "오늘의 메뉴 김치찌개"));
+
+        EventReadResult result = service.readEventImage(SLUG, JPEG_B64, null, "1.1.1.1", USER);
+
+        assertThat(result.status()).isEqualTo(ReadStatus.FAILED);
+        assertThat(result.failureReason()).isEqualTo(ReadFailure.NOT_EVENT);
+        assertThat(result.source()).isEqualTo(ReadSource.IMAGE);
+        assertThat(cache.map).isEmpty();
+    }
+
+    @Test
+    void 이미지가_아니거나_너무_크거나_base64가_아니면_AI_IMAGE_INVALID() {
+        given(rateLimiter.tryAcquire(any(), anyString())).willReturn(true);
+        String gif = Base64.getEncoder().encodeToString("GIF89a-not-allowed".getBytes());
+        String tooBig = Base64.getEncoder().encodeToString(new byte[AiReadService.MAX_IMAGE_BYTES + 1]);
+
+        for (String bad : new String[] {null, "", "%%%not-base64%%%", gif, tooBig, "data:image/jpeg;base64," + JPEG_B64}) {
+            assertCode(org.assertj.core.api.Assertions.catchThrowable(
+                () -> service.readEventImage(SLUG, bad, null, "1.1.1.1", USER)), ShopErrorCode.AI_IMAGE_INVALID);
+        }
+        verifyNoInteractions(reader, brandRepository, cipher);
+    }
+
+    @Test
+    void PNG와_WEBP도_시그니처로_형식을_정한다() {
+        assertThat(AiReadService.mediaTypeOf(
+            new byte[] {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A})).isEqualTo("image/png");
+        assertThat(AiReadService.mediaTypeOf(
+            new byte[] {'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'E', 'B', 'P'})).isEqualTo("image/webp");
+    }
+
+    @Test
+    void 이미지_읽기는_AI_미설정이면_503_사람_한도를_넘으면_429() {
+        givenBrandAndSetting(false, null);
+        assertCode(org.assertj.core.api.Assertions.catchThrowable(
+            () -> service.readEventImage(SLUG, JPEG_B64, null, "1.1.1.1", USER)), ShopErrorCode.AI_NOT_CONFIGURED);
+
+        given(settingRepository.findByCompanyId(7L)).willReturn(Optional.of(
+            CompanyAiSetting.of(1L, 0L, 7L, AiProvider.ANTHROPIC, "v1:cipher", "abcd", null, true, 1L, NOW)));
+        usage.limit = 0;
+        assertCode(org.assertj.core.api.Assertions.catchThrowable(
+            () -> service.readEventImage(SLUG, JPEG_B64, null, "1.1.1.1", USER)), ShopErrorCode.AI_RATE_LIMITED);
+        verifyNoInteractions(reader);
+    }
+
+    @Test
+    void 이미지_읽기도_IP_한도를_먼저_확인한다() {
+        given(rateLimiter.tryAcquire(Bucket.AI_READ, "1.1.1.1")).willReturn(false);
+        assertCode(org.assertj.core.api.Assertions.catchThrowable(
+            () -> service.readEventImage(SLUG, JPEG_B64, null, "1.1.1.1", USER)), ShopErrorCode.AI_RATE_LIMITED);
+        verifyNoInteractions(reader, brandRepository);
     }
 }

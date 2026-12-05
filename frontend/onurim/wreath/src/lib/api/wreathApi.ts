@@ -97,14 +97,23 @@ export class ApiError extends Error {
   }
 }
 
-/** 붙여넣은 문구·링크를 shop-api 가 읽는다. 캡처 이미지는 아직 읽지 못해 텍스트만 보낸다(호출부가 이미지 단독 입력을 막는다). */
+/** 붙여넣은 문구·링크를 shop-api 가 읽는다. */
 export async function readEvent(input: ReadInput): Promise<ReadResult> {
+  return postRead('read-event', { text: input.text })
+}
+
+/** 캡처 이미지(줄인 JPEG 의 base64)를 함께 보낸 문구와 같이 shop-api 가 읽는다. 이미지는 저장되지 않는다. */
+export async function readEventImage(image: string, text: string): Promise<ReadResult> {
+  return postRead('read-event-image', { image, text: text || undefined })
+}
+
+async function postRead(path: string, body: object): Promise<ReadResult> {
   let res: Response
   try {
-    res = await fetch(`/api/shop/brands/${BRAND_SLUG}/ai/read-event`, {
+    res = await fetch(`/api/shop/brands/${BRAND_SLUG}/ai/${path}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', [CONVERSATION_HEADER]: conversationId() },
-      body: JSON.stringify({ text: input.text }),
+      body: JSON.stringify(body),
     })
   } catch {
     throw new ApiError(0, null, '네트워크 연결을 확인해 주세요.')

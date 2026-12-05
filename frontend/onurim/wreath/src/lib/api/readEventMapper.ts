@@ -10,10 +10,10 @@ import type {
   SlotKey,
 } from '@/types/wreath'
 
-/** shop-api POST /api/shop/brands/{slug}/ai/read-event 응답 */
+/** shop-api POST /api/shop/brands/{slug}/ai/read-event(-image) 응답 */
 export interface ReadEventResponse {
   status: ReadStatus
-  source: 'TEXT' | 'PARSER' | 'AI'
+  source: 'TEXT' | 'PARSER' | 'AI' | 'IMAGE'
   failureReason: ReadFailure | null
   event: {
     kind: EventKind

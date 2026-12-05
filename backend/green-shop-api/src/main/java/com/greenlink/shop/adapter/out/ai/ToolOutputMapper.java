@@ -1,6 +1,7 @@
 package com.greenlink.shop.adapter.out.ai;
 
 import com.greenlink.shopcore.application.ai.dto.EventReading;
+import com.greenlink.shopcore.application.ai.dto.ImageReading;
 import com.greenlink.shopcore.global.exception.ShopBusinessException;
 import com.greenlink.shopcore.global.exception.ShopErrorCode;
 
@@ -31,6 +32,13 @@ final class ToolOutputMapper {
             text(input.get("hostName")),
             candidates(input.get("scheduleCandidates")),
             evidence(input.get("evidence")));
+    }
+
+    /** 이미지 읽기: 행사 값과 함께 이미지 속 글자를 옮겨 적은 transcript 를 받는다(없으면 빈 글). */
+    static ImageReading mapImage(Map<?, ?> input) {
+        EventReading reading = map(input);
+        String transcript = text(input.get("transcript"));
+        return new ImageReading(reading, transcript == null ? "" : transcript);
     }
 
     private static List<EventReading.Candidate> candidates(Object value) {

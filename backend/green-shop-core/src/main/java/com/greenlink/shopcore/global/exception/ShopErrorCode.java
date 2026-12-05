@@ -77,6 +77,7 @@ public enum ShopErrorCode implements ErrorCode {
     AI_KEY_INVALID(400, "SHOP_AI_006", "API 키를 확인해주세요. (sk-ant- 로 시작하는 Anthropic 키)"),
     AI_MODEL_INVALID(400, "SHOP_AI_007", "모델 이름을 확인해주세요. (영문·숫자·.·-·_ 100자 이내)"),
     AI_CREDIT_LOW(503, "SHOP_AI_008", "Anthropic 계정의 크레딧이 부족합니다. Console에서 크레딧을 충전해주세요."),
+    AI_IMAGE_INVALID(400, "SHOP_AI_009", "이미지를 읽을 수 없습니다. 3MB 이하의 JPG·PNG 캡처를 올려주세요."),
 
     PLACE_QUERY_INVALID(400, "SHOP_PLACE_001", "찾을 장소 이름을 1~100자로 입력해주세요."),
     PLACE_RATE_LIMITED(429, "SHOP_PLACE_002", "요청이 너무 많습니다. 잠시 후 다시 시도해주세요."),
