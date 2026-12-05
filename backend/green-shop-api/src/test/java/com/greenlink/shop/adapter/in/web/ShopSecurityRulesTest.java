@@ -1015,6 +1015,43 @@ class ShopSecurityRulesTest {
     }
 
     @Test
+    void 캡처_이미지_읽기는_공개이고_대화_기록에는_이미지_대신_표시만_남긴다() throws Exception {
+        when(aiReadUseCase.readEventImage(eq("ai-flower"), eq("/9j/4AAQ"), eq("3호실이요"), anyString(), any()))
+            .thenReturn(new com.greenlink.shopcore.application.ai.dto.EventReadResult(
+                com.greenlink.shopcore.application.ai.dto.ReadStatus.PARTIAL,
+                com.greenlink.shopcore.application.ai.dto.EventKind.FUNERAL, "가상 장례식장", "", "", "", "",
+                List.of(), java.util.Map.of(), List.of("address", "scheduledAt", "targetName"),
+                com.greenlink.shopcore.application.ai.dto.ReadSource.IMAGE, null));
+
+        mvc.perform(post("/api/shop/brands/ai-flower/ai/read-event-image").header("X-Wreath-Conversation", CONVERSATION)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"image\":\"/9j/4AAQ\",\"text\":\"3호실이요\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.source").value("IMAGE"))
+            .andExpect(jsonPath("$.event.venueName").value("가상 장례식장"));
+
+        verify(conversationLogUseCase).recordAi(eq("ai-flower"), eq(CONVERSATION), isNull(),
+            eq(com.greenlink.shopcore.domain.conversation.model.ConversationStage.HOME),
+            eq(com.greenlink.shopcore.domain.conversation.model.ConversationLogKind.READ_EVENT), eq("[이미지] 3호실이요"),
+            argThat(d -> !d.contains("/9j/4AAQ")));
+    }
+
+    @Test
+    void 캡처_이미지_읽기는_빈_이미지와_너무_긴_문구를_400으로_거부하고_잘못된_이미지는_400() throws Exception {
+        mvc.perform(post("/api/shop/brands/ai-flower/ai/read-event-image").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"image\":\"\"}")).andExpect(status().isBadRequest());
+        mvc.perform(post("/api/shop/brands/ai-flower/ai/read-event-image").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"image\":\"abc\",\"text\":\"" + "가".repeat(2001) + "\"}")).andExpect(status().isBadRequest());
+        verifyNoInteractions(aiReadUseCase);
+
+        when(aiReadUseCase.readEventImage(eq("ai-flower"), eq("bad"), any(), anyString(), any()))
+            .thenThrow(new ShopBusinessException(ShopErrorCode.AI_IMAGE_INVALID));
+        mvc.perform(post("/api/shop/brands/ai-flower/ai/read-event-image").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"image\":\"bad\"}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("SHOP_AI_009"));
+    }
+
+    @Test
     void 대화_해석은_공개이고_결과를_그대로_돌려준다() throws Exception {
         when(aiInterpretUseCase.interpret(eq("ai-flower"), any(), anyString(), any())).thenReturn(
             com.greenlink.shopcore.application.ai.dto.InterpretResult.schedule("2026-12-05T10:00", "모레 오전 열 시"));

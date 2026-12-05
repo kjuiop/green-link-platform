@@ -33,7 +33,6 @@ export type ReadStatus = 'READ' | 'PARTIAL' | 'FAILED'
 
 export interface ReadInput {
   text: string
-  imageName: string | null
 }
 
 /**

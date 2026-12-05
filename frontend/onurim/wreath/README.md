@@ -45,7 +45,7 @@ npm run lint && npx tsc --noEmit && npm run build
 | 그 외 사이트 링크 | 서버가 페이지 글을 추려 AI가 읽는다. JS로만 그리는 페이지는 일부만 읽힐 수 있다 |
 | 링크를 못 읽음 (`failureReason=LINK_UNREADABLE`) | 홈에서 "문구를 붙여넣거나 직접 입력" 안내 |
 | 부고·청첩과 무관한 글 (`failureReason=NOT_EVENT`, AI 미호출) | 홈에서 "문구·링크를 붙여넣거나 직접 입력" 안내 |
-| 캡처 이미지만 | 아직 못 읽음 → 홈에서 안내 (호출하지 않음) |
+| 캡처 이미지 (+문구) | 브라우저에서 긴 변 1568px JPEG 로 줄여 `read-event-image` 로 보낸다. AI가 글자를 옮겨 적고 읽는다(`source=IMAGE`). 같은 캡처는 재사용, 이미지는 저장 안 함. 행사가 아니면 `NOT_EVENT`, HEIC 등 못 여는 형식은 홈에서 안내 |
 | 한도 초과(429)·AI 미설정·오류(503) | 홈에서 다시 시도·직접 입력 안내 |
 
 응답 → 화면 데이터 변환은 `src/lib/api/readEventMapper.ts`. 주소의 첫 두 토큰이 지역 목록에 있으면 시도·시군구를 채우고, 없으면 대화에서 지역을 묻는다.

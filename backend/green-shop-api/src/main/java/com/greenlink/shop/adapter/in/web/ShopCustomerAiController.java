@@ -2,6 +2,7 @@ package com.greenlink.shop.adapter.in.web;
 
 import com.greenlink.shop.adapter.in.web.dto.InterpretRequest;
 import com.greenlink.shop.adapter.in.web.dto.InterpretResponse;
+import com.greenlink.shop.adapter.in.web.dto.ReadEventImageRequest;
 import com.greenlink.shop.adapter.in.web.dto.ReadEventRequest;
 import com.greenlink.shop.adapter.in.web.dto.ReadEventResponse;
 import com.greenlink.shopcore.application.ai.dto.InterpretKind;
@@ -52,6 +53,19 @@ public class ShopCustomerAiController {
         return recorded(slug, conversationId, userKey, ConversationStage.HOME, ConversationLogKind.READ_EVENT,
             request.text(), null, () -> ReadEventResponse.from(
                 aiReadUseCase.readEvent(slug, request.text(), clientIp.resolve(http), userKey)));
+    }
+
+    /** 캡처 이미지 읽기. 대화 기록에는 이미지 대신 "[이미지]" 와 함께 보낸 문구만 남긴다(이미지는 저장하지 않음). */
+    @PostMapping("/api/shop/brands/{slug}/ai/read-event-image")
+    public ReadEventResponse readEventImage(@PathVariable String slug, @Valid @RequestBody ReadEventImageRequest request,
+                                            @RequestHeader(value = CONVERSATION_HEADER, required = false) String conversationId,
+                                            HttpServletRequest http) {
+        String userKey = clientIp.userKey(http);
+        String text = request.text() == null ? "" : request.text().trim();
+        String input = text.isEmpty() ? "[이미지]" : "[이미지] " + text;
+        return recorded(slug, conversationId, userKey, ConversationStage.HOME, ConversationLogKind.READ_EVENT,
+            input, null, () -> ReadEventResponse.from(
+                aiReadUseCase.readEventImage(slug, request.image(), request.text(), clientIp.resolve(http), userKey)));
     }
 
     /** 채팅에서 규칙이 못 읽은 답변 한 문장(일시·업체 선호)을 해석한다. */

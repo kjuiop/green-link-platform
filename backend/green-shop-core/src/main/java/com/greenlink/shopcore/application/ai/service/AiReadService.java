@@ -5,6 +5,7 @@ import com.greenlink.shopcore.application.ai.dto.EventKind;
 import com.greenlink.shopcore.application.ai.dto.EventPage;
 import com.greenlink.shopcore.application.ai.dto.EventReadResult;
 import com.greenlink.shopcore.application.ai.dto.EventReading;
+import com.greenlink.shopcore.application.ai.dto.ImageReading;
 import com.greenlink.shopcore.application.ai.dto.ReadFailure;
 import com.greenlink.shopcore.application.ai.dto.ReadSource;
 import com.greenlink.shopcore.application.ai.dto.ReadStatus;
@@ -32,6 +33,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -47,6 +49,9 @@ public class AiReadService implements AiReadUseCase {
 
     static final int MAX_TEXT_LENGTH = 2000;
     static final int MAX_PAGE_LENGTH = 8000;
+    /** 브라우저에서 긴 변 1568px·JPEG 로 줄여 보내면 보통 1MB 미만. 원본이 그대로 와도 이 이상은 받지 않는다. */
+    public static final int MAX_IMAGE_BYTES = 3 * 1024 * 1024;
+    static final int MAX_IMAGE_BASE64_LENGTH = (MAX_IMAGE_BYTES + 2) / 3 * 4;
     private static final int MIN_TEXT_BESIDES_LINK = 20;
     private static final int MAX_CANDIDATES = 4;
     private static final int MAX_VENUE = 100;
@@ -121,6 +126,103 @@ public class AiReadService implements AiReadUseCase {
         log.info("ai.read companyId={} source={} status={} failure={} cached=false textLength={}", companyId,
             result.source(), result.status(), result.failureReason(), text.length());
         return result;
+    }
+
+    /**
+     * 캡처 이미지: 규칙·파서로 읽을 수 없어 항상 AI 로 읽는다. 같은 캡처(+같은 문구)는 회사별로 결과를 재사용한다
+     * (단톡방에서 같은 캡처가 돈다). 근거는 AI 가 옮겨 적은 글(transcript)과 함께 보낸 문구에 있는 것만 남긴다.
+     * 이미지는 어디에도 저장하지 않는다.
+     */
+    @Override
+    public EventReadResult readEventImage(String slug, String imageBase64, String rawText, String clientKey,
+                                          String userKey) {
+        acquire(Bucket.AI_READ, clientKey);
+        byte[] image = decodeImage(imageBase64);
+        String mediaType = mediaTypeOf(image);
+        String text = sanitizeOptional(rawText);
+        ShopBrand brand = brandRepository.findBySlug(slug)
+            .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.BRAND_NOT_FOUND));
+
+        Long companyId = brand.getCompanyId();
+        String key = companyId + ":image:" + sha256Hex(image, collapse(text));
+        Optional<EventReadResult> hit = cache.get(key);
+        if (hit.isPresent()) {
+            log.info("ai.read companyId={} source={} status={} failure={} cached=true imageBytes={}", companyId,
+                hit.get().source(), hit.get().status(), hit.get().failureReason(), image.length);
+            return hit.get();
+        }
+
+        CompanyAiSetting setting = enabledSetting(companyId)
+            .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.AI_NOT_CONFIGURED));
+        if (!aiUsageLimiter.tryConsume(userKey)) {
+            throw new ShopBusinessException(ShopErrorCode.AI_RATE_LIMITED);
+        }
+        LocalDateTime now = LocalDateTime.now(clock);
+        ImageReading read = reader.readImage(credentials(setting), mediaType,
+            Base64.getEncoder().encodeToString(image), text, now.toLocalDate());
+        String transcript = read == null ? "" : sanitizePage(read.transcript());
+        EventReadResult result = normalize(read == null ? null : read.reading(), transcript + "\n" + text, now,
+            ReadSource.IMAGE);
+        if (result.status() == ReadStatus.FAILED) {
+            // 부고·청첩이 아닌 사진: 다시 보내면 새로 읽도록 저장하지 않는다.
+            result = result.withFailure(ReadFailure.NOT_EVENT);
+        } else {
+            cache.put(key, result);
+        }
+        log.info("ai.read companyId={} source={} status={} failure={} cached=false imageBytes={}", companyId,
+            result.source(), result.status(), result.failureReason(), image.length);
+        return result;
+    }
+
+    /** base64 를 풀어 크기를 확인한다. data URL 접두사는 받지 않는다(wreath 가 순수 base64 를 보낸다). */
+    private static byte[] decodeImage(String imageBase64) {
+        if (imageBase64 == null || imageBase64.isEmpty() || imageBase64.length() > MAX_IMAGE_BASE64_LENGTH) {
+            throw new ShopBusinessException(ShopErrorCode.AI_IMAGE_INVALID);
+        }
+        try {
+            byte[] bytes = Base64.getDecoder().decode(imageBase64);
+            if (bytes.length == 0 || bytes.length > MAX_IMAGE_BYTES) {
+                throw new ShopBusinessException(ShopErrorCode.AI_IMAGE_INVALID);
+            }
+            return bytes;
+        } catch (IllegalArgumentException e) {
+            throw new ShopBusinessException(ShopErrorCode.AI_IMAGE_INVALID);
+        }
+    }
+
+    /** 파일 앞부분(시그니처)으로 형식을 정한다. 확장자·클라이언트가 보낸 형식은 믿지 않는다. */
+    public static String mediaTypeOf(byte[] b) {
+        if (b.length >= 3 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8 && (b[2] & 0xFF) == 0xFF) {
+            return "image/jpeg";
+        }
+        if (b.length >= 8 && (b[0] & 0xFF) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') {
+            return "image/png";
+        }
+        if (b.length >= 12 && b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F'
+            && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P') {
+            return "image/webp";
+        }
+        throw new ShopBusinessException(ShopErrorCode.AI_IMAGE_INVALID);
+    }
+
+    /** 이미지와 함께 보낸 문구: 없어도 된다. 있으면 문구 읽기와 같은 정리·길이 제한을 둔다. */
+    private static String sanitizeOptional(String rawText) {
+        if (rawText == null || rawText.isBlank()) {
+            return "";
+        }
+        return sanitize(rawText);
+    }
+
+    private static String sha256Hex(byte[] image, String text) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            digest.update(image);
+            digest.update((byte) 0);
+            digest.update(text.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /**
