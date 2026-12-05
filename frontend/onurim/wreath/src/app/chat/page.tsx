@@ -51,6 +51,7 @@ type Action =
   | { type: 'edit'; slot: SlotKey }
   | { type: 'editKind' }
   | { type: 'login'; member: Member }
+  | { type: 'memberArrived'; member: Member }
   | { type: 'guest' }
   | { type: 'ackNotice' }
   | { type: 'sender'; field: SenderField; value: string }
@@ -116,6 +117,15 @@ function reducer(state: ChatState, action: Action): ChatState {
       ]
       return advance({ ...state, sender, loginAsked: true }, messages)
     }
+    case 'memberArrived': {
+      // 로그인 질문 중이면 대화로 답하고, 다른 단계면 대화를 끊지 않고 보내는 분 빈 칸만 채운 뒤 로그인 질문을 건너뛴다
+      if (state.step.type === 'login') return reducer(state, { type: 'login', member: action.member })
+      const sender = {
+        name: state.sender.name || action.member.name,
+        phone: state.sender.phone || (action.member.phone ?? ''),
+      }
+      return { ...state, sender, loginAsked: true }
+    }
     case 'guest': {
       const messages: ChatMessage[] = [...state.messages, { role: 'user', text: '아니요, 직접 입력할게요' }]
       return advance({ ...state, loginAsked: true }, messages)
@@ -154,7 +164,7 @@ function ChatView({ initial }: { initial: EventInfo }) {
   const member = useMember()
   const [state, dispatch] = useReducer(reducer, { event: initial, member }, init)
   // 로그인 화면(아이디·카카오)에서 돌아오면 회원 정보가 조금 늦게 들어온다(MemberSync). 그때 보내는 분을 채운다
-  if (member && !state.loginAsked) dispatch({ type: 'login', member })
+  if (member && !state.loginAsked) dispatch({ type: 'memberArrived', member })
   const bottomRef = useRef<HTMLDivElement>(null)
   const { event, messages, step, sender } = state
 
