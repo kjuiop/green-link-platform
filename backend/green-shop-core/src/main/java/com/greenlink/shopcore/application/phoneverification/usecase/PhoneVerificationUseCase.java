@@ -13,4 +13,10 @@ public interface PhoneVerificationUseCase {
      * phone 은 숫자만.
      */
     void consume(Long brandId, String phone, String verificationToken);
+
+    /**
+     * 소진하지 않고 쓸 수 있는 토큰인지만 확인한다. 쓸 수 없으면 PHONE_VERIFICATION_REQUIRED.
+     * 가입 여부처럼 본인만 알아야 하는 응답 전에 부른다(실제 사용은 consume).
+     */
+    void requireValid(Long brandId, String phone, String verificationToken);
 }

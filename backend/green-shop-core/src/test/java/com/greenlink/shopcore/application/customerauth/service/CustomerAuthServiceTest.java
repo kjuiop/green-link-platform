@@ -369,4 +369,18 @@ class CustomerAuthServiceTest {
         assertThatThrownBy(() -> service.resetPassword("ai-flower", PHONE, "verify-token", "abcd1234", "1.1.1.1"))
             .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_RATE_LIMITED);
     }
+
+    @Test
+    void 인증_토큰이_없으면_가입_여부를_알리지_않는다() {
+        given(customerRepository.findByBrandIdAndPhone(1L, PHONE)).willReturn(Optional.of(member("old-hash")));
+        doThrow(new ShopBusinessException(ShopErrorCode.PHONE_VERIFICATION_REQUIRED))
+            .when(phoneVerification).requireValid(1L, PHONE, "forged");
+
+        assertThatThrownBy(() -> service.resetPassword("ai-flower", PHONE, "forged", "abcd1234", "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.PHONE_VERIFICATION_REQUIRED);
+        assertThatThrownBy(() -> service.signup("ai-flower", new CustomerSignupCommand("minsu02", "abcd1234", "김민수",
+                PHONE, "forged", true, true, true, false, false, "v1", "v1", null, null, null, null), "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.PHONE_VERIFICATION_REQUIRED);
+        verify(customerRepository, never()).findByBrandIdAndPhone(any(), any());
+    }
 }

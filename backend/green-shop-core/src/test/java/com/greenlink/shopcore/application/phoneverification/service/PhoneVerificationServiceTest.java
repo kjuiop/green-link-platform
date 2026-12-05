@@ -247,4 +247,17 @@ class PhoneVerificationServiceTest {
             .extracting("errorCode").isEqualTo(ShopErrorCode.PHONE_VERIFICATION_REQUIRED);
         verify(verificationRepository, never()).markConsumed(any(), any());
     }
+
+    @Test
+    void 유효성_확인은_토큰을_소진하지_않는다() {
+        given(verificationRepository.findByTokenHash(PhoneVerification.sha256("tok"))).willReturn(Optional.of(verified("tok", null)));
+        given(verificationRepository.findByTokenHash(PhoneVerification.sha256("used"))).willReturn(Optional.of(verified("used", NOW)));
+
+        service.requireValid(1L, PHONE, "tok");
+        assertThatThrownBy(() -> service.requireValid(1L, PHONE, "used"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.PHONE_VERIFICATION_REQUIRED);
+        assertThatThrownBy(() -> service.requireValid(1L, "01099998888", "tok"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.PHONE_VERIFICATION_REQUIRED);
+        verify(verificationRepository, never()).markConsumed(any(), any());
+    }
 }

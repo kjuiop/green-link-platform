@@ -100,6 +100,8 @@ public class CustomerAuthService implements CustomerAuthUseCase {
         if (customerRepository.existsByBrandIdAndLoginId(brand.getId(), loginId)) {
             throw new ShopBusinessException(ShopErrorCode.CUSTOMER_LOGIN_ID_TAKEN);
         }
+        // 같은 번호가 이미 회원인지는 그 번호를 인증한 사람에게만 알린다
+        phoneVerification.requireValid(brand.getId(), phone, cmd.verificationToken());
         Optional<ShopCustomer> existing = customerRepository.findByBrandIdAndPhone(brand.getId(), phone);
         if (existing.filter(ShopCustomer::isMember).isPresent()) {
             throw new ShopBusinessException(ShopErrorCode.CUSTOMER_ALREADY_MEMBER);
@@ -161,8 +163,9 @@ public class CustomerAuthService implements CustomerAuthUseCase {
     }
 
     /**
-     * 휴대폰 인증으로 비밀번호 재설정. 비밀번호 형식·회원 없음·카카오 전용은 인증 토큰을 쓰기 전에 거부한다
-     * (인증을 통과한 사람에게만 가입 여부를 알려 준다). 한 트랜잭션: 저장이 실패하면 토큰 소진도 되돌아간다.
+     * 휴대폰 인증으로 비밀번호 재설정. 토큰이 유효한지 먼저 확인해 그 번호를 인증한 사람에게만 가입 여부를 알리고,
+     * 회원 없음·카카오 전용은 토큰을 소진하지 않고 거부한다(다른 방법으로 넘어갈 때 다시 인증받지 않게).
+     * 한 트랜잭션: 저장이 실패하면 토큰 소진도 되돌아간다.
      */
     @Override
     @Transactional
@@ -178,6 +181,7 @@ public class CustomerAuthService implements CustomerAuthUseCase {
         if (!PHONE.matcher(digits).matches()) {
             throw new ShopBusinessException(ShopErrorCode.PHONE_VERIFICATION_REQUIRED);
         }
+        phoneVerification.requireValid(brand.getId(), digits, verificationToken);
         ShopCustomer member = customerRepository.findByBrandIdAndPhone(brand.getId(), digits)
             .filter(c -> c.isMember() && c.getAccount() != null)
             .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.CUSTOMER_ACCOUNT_NOT_FOUND));
