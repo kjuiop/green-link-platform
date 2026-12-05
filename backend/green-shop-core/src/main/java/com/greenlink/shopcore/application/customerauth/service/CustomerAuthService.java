@@ -5,6 +5,7 @@ import com.greenlink.shopcore.application.auth.port.SignupRateLimiter.Bucket;
 import com.greenlink.shopcore.application.customerauth.dto.CustomerMember;
 import com.greenlink.shopcore.application.customerauth.dto.CustomerSession;
 import com.greenlink.shopcore.application.customerauth.dto.CustomerSignupCommand;
+import com.greenlink.shopcore.application.customerauth.dto.CustomerToken;
 import com.greenlink.shopcore.application.customerauth.port.CustomerPasswordHasher;
 import com.greenlink.shopcore.application.customerauth.port.CustomerTokenIssuer;
 import com.greenlink.shopcore.application.customerauth.usecase.CustomerAuthUseCase;
@@ -61,13 +62,14 @@ public class CustomerAuthService implements CustomerAuthUseCase {
     private final CustomerPasswordHasher passwordHasher;
     private final CustomerTokenIssuer tokenIssuer;
     private final SignupRateLimiter rateLimiter;
+    private final CustomerTokenResolver tokenResolver;
     private final Clock clock;
 
     @SuppressWarnings("java:S107")
     public CustomerAuthService(ShopBrandRepository brandRepository, ShopCustomerRepository customerRepository,
                                ShopOrderRepository orderRepository, PhoneVerificationUseCase phoneVerification,
                                CustomerPasswordHasher passwordHasher, CustomerTokenIssuer tokenIssuer,
-                               SignupRateLimiter rateLimiter, Clock clock) {
+                               SignupRateLimiter rateLimiter, CustomerTokenResolver tokenResolver, Clock clock) {
         this.brandRepository = brandRepository;
         this.customerRepository = customerRepository;
         this.orderRepository = orderRepository;
@@ -75,6 +77,7 @@ public class CustomerAuthService implements CustomerAuthUseCase {
         this.passwordHasher = passwordHasher;
         this.tokenIssuer = tokenIssuer;
         this.rateLimiter = rateLimiter;
+        this.tokenResolver = tokenResolver;
         this.clock = clock;
     }
 
@@ -127,9 +130,12 @@ public class CustomerAuthService implements CustomerAuthUseCase {
         return new CustomerSession(tokenIssuer.issueCustomer(saved.getId(), brand.getId()), CustomerMember.from(saved));
     }
 
-    /** 아이디 없음·비밀번호 틀림은 같은 오류(아이디 존재 여부를 알리지 않음). 5회 연속 실패 시 10분 잠금. */
+    /**
+     * 아이디 없음·비밀번호 틀림은 같은 오류(아이디 존재 여부를 알리지 않음). 5회 연속 실패 시 10분 잠금.
+     * 실패 횟수를 저장한 뒤 예외를 던지므로 업무 예외로는 되돌리지 않는다(되돌리면 잠금이 걸리지 않는다).
+     */
     @Override
-    @Transactional
+    @Transactional(noRollbackFor = ShopBusinessException.class)
     public CustomerSession login(String slug, String loginId, String password, String clientKey) {
         if (!rateLimiter.tryAcquire(Bucket.CUSTOMER_LOGIN, clientKey)) {
             throw new ShopBusinessException(ShopErrorCode.CUSTOMER_RATE_LIMITED);
@@ -197,25 +203,15 @@ public class CustomerAuthService implements CustomerAuthUseCase {
 
     @Override
     @Transactional(readOnly = true)
-    public CustomerMember me(String slug, Long customerId, Long tokenBrandId) {
-        return CustomerMember.from(findMember(slug, customerId, tokenBrandId));
+    public CustomerMember me(String slug, CustomerToken token) {
+        return CustomerMember.from(tokenResolver.resolve(slug, token));
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<ShopOrder> myOrders(String slug, Long customerId, Long tokenBrandId) {
-        ShopCustomer member = findMember(slug, customerId, tokenBrandId);
+    public List<ShopOrder> myOrders(String slug, CustomerToken token) {
+        ShopCustomer member = tokenResolver.resolve(slug, token);
         return orderRepository.findRecentByCustomer(member.getBrandId(), member.getId(), MY_ORDERS_LIMIT);
-    }
-
-    private ShopCustomer findMember(String slug, Long customerId, Long tokenBrandId) {
-        ShopBrand brand = findBrand(slug);
-        if (customerId == null || !brand.getId().equals(tokenBrandId)) {
-            throw new ShopBusinessException(ShopErrorCode.CUSTOMER_UNAUTHORIZED);
-        }
-        return customerRepository.findByIdAndBrandId(customerId, brand.getId())
-            .filter(ShopCustomer::isMember)
-            .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.CUSTOMER_UNAUTHORIZED));
     }
 
     private void validate(CustomerSignupCommand cmd, String loginId, String phone, String name) {
@@ -232,23 +228,29 @@ public class CustomerAuthService implements CustomerAuthUseCase {
     }
 
     /** 8~64자, 영문과 숫자를 모두 포함 */
-    private static boolean validPassword(String password) {
+    static boolean validPassword(String password) {
         return password != null && password.length() >= PASSWORD_MIN && password.length() <= PASSWORD_MAX
             && LETTER.matcher(password).find() && DIGIT.matcher(password).find();
     }
 
     /** 선택 정보 검증. 비운 항목은 null, 형식이 틀리면 가입 정보 오류. */
     static MemberProfile profileOf(CustomerSignupCommand cmd, LocalDate today) {
-        String gender = blankToNull(cmd.gender());
-        String ageRange = blankToNull(cmd.ageRange());
-        String birthday = blankToNull(cmd.birthday());
-        String birthyear = blankToNull(cmd.birthyear());
+        return profileOf(cmd.gender(), cmd.ageRange(), cmd.birthday(), cmd.birthyear(), today,
+            ShopErrorCode.CUSTOMER_SIGNUP_INVALID);
+    }
+
+    static MemberProfile profileOf(String rawGender, String rawAgeRange, String rawBirthday, String rawBirthyear,
+                                   LocalDate today, ShopErrorCode invalid) {
+        String gender = blankToNull(rawGender);
+        String ageRange = blankToNull(rawAgeRange);
+        String birthday = blankToNull(rawBirthday);
+        String birthyear = blankToNull(rawBirthyear);
         boolean valid = (gender == null || GENDERS.contains(gender))
             && (ageRange == null || AGE_RANGES.contains(ageRange))
             && (birthday == null || validMonthDay(birthday))
             && (birthyear == null || validBirthyear(birthyear, today));
         if (!valid) {
-            throw new ShopBusinessException(ShopErrorCode.CUSTOMER_SIGNUP_INVALID);
+            throw new ShopBusinessException(invalid);
         }
         return new MemberProfile(gender, ageRange, birthday, birthyear);
     }

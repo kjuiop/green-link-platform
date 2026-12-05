@@ -29,9 +29,14 @@ export function AccountMenu() {
         <Coins className="size-4 text-gray-400" aria-hidden />
         {points.toLocaleString('ko-KR')} P
       </p>
-      <button type="button" onClick={logout} className="mt-2 text-xs font-medium text-gray-500 underline">
-        로그아웃
-      </button>
+      <div className="mt-2 flex gap-3 text-xs font-medium text-gray-500">
+        <Link href="/account" className="underline">
+          내 정보
+        </Link>
+        <button type="button" onClick={logout} className="underline">
+          로그아웃
+        </button>
+      </div>
     </div>
   )
 }

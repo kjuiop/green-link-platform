@@ -79,4 +79,32 @@ class ShopCustomerTest {
                 e -> assertThat(e.getErrorCode()).isEqualTo(ShopErrorCode.CUSTOMER_MEMO_INVALID));
         assertThat(c.getMemo()).hasSize(1000);
     }
+
+    @org.junit.jupiter.api.Test
+    void 탈퇴하면_계정을_지우고_비회원이_되며_같은_번호로_다시_가입할_수_있다() {
+        java.time.LocalDateTime t = java.time.LocalDateTime.of(2026, 12, 5, 10, 0);
+        var consent = new com.greenlink.shopcore.domain.customer.model.MemberConsent("v1", "v1", t, null, false, null);
+        var c = com.greenlink.shopcore.domain.customer.model.ShopCustomer.newMember(1L, 7L, "01012345678", "김민수",
+            com.greenlink.shopcore.domain.customer.model.MemberAccount.join("minsu01", "h",
+                com.greenlink.shopcore.domain.customer.model.MemberProfile.EMPTY, consent, t), t);
+
+        c.withdraw(t.plusDays(1));
+
+        org.assertj.core.api.Assertions.assertThat(c.isMember()).isFalse();
+        org.assertj.core.api.Assertions.assertThat(c.getAccount()).isNull();
+        org.assertj.core.api.Assertions.assertThat(c.getWithdrawnAt()).isEqualTo(t.plusDays(1));
+        // 탈퇴 전에 발급된 토큰은 재가입 뒤에도 통과하지 않는다
+        c.joinAsMember("김민수", com.greenlink.shopcore.domain.customer.model.MemberAccount.join("minsu02", "h2",
+            com.greenlink.shopcore.domain.customer.model.MemberProfile.EMPTY, consent, t.plusDays(2)));
+        org.assertj.core.api.Assertions.assertThat(c.acceptsToken(t.plusHours(1))).isFalse();
+        org.assertj.core.api.Assertions.assertThat(c.acceptsToken(t.plusDays(2).plusMinutes(1))).isTrue();
+    }
+
+    @org.junit.jupiter.api.Test
+    void 비회원은_탈퇴할_수_없다() {
+        var guest = com.greenlink.shopcore.domain.customer.model.ShopCustomer.guest(1L, 7L, "01012345678", "홍",
+            java.time.LocalDateTime.of(2026, 12, 5, 10, 0));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> guest.withdraw(java.time.LocalDateTime.of(2026, 12, 5, 11, 0)))
+            .extracting("errorCode").isEqualTo(com.greenlink.shopcore.global.exception.ShopErrorCode.CUSTOMER_UNAUTHORIZED);
+    }
 }

@@ -2,6 +2,7 @@ package com.greenlink.shopcore.domain.customer.model;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 
 /**
  * 회원 계정. 일반 가입은 아이디·비밀번호 해시, 카카오 간편로그인은 카카오 회원번호로 로그인한다(둘 다 있을 수 있음).
@@ -15,8 +16,8 @@ public class MemberAccount {
     private final String loginId;
     private String passwordHash;
     private String kakaoId;
-    private final MemberProfile profile;
-    private final MemberConsent consent;
+    private MemberProfile profile;
+    private MemberConsent consent;
     private final LocalDateTime joinedAt;
     private int failedLoginCount;
     private LocalDateTime lockedUntil;
@@ -74,6 +75,30 @@ public class MemberAccount {
         this.passwordHash = passwordHash;
         this.failedLoginCount = 0;
         this.lockedUntil = null;
+    }
+
+    /** 선택 정보 동의(값 저장) 또는 철회(profile null: 값 삭제) */
+    public void updateOptional(MemberProfile newProfile, LocalDateTime now) {
+        boolean agreed = newProfile != null;
+        this.profile = agreed ? newProfile : MemberProfile.EMPTY;
+        LocalDateTime agreedAt = agreed ? (consent.optionalAgreedAt() != null ? consent.optionalAgreedAt() : now) : null;
+        this.consent = new MemberConsent(consent.termsVersion(), consent.privacyVersion(), consent.agreedAt(), agreedAt,
+            consent.marketingAgreed(), consent.marketingAgreedAt());
+    }
+
+    /** 광고 수신 동의·철회. 바뀌었을 때만 처리 시각을 남긴다(철회하면 시각 없음). 바뀌면 true. */
+    public boolean updateMarketing(boolean agreed, LocalDateTime now) {
+        if (consent.marketingAgreed() == agreed) {
+            return false;
+        }
+        this.consent = new MemberConsent(consent.termsVersion(), consent.privacyVersion(), consent.agreedAt(),
+            consent.optionalAgreedAt(), agreed, agreed ? now : null);
+        return true;
+    }
+
+    /** 이 계정으로 가입한 뒤 발급된 토큰인지(탈퇴 전 토큰이 재가입 후 되살아나지 않게). JWT iat 는 초 단위. */
+    public boolean acceptsTokenIssuedAt(LocalDateTime issuedAt) {
+        return joinedAt == null || issuedAt == null || !issuedAt.isBefore(joinedAt.truncatedTo(ChronoUnit.SECONDS));
     }
 
     public boolean isLocked(LocalDateTime now) {

@@ -115,7 +115,12 @@ class ShopJwtProviderTest {
     void 회원_토큰은_회원으로만_읽히고_관리자_토큰으로_읽히지_않는다() {
         String token = provider.issueCustomer(9L, 1L);
 
-        assertThat(provider.parseCustomer(token)).contains(new ShopCustomerPrincipal(9L, 1L));
+        ShopCustomerPrincipal principal = provider.parseCustomer(token).orElseThrow();
+        assertThat(principal.customerId()).isEqualTo(9L);
+        assertThat(principal.brandId()).isEqualTo(1L);
+        // 발급 시각(초 단위): 가입 전에 발급된 토큰을 거르는 데 쓴다
+        assertThat(principal.issuedAt()).isNotNull()
+            .isBetween(java.time.Instant.now().minusSeconds(5), java.time.Instant.now().plusSeconds(1));
         assertThat(provider.parse(token)).isEmpty();
     }
 

@@ -33,11 +33,14 @@ public class ShopCustomerRegistry {
         return customerRepository.save(customer).getId();
     }
 
-    /** 로그인한 회원의 주문: 그 회원에 연결하고 최근 주문 시각만 갱신. 회원이 아니면(탈퇴 등) null. */
+    /**
+     * 로그인한 회원의 주문: 그 회원에 연결하고 최근 주문 시각만 갱신.
+     * 회원이 아니거나(탈퇴) 지금 계정 가입 전에 발급된 토큰이면 null.
+     */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public Long recordMemberOrder(Long brandId, Long customerId, LocalDateTime now) {
+    public Long recordMemberOrder(Long brandId, Long customerId, LocalDateTime tokenIssuedAt, LocalDateTime now) {
         return customerRepository.findByIdAndBrandId(customerId, brandId)
-            .filter(ShopCustomer::isMember)
+            .filter(c -> c.acceptsToken(tokenIssuedAt))
             .map(member -> {
                 member.recordOrder(null, now);
                 return customerRepository.save(member).getId();

@@ -178,6 +178,12 @@ export interface Member {
   birthday?: string // MMDD
   birthyear?: string // YYYY
   marketingAgreed?: boolean
+  /** 광고 수신에 동의한 시각(ISO). 철회했으면 없음 */
+  marketingAgreedAt?: string
+  /** 선택 정보 수집에 동의했는지 */
+  optionalAgreed?: boolean
+  /** 아이디·비밀번호가 있는지(false 면 카카오로만 가입 → 비밀번호 변경 없음) */
+  hasPassword?: boolean
 }
 
 export interface Order {

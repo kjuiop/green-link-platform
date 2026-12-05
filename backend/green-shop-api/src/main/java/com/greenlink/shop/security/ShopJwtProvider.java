@@ -73,7 +73,9 @@ public class ShopJwtProvider implements AccessTokenIssuer, CustomerTokenIssuer {
             if (brandClaim == null) {
                 return Optional.empty();
             }
-            return Optional.of(new ShopCustomerPrincipal(Long.valueOf(payload.getSubject()), brandClaim.longValue()));
+            var issuedAt = payload.getIssuedAt();
+            return Optional.of(new ShopCustomerPrincipal(Long.valueOf(payload.getSubject()), brandClaim.longValue(),
+                issuedAt == null ? null : issuedAt.toInstant()));
         } catch (Exception e) {
             return Optional.empty();
         }

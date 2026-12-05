@@ -39,7 +39,7 @@ public class ShopCustomerOrderController {
         String userKey = clientIp.userKey(http);
         // 로그인한 회원이면 그 회원 주문으로(비회원은 보내는 분 휴대폰으로 고객 연결)
         ShopOrder order = orderUseCase.place(slug, request.toCommand(), clientIp.resolve(http), userKey,
-            member == null ? null : member.customerId(), member == null ? null : member.brandId());
+            member == null ? null : member.toToken());
         // 대화와 주문을 잇는다(wreath 가 보낸 대화 ID). 기록 실패는 주문에 영향 없음
         conversationLog.recordOrder(slug, http.getHeader(ShopCustomerAiController.CONVERSATION_HEADER), userKey, order.getOrderNo(),
             order.getTotalAmount());

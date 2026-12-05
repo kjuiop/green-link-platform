@@ -11,9 +11,15 @@ export function HeaderAccount() {
 
   if (member) {
     return (
-      <button type="button" onClick={logout} className="text-sm font-medium text-gray-600">
-        {member.nickname}님 · 로그아웃
-      </button>
+      <div className="flex items-center gap-2 text-sm font-medium text-gray-600">
+        <Link href="/account">{member.nickname}님</Link>
+        <span aria-hidden className="text-gray-300">
+          ·
+        </span>
+        <button type="button" onClick={logout}>
+          로그아웃
+        </button>
+      </div>
     )
   }
   return (

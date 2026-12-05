@@ -18,6 +18,8 @@ const ALLOWED_ROUTES: { method: string; path: RegExp }[] = [
   { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/phone-verifications\/confirm$/ },
   { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/customers\/(signup|login|password-reset)$/ },
   { method: 'GET', path: /^shop\/brands\/[a-z0-9-]+\/customers\/me(\/orders)?$/ },
+  { method: 'PATCH', path: /^shop\/brands\/[a-z0-9-]+\/customers\/me$/ },
+  { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/customers\/me\/(password|withdraw)$/ },
   { method: 'GET', path: /^shop\/brands\/[a-z0-9-]+\/regions$/ },
   { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/orders$/ },
   { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/orders\/lookup$/ },
@@ -28,7 +30,9 @@ const ALLOWED_ROUTES: { method: string; path: RegExp }[] = [
 const SKIP_REQUEST_HEADERS = ['host', 'connection', 'origin', 'cookie', 'authorization', 'x-shop-client-ip', 'x-shop-proxy-secret', 'x-shop-client-session']
 // 로그인·가입 응답의 accessToken 을 쿠키로 옮기는 경로
 const ISSUES_MEMBER_TOKEN = /^shop\/brands\/[a-z0-9-]+\/customers\/(signup|login)$/
-const MEMBER_ONLY = /^shop\/brands\/[a-z0-9-]+\/customers\/me(\/orders)?$/
+const MEMBER_ONLY = /^shop\/brands\/[a-z0-9-]+\/customers\/me(\/(orders|password|withdraw))?$/
+// 탈퇴에 성공하면 회원 쿠키를 지운다
+const WITHDRAW = /^shop\/brands\/[a-z0-9-]+\/customers\/me\/withdraw$/
 // fetch가 본문을 이미 해제하므로 인코딩·길이 헤더를 그대로 넘기면 브라우저가 본문을 잘못 해석한다
 const SKIP_RESPONSE_HEADERS = ['transfer-encoding', 'connection', 'content-encoding', 'content-length', 'set-cookie']
 
@@ -93,9 +97,11 @@ async function handler(
       response.cookies.set(MEMBER_COOKIE, data.accessToken, { ...memberCookieOptions, maxAge: MEMBER_MAX_AGE })
     }
   } else {
+    // 만료·무효 토큰이면 쿠키도 지운다(현재 비밀번호가 틀린 401 은 제외), 탈퇴에 성공해도 지운다.
+    // 본문을 복제해 읽으므로 응답을 만들기 전에 판단한다
+    const expired = res.status === 401 && !!memberToken && MEMBER_ONLY.test(path) && !(await isPasswordMismatch(res))
     response = new NextResponse(res.body, { status: res.status, headers: resHeaders })
-    // 만료·무효 토큰이면 쿠키도 지운다
-    if (res.status === 401 && memberToken && MEMBER_ONLY.test(path)) {
+    if (expired || (res.ok && WITHDRAW.test(path))) {
       response.cookies.set(MEMBER_COOKIE, '', { ...memberCookieOptions, maxAge: 0 })
     }
   }
@@ -113,3 +119,14 @@ async function handler(
 
 export const GET = handler
 export const POST = handler
+export const PATCH = handler
+
+/** 현재 비밀번호가 틀린 401(SHOP_MEMBER_017)인지. 본문은 복제본으로 읽는다(응답 본문은 그대로 전달). */
+async function isPasswordMismatch(res: Response): Promise<boolean> {
+  try {
+    const body = (await res.clone().json()) as { code?: string }
+    return body.code === 'SHOP_MEMBER_017'
+  } catch {
+    return false
+  }
+}

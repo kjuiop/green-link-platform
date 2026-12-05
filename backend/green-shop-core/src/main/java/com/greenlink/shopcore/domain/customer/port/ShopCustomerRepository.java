@@ -29,6 +29,9 @@ public interface ShopCustomerRepository {
 
     /** 비밀번호 해시와 로그인 상태(실패 횟수·잠금)만 반영 */
     void savePassword(ShopCustomer customer);
+
+    /** 탈퇴: 계정 컬럼을 모두 비우고 유형·탈퇴 시각을 반영 */
+    void saveWithdrawal(ShopCustomer customer);
     Optional<ShopCustomer> findByIdAndBrandId(Long id, Long brandId);
     /** 브랜드 안에서 최근 주문순. keyword 는 이름 또는 휴대폰 숫자 부분 일치, type 은 없으면 전체. */
     ShopCustomerPage search(Long brandId, String keyword, ShopCustomerType type, int page, int size);

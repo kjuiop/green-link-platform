@@ -1,7 +1,12 @@
 package com.greenlink.shop.adapter.in.web;
 
 import com.greenlink.shop.adapter.in.web.dto.CustomerLoginRequest;
+import com.greenlink.shop.adapter.in.web.dto.CustomerPasswordChangeRequest;
 import com.greenlink.shop.adapter.in.web.dto.CustomerPasswordResetRequest;
+import com.greenlink.shop.adapter.in.web.dto.CustomerProfileUpdateRequest;
+import com.greenlink.shop.adapter.in.web.dto.CustomerWithdrawRequest;
+import com.greenlink.shopcore.application.customerauth.usecase.CustomerAccountUseCase;
+import org.springframework.web.bind.annotation.PatchMapping;
 import com.greenlink.shop.adapter.in.web.dto.CustomerSignupRequest;
 import com.greenlink.shop.adapter.in.web.dto.MemberOrderResponse;
 import com.greenlink.shop.security.ShopCustomerPrincipal;
@@ -35,12 +40,14 @@ public class ShopCustomerAuthController {
 
     private final CustomerAuthUseCase useCase;
     private final CustomerKakaoAuthUseCase kakaoUseCase;
+    private final CustomerAccountUseCase accountUseCase;
     private final ClientIpResolver clientIp;
 
     public ShopCustomerAuthController(CustomerAuthUseCase useCase, CustomerKakaoAuthUseCase kakaoUseCase,
-                                      ClientIpResolver clientIp) {
+                                      CustomerAccountUseCase accountUseCase, ClientIpResolver clientIp) {
         this.useCase = useCase;
         this.kakaoUseCase = kakaoUseCase;
+        this.accountUseCase = accountUseCase;
         this.clientIp = clientIp;
     }
 
@@ -82,15 +89,35 @@ public class ShopCustomerAuthController {
 
     @GetMapping("/api/shop/brands/{slug}/customers/me")
     public CustomerMember me(@PathVariable String slug, @AuthenticationPrincipal ShopCustomerPrincipal principal) {
-        ShopCustomerPrincipal p = require(principal);
-        return useCase.me(slug, p.customerId(), p.brandId());
+        return useCase.me(slug, require(principal).toToken());
+    }
+
+    @PatchMapping("/api/shop/brands/{slug}/customers/me")
+    public CustomerMember updateMe(@PathVariable String slug, @Valid @RequestBody CustomerProfileUpdateRequest request,
+                                   @AuthenticationPrincipal ShopCustomerPrincipal principal) {
+        return accountUseCase.updateProfile(slug, require(principal).toToken(), request.toCommand());
+    }
+
+    @PostMapping("/api/shop/brands/{slug}/customers/me/password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void changePassword(@PathVariable String slug, @Valid @RequestBody CustomerPasswordChangeRequest request,
+                               @AuthenticationPrincipal ShopCustomerPrincipal principal, HttpServletRequest http) {
+        accountUseCase.changePassword(slug, require(principal).toToken(), request.currentPassword(),
+            request.newPassword(), clientIp.resolve(http));
+    }
+
+    /** 탈퇴. wreath 프록시가 성공(204) 응답이면 회원 쿠키를 지운다 */
+    @PostMapping("/api/shop/brands/{slug}/customers/me/withdraw")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void withdraw(@PathVariable String slug, @Valid @RequestBody CustomerWithdrawRequest request,
+                         @AuthenticationPrincipal ShopCustomerPrincipal principal, HttpServletRequest http) {
+        accountUseCase.withdraw(slug, require(principal).toToken(), request.password(), clientIp.resolve(http));
     }
 
     @GetMapping("/api/shop/brands/{slug}/customers/me/orders")
     public List<MemberOrderResponse> myOrders(@PathVariable String slug,
                                         @AuthenticationPrincipal ShopCustomerPrincipal principal) {
-        ShopCustomerPrincipal p = require(principal);
-        return useCase.myOrders(slug, p.customerId(), p.brandId()).stream().map(MemberOrderResponse::from).toList();
+        return useCase.myOrders(slug, require(principal).toToken()).stream().map(MemberOrderResponse::from).toList();
     }
 
     private static ShopCustomerPrincipal require(ShopCustomerPrincipal principal) {

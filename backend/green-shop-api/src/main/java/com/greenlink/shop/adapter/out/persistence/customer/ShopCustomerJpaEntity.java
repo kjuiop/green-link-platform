@@ -117,6 +117,10 @@ public class ShopCustomerJpaEntity {
     @Column(name = "locked_until")
     private LocalDateTime lockedUntil;
 
+    /** 마지막 탈퇴 시각(재가입해도 이력으로 남김) */
+    @Column(name = "withdrawn_at")
+    private LocalDateTime withdrawnAt;
+
     protected ShopCustomerJpaEntity() {}
 
     static ShopCustomerJpaEntity from(ShopCustomer c) {
@@ -158,6 +162,28 @@ public class ShopCustomerJpaEntity {
         applyLoginState(c);
     }
 
+    /** 탈퇴: 계정·동의·선택 정보를 모두 지우고 비회원으로 */
+    void applyWithdrawal(ShopCustomer c) {
+        this.type = c.getType();
+        this.withdrawnAt = c.getWithdrawnAt();
+        this.loginId = null;
+        this.passwordHash = null;
+        this.kakaoId = null;
+        this.gender = null;
+        this.ageRange = null;
+        this.birthday = null;
+        this.birthyear = null;
+        this.termsVersion = null;
+        this.privacyVersion = null;
+        this.agreedAt = null;
+        this.optionalAgreedAt = null;
+        this.marketingAgreed = false;
+        this.marketingAgreedAt = null;
+        this.joinedAt = null;
+        this.failedLoginCount = 0;
+        this.lockedUntil = null;
+    }
+
     void applyPassword(ShopCustomer c) {
         MemberAccount a = c.getAccount();
         if (a != null) {
@@ -190,7 +216,7 @@ public class ShopCustomerJpaEntity {
 
     ShopCustomer toDomain() {
         ShopCustomer c = ShopCustomer.restore(id, brandId, companyId, phone, name, type, memo, memoUpdatedBy,
-            memoUpdatedByName, memoUpdatedAt, createdAt, lastOrderAt);
+            memoUpdatedByName, memoUpdatedAt, createdAt, lastOrderAt).withWithdrawnAt(withdrawnAt);
         if (loginId == null && kakaoId == null) {
             return c;
         }

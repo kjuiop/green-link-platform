@@ -52,6 +52,9 @@ public class SecurityConfig {
                 // 회원 토큰 전용(관리자 토큰 불가). 경로 브랜드와 토큰 브랜드 일치는 서비스가 본다
                 .requestMatchers(HttpMethod.GET, "/api/shop/brands/*/customers/me", "/api/shop/brands/*/customers/me/orders")
                     .hasAuthority("SCOPE_CUSTOMER")
+                .requestMatchers(HttpMethod.PATCH, "/api/shop/brands/*/customers/me").hasAuthority("SCOPE_CUSTOMER")
+                .requestMatchers(HttpMethod.POST, "/api/shop/brands/*/customers/me/password",
+                    "/api/shop/brands/*/customers/me/withdraw").hasAuthority("SCOPE_CUSTOMER")
                 .requestMatchers(HttpMethod.POST, "/api/auth/refresh").hasAnyAuthority("SCOPE_FULL", "SCOPE_LIMITED")
                 .requestMatchers(HttpMethod.GET, "/api/me", "/api/access-requests/brands").hasAnyAuthority("SCOPE_FULL", "SCOPE_LIMITED")
                 .requestMatchers(HttpMethod.POST, "/api/access-requests").hasAnyAuthority("SCOPE_FULL", "SCOPE_LIMITED")
