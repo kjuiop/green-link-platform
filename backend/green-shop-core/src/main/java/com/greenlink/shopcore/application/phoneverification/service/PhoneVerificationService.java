@@ -121,17 +121,26 @@ public class PhoneVerificationService implements PhoneVerificationUseCase {
 
     @Override
     public void consume(Long brandId, String phone, String verificationToken) {
-        if (verificationToken == null || verificationToken.isBlank()) {
-            throw new ShopBusinessException(ShopErrorCode.PHONE_VERIFICATION_REQUIRED);
-        }
         LocalDateTime now = LocalDateTime.now(clock);
-        PhoneVerification verification = verificationRepository.findByTokenHash(PhoneVerification.sha256(verificationToken))
-            .filter(v -> v.canConsume(brandId, phone, now))
-            .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.PHONE_VERIFICATION_REQUIRED));
+        PhoneVerification verification = usable(brandId, phone, verificationToken, now);
         // 같은 토큰으로 동시에 와도 한 번만 통과
         if (!verificationRepository.markConsumed(verification.getId(), now)) {
             throw new ShopBusinessException(ShopErrorCode.PHONE_VERIFICATION_REQUIRED);
         }
+    }
+
+    @Override
+    public void requireValid(Long brandId, String phone, String verificationToken) {
+        usable(brandId, phone, verificationToken, LocalDateTime.now(clock));
+    }
+
+    private PhoneVerification usable(Long brandId, String phone, String verificationToken, LocalDateTime now) {
+        if (verificationToken == null || verificationToken.isBlank()) {
+            throw new ShopBusinessException(ShopErrorCode.PHONE_VERIFICATION_REQUIRED);
+        }
+        return verificationRepository.findByTokenHash(PhoneVerification.sha256(verificationToken))
+            .filter(v -> v.canConsume(brandId, phone, now))
+            .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.PHONE_VERIFICATION_REQUIRED));
     }
 
     private static ShopErrorCode errorOf(Rejection rejection) {

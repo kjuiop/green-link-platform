@@ -95,4 +95,19 @@ class InMemorySignupRateLimiterTest {
         }
         assertThat(limiter.tryAcquire(Bucket.ORDER_LOOKUP, "1.1.1.1")).isFalse();
     }
+
+    @Test
+    void 모든_버킷에_한도가_있다() {
+        for (Bucket bucket : Bucket.values()) {
+            assertThat(limiter.tryAcquire(bucket, "9.9.9.9")).as(bucket.name()).isTrue();
+        }
+    }
+
+    @Test
+    void 회원_로그인은_IP당_30회까지_허용한다() {
+        for (int i = 0; i < 30; i++) {
+            assertThat(limiter.tryAcquire(Bucket.CUSTOMER_LOGIN, "1.1.1.1")).isTrue();
+        }
+        assertThat(limiter.tryAcquire(Bucket.CUSTOMER_LOGIN, "1.1.1.1")).isFalse();
+    }
 }

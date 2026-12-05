@@ -158,6 +158,14 @@ public class ShopCustomerJpaEntity {
         applyLoginState(c);
     }
 
+    void applyPassword(ShopCustomer c) {
+        MemberAccount a = c.getAccount();
+        if (a != null) {
+            this.passwordHash = a.getPasswordHash();
+        }
+        applyLoginState(c);
+    }
+
     void applyLoginState(ShopCustomer c) {
         MemberAccount a = c.getAccount();
         if (a != null) {

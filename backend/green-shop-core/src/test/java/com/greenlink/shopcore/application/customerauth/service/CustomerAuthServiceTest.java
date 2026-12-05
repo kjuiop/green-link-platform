@@ -295,4 +295,92 @@ class CustomerAuthServiceTest {
         assertThatThrownBy(() -> service.login("ai-flower", "k1", "abcd1234", "1.1.1.1"))
             .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_LOGIN_FAILED);
     }
+
+    @Test
+    void 휴대폰_인증으로_비밀번호를_새로_정하고_잠금을_푼다() {
+        ShopCustomer locked = ShopCustomer.restore(30L, 1L, 7L, PHONE, "김민수", ShopCustomerType.MEMBER, null, null, null,
+            null, NOW, null).withAccount(new MemberAccount("minsu01", "old-hash", MemberProfile.EMPTY,
+            new MemberConsent("v1", "v1", NOW, null, false, null), NOW, 3, NOW.plusMinutes(5)));
+        given(customerRepository.findByBrandIdAndPhone(1L, PHONE)).willReturn(Optional.of(locked));
+
+        String loginId = service.resetPassword("ai-flower", "010-1234-5678", "verify-token", "abcd1234", "1.1.1.1");
+
+        assertThat(loginId).isEqualTo("minsu01");
+        verify(phoneVerification).consume(1L, PHONE, "verify-token");
+        ArgumentCaptor<ShopCustomer> saved = ArgumentCaptor.forClass(ShopCustomer.class);
+        verify(customerRepository).savePassword(saved.capture());
+        MemberAccount account = saved.getValue().getAccount();
+        assertThat(account.getPasswordHash()).isEqualTo("bcrypt-hash");
+        assertThat(account.getFailedLoginCount()).isZero();
+        assertThat(account.isLocked(NOW)).isFalse();
+    }
+
+    @Test
+    void 가입한_회원이_없거나_비회원이면_토큰을_쓰기_전에_거부한다() {
+        assertThatThrownBy(() -> service.resetPassword("ai-flower", PHONE, "verify-token", "abcd1234", "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_ACCOUNT_NOT_FOUND);
+
+        given(customerRepository.findByBrandIdAndPhone(1L, PHONE)).willReturn(Optional.of(ShopCustomer.restore(12L, 1L, 7L,
+            PHONE, "주문자", ShopCustomerType.GUEST, null, null, null, null, NOW, NOW)));
+        assertThatThrownBy(() -> service.resetPassword("ai-flower", PHONE, "verify-token", "abcd1234", "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_ACCOUNT_NOT_FOUND);
+        verify(phoneVerification, never()).consume(any(), any(), any());
+        verify(customerRepository, never()).savePassword(any());
+    }
+
+    @Test
+    void 카카오로만_가입한_회원은_비밀번호를_정할_수_없다() {
+        given(customerRepository.findByBrandIdAndPhone(1L, PHONE)).willReturn(Optional.of(
+            ShopCustomer.restore(30L, 1L, 7L, PHONE, "김민수", ShopCustomerType.MEMBER, null, null, null, null, NOW, null)
+                .withAccount(MemberAccount.kakao("k1", MemberProfile.EMPTY,
+                    new MemberConsent("v1", "v1", NOW, null, false, null), NOW))));
+
+        assertThatThrownBy(() -> service.resetPassword("ai-flower", PHONE, "verify-token", "abcd1234", "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_KAKAO_ONLY);
+        verify(phoneVerification, never()).consume(any(), any(), any());
+    }
+
+    @Test
+    void 비밀번호_형식이_틀리면_토큰을_쓰기_전에_거부한다() {
+        given(customerRepository.findByBrandIdAndPhone(1L, PHONE)).willReturn(Optional.of(member("old-hash")));
+
+        for (String bad : new String[]{"abcdefgh", "12345678", "ab12", null}) {
+            assertThatThrownBy(() -> service.resetPassword("ai-flower", PHONE, "verify-token", bad, "1.1.1.1"))
+                .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_PASSWORD_INVALID);
+        }
+        verify(phoneVerification, never()).consume(any(), any(), any());
+    }
+
+    @Test
+    void 인증_토큰이_맞지_않으면_비밀번호를_바꾸지_않는다() {
+        given(customerRepository.findByBrandIdAndPhone(1L, PHONE)).willReturn(Optional.of(member("old-hash")));
+        doThrow(new ShopBusinessException(ShopErrorCode.PHONE_VERIFICATION_REQUIRED))
+            .when(phoneVerification).consume(1L, PHONE, "wrong");
+
+        assertThatThrownBy(() -> service.resetPassword("ai-flower", PHONE, "wrong", "abcd1234", "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.PHONE_VERIFICATION_REQUIRED);
+        verify(customerRepository, never()).savePassword(any());
+    }
+
+    @Test
+    void 재설정_한도를_넘으면_거부한다() {
+        given(rateLimiter.tryAcquire(SignupRateLimiter.Bucket.CUSTOMER_PASSWORD_RESET, "1.1.1.1")).willReturn(false);
+
+        assertThatThrownBy(() -> service.resetPassword("ai-flower", PHONE, "verify-token", "abcd1234", "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_RATE_LIMITED);
+    }
+
+    @Test
+    void 인증_토큰이_없으면_가입_여부를_알리지_않는다() {
+        given(customerRepository.findByBrandIdAndPhone(1L, PHONE)).willReturn(Optional.of(member("old-hash")));
+        doThrow(new ShopBusinessException(ShopErrorCode.PHONE_VERIFICATION_REQUIRED))
+            .when(phoneVerification).requireValid(1L, PHONE, "forged");
+
+        assertThatThrownBy(() -> service.resetPassword("ai-flower", PHONE, "forged", "abcd1234", "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.PHONE_VERIFICATION_REQUIRED);
+        assertThatThrownBy(() -> service.signup("ai-flower", new CustomerSignupCommand("minsu02", "abcd1234", "김민수",
+                PHONE, "forged", true, true, true, false, false, "v1", "v1", null, null, null, null), "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.PHONE_VERIFICATION_REQUIRED);
+        verify(customerRepository, never()).findByBrandIdAndPhone(any(), any());
+    }
 }

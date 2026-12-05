@@ -9,7 +9,7 @@ import { Field, inputClass } from '@/components/Field'
 import { KakaoLoginButton } from '@/components/auth/KakaoLoginButton'
 import { ApiError, loginWithPassword } from '@/lib/api/wreathApi'
 import { authStore } from '@/lib/auth/authStore'
-import { safeReturnTo, signupHref } from '@/lib/auth/returnTo'
+import { findAccountHref, safeReturnTo, signupHref } from '@/lib/auth/returnTo'
 
 // 카카오 로그인 콜백이 실패하면 /login?error=... 로 돌아온다
 const KAKAO_ERRORS: Record<string, string> = {
@@ -28,7 +28,7 @@ export default function LoginPage() {
 
 /**
  * 일반 로그인(아이디·비밀번호) + 카카오 간편로그인. 카카오는 우리 가입 화면 없이 카카오 동의만으로 가입된다.
- * 아이디 로그인은 shop-api(회원 토큰은 httpOnly 쿠키), 카카오는 연동 전이라 아직 Mock 이다.
+ * 회원 토큰은 wreath 서버가 httpOnly 쿠키로 둔다(아이디 로그인은 프록시, 카카오는 /auth/kakao/callback).
  */
 function LoginForm() {
   const router = useRouter()
@@ -38,7 +38,6 @@ function LoginForm() {
   const [loginId, setLoginId] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
   // 이미 로그인했으면 돌아갈 화면으로
@@ -105,9 +104,7 @@ function LoginForm() {
         </form>
 
         <div className="mt-4 flex items-center justify-center gap-3 text-sm text-gray-600">
-          <button type="button" onClick={() => setNotice('비밀번호 찾기는 준비 중이에요. 고객센터로 문의해 주세요.')}>
-            비밀번호 찾기
-          </button>
+          <Link href={findAccountHref(returnTo)}>아이디·비밀번호 찾기</Link>
           <span aria-hidden className="text-gray-300">
             |
           </span>
@@ -115,11 +112,6 @@ function LoginForm() {
             회원가입
           </Link>
         </div>
-        {notice && (
-          <p role="status" className="mt-2 text-center text-xs text-gray-500">
-            {notice}
-          </p>
-        )}
 
         <div className="my-8 flex items-center gap-3 text-xs text-gray-400">
           <span className="h-px flex-1 bg-gray-200" />

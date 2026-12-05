@@ -16,7 +16,7 @@ const ALLOWED_ROUTES: { method: string; path: RegExp }[] = [
   { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/places\/search$/ },
   { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/phone-verifications$/ },
   { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/phone-verifications\/confirm$/ },
-  { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/customers\/(signup|login)$/ },
+  { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/customers\/(signup|login|password-reset)$/ },
   { method: 'GET', path: /^shop\/brands\/[a-z0-9-]+\/customers\/me(\/orders)?$/ },
   { method: 'GET', path: /^shop\/brands\/[a-z0-9-]+\/regions$/ },
   { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/orders$/ },

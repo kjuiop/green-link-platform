@@ -13,7 +13,7 @@ public class MemberAccount {
     public static final Duration LOCK_DURATION = Duration.ofMinutes(10);
 
     private final String loginId;
-    private final String passwordHash;
+    private String passwordHash;
     private String kakaoId;
     private final MemberProfile profile;
     private final MemberConsent consent;
@@ -64,6 +64,16 @@ public class MemberAccount {
     /** 아이디·비밀번호로 로그인할 수 있는 계정인지(카카오로만 가입했으면 false) */
     public boolean hasPassword() {
         return loginId != null && passwordHash != null;
+    }
+
+    /** 휴대폰 인증으로 비밀번호를 새로 정한다. 잠금·실패 횟수도 푼다. 아이디가 없는(카카오 전용) 계정은 쓸 수 없다. */
+    public void resetPassword(String passwordHash) {
+        if (loginId == null) {
+            throw new IllegalStateException("login id required");
+        }
+        this.passwordHash = passwordHash;
+        this.failedLoginCount = 0;
+        this.lockedUntil = null;
     }
 
     public boolean isLocked(LocalDateTime now) {

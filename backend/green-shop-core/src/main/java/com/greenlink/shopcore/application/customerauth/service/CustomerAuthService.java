@@ -100,6 +100,8 @@ public class CustomerAuthService implements CustomerAuthUseCase {
         if (customerRepository.existsByBrandIdAndLoginId(brand.getId(), loginId)) {
             throw new ShopBusinessException(ShopErrorCode.CUSTOMER_LOGIN_ID_TAKEN);
         }
+        // 같은 번호가 이미 회원인지는 그 번호를 인증한 사람에게만 알린다
+        phoneVerification.requireValid(brand.getId(), phone, cmd.verificationToken());
         Optional<ShopCustomer> existing = customerRepository.findByBrandIdAndPhone(brand.getId(), phone);
         if (existing.filter(ShopCustomer::isMember).isPresent()) {
             throw new ShopBusinessException(ShopErrorCode.CUSTOMER_ALREADY_MEMBER);
@@ -160,6 +162,39 @@ public class CustomerAuthService implements CustomerAuthUseCase {
         return new CustomerSession(tokenIssuer.issueCustomer(customer.getId(), brand.getId()), CustomerMember.from(customer));
     }
 
+    /**
+     * 휴대폰 인증으로 비밀번호 재설정. 토큰이 유효한지 먼저 확인해 그 번호를 인증한 사람에게만 가입 여부를 알리고,
+     * 회원 없음·카카오 전용은 토큰을 소진하지 않고 거부한다(다른 방법으로 넘어갈 때 다시 인증받지 않게).
+     * 한 트랜잭션: 저장이 실패하면 토큰 소진도 되돌아간다.
+     */
+    @Override
+    @Transactional
+    public String resetPassword(String slug, String phone, String verificationToken, String newPassword, String clientKey) {
+        if (!rateLimiter.tryAcquire(Bucket.CUSTOMER_PASSWORD_RESET, clientKey)) {
+            throw new ShopBusinessException(ShopErrorCode.CUSTOMER_RATE_LIMITED);
+        }
+        ShopBrand brand = findBrand(slug);
+        if (!validPassword(newPassword)) {
+            throw new ShopBusinessException(ShopErrorCode.CUSTOMER_PASSWORD_INVALID);
+        }
+        String digits = phone == null ? "" : phone.replaceAll("\\D", "");
+        if (!PHONE.matcher(digits).matches()) {
+            throw new ShopBusinessException(ShopErrorCode.PHONE_VERIFICATION_REQUIRED);
+        }
+        phoneVerification.requireValid(brand.getId(), digits, verificationToken);
+        ShopCustomer member = customerRepository.findByBrandIdAndPhone(brand.getId(), digits)
+            .filter(c -> c.isMember() && c.getAccount() != null)
+            .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.CUSTOMER_ACCOUNT_NOT_FOUND));
+        MemberAccount account = member.getAccount();
+        if (account.getLoginId() == null) {
+            throw new ShopBusinessException(ShopErrorCode.CUSTOMER_KAKAO_ONLY);
+        }
+        phoneVerification.consume(brand.getId(), digits, verificationToken);
+        account.resetPassword(passwordHasher.hash(newPassword));
+        customerRepository.savePassword(member);
+        return account.getLoginId();
+    }
+
     @Override
     @Transactional(readOnly = true)
     public CustomerMember me(String slug, Long customerId, Long tokenBrandId) {
@@ -184,10 +219,8 @@ public class CustomerAuthService implements CustomerAuthUseCase {
     }
 
     private void validate(CustomerSignupCommand cmd, String loginId, String phone, String name) {
-        String password = cmd.password() == null ? "" : cmd.password();
         boolean valid = LOGIN_ID.matcher(loginId).matches()
-            && password.length() >= PASSWORD_MIN && password.length() <= PASSWORD_MAX
-            && LETTER.matcher(password).find() && DIGIT.matcher(password).find()
+            && validPassword(cmd.password())
             && !name.isEmpty() && name.length() <= NAME_MAX
             && PHONE.matcher(phone).matches()
             && cmd.age14Agreed() && cmd.termsAgreed() && cmd.privacyAgreed()
@@ -196,6 +229,12 @@ public class CustomerAuthService implements CustomerAuthUseCase {
         if (!valid) {
             throw new ShopBusinessException(ShopErrorCode.CUSTOMER_SIGNUP_INVALID);
         }
+    }
+
+    /** 8~64자, 영문과 숫자를 모두 포함 */
+    private static boolean validPassword(String password) {
+        return password != null && password.length() >= PASSWORD_MIN && password.length() <= PASSWORD_MAX
+            && LETTER.matcher(password).find() && DIGIT.matcher(password).find();
     }
 
     /** 선택 정보 검증. 비운 항목은 null, 형식이 틀리면 가입 정보 오류. */

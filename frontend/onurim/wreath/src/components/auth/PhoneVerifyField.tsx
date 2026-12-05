@@ -15,10 +15,18 @@ interface Props {
   token: string | null
   onTokenChange: (token: string | null) => void
   touched: boolean
+  hint?: string
 }
 
 /** 휴대폰 번호 + 문자 인증. 인증번호 받기 → 3분 안에 입력 → 확인. */
-export function PhoneVerifyField({ phone, onPhoneChange, token, onTokenChange, touched }: Props) {
+export function PhoneVerifyField({
+  phone,
+  onPhoneChange,
+  token,
+  onTokenChange,
+  touched,
+  hint = '배송 완료 사진을 이 번호로 보내드려요.',
+}: Props) {
   const [sentAt, setSentAt] = useState<number | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const [code, setCode] = useState('')
@@ -84,7 +92,7 @@ export function PhoneVerifyField({ phone, onPhoneChange, token, onTokenChange, t
         : (error ?? undefined)
 
   return (
-    <Field label="휴대폰 번호" hint="배송 완료 사진을 이 번호로 보내드려요." error={fieldError}>
+    <Field label="휴대폰 번호" hint={hint} error={fieldError}>
       <div className="flex gap-2">
         <input
           value={phone}

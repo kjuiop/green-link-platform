@@ -1,6 +1,7 @@
 package com.greenlink.shop.adapter.in.web;
 
 import com.greenlink.shop.adapter.in.web.dto.CustomerLoginRequest;
+import com.greenlink.shop.adapter.in.web.dto.CustomerPasswordResetRequest;
 import com.greenlink.shop.adapter.in.web.dto.CustomerSignupRequest;
 import com.greenlink.shop.adapter.in.web.dto.MemberOrderResponse;
 import com.greenlink.shop.security.ShopCustomerPrincipal;
@@ -68,6 +69,15 @@ public class ShopCustomerAuthController {
     public CustomerSession login(@PathVariable String slug, @Valid @RequestBody CustomerLoginRequest request,
                                  HttpServletRequest http) {
         return useCase.login(slug, request.loginId(), request.password(), clientIp.resolve(http));
+    }
+
+    /** 휴대폰 인증으로 비밀번호 재설정. 응답은 아이디(로그인 토큰은 주지 않는다) */
+    @PostMapping("/api/shop/brands/{slug}/customers/password-reset")
+    public Map<String, String> resetPassword(@PathVariable String slug,
+                                             @Valid @RequestBody CustomerPasswordResetRequest request,
+                                             HttpServletRequest http) {
+        return Map.of("loginId", useCase.resetPassword(slug, request.phone(), request.verificationToken(),
+            request.newPassword(), clientIp.resolve(http)));
     }
 
     @GetMapping("/api/shop/brands/{slug}/customers/me")
