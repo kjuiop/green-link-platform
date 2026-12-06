@@ -10,7 +10,7 @@ import com.greenlink.core.domain.company.model.CompanyRegion;
 import com.greenlink.core.domain.company.model.CompanyType;
 import com.greenlink.core.domain.company.port.CompanyRepository;
 import com.greenlink.core.domain.product.model.ProductCategory;
-import com.greenlink.core.domain.product.model.ProductSizeFilter;
+import com.greenlink.core.domain.product.model.ProductFilter;
 import com.greenlink.core.domain.product.port.ProductRepository;
 import com.greenlink.core.domain.product.port.ProductRepository.VendorMatch;
 import org.springframework.stereotype.Service;
@@ -41,9 +41,9 @@ public class VendorSearchService implements SearchVendorsByProductUseCase {
     }
 
     @Override
-    public List<VendorSearchResult> search(ProductCategory category, ProductSizeFilter sizeFilter, Long baseProductId,
+    public List<VendorSearchResult> search(ProductCategory category, ProductFilter filter, Long baseProductId,
                                            String keyword, String sido, String sigungu) {
-        List<VendorMatch> matches = productRepository.findVendorMatches(category, sizeFilter, baseProductId, keyword);
+        List<VendorMatch> matches = productRepository.findVendorMatches(category, filter, baseProductId, keyword);
         if (matches.isEmpty()) return List.of();
 
         List<Long> companyIds = matches.stream().map(VendorMatch::companyId).toList();

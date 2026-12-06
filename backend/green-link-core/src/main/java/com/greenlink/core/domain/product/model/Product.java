@@ -18,6 +18,8 @@ public class Product {
     private int sortOrder;
     private boolean enabled;
     private ProductCategory category;
+    /** 관엽 크기 분류 — 자체상품만 저장(기본상품 복사본은 기본상품 분류를 따르므로 null) */
+    private ProductSize sizeClass;
     private boolean deleted;
     private LocalDateTime deletedAt;
 
@@ -25,6 +27,11 @@ public class Product {
 
     public static Product createOwn(Long companyId, String name, long price, String memo, int sortOrder,
                                     ProductCategory category) {
+        return createOwn(companyId, name, price, memo, sortOrder, category, null);
+    }
+
+    public static Product createOwn(Long companyId, String name, long price, String memo, int sortOrder,
+                                    ProductCategory category, ProductSize sizeClass) {
         if (companyId == null) throw new IllegalArgumentException("수주사 상품은 소속 회사가 필요합니다.");
         requireNonNegative(price);
         requireCategory(category);
@@ -35,6 +42,7 @@ public class Product {
         p.memo = memo;
         p.sortOrder = sortOrder;
         p.category = category;
+        p.sizeClass = sizeFor(category, sizeClass);
         p.enabled = true;
         return p;
     }
@@ -77,6 +85,11 @@ public class Product {
     public boolean isOwnedBy(Long companyId) { return Objects.equals(this.companyId, companyId); }
 
     public void update(String name, long price, String memo, int sortOrder, ProductCategory category) {
+        update(name, price, memo, sortOrder, category, null);
+    }
+
+    public void update(String name, long price, String memo, int sortOrder, ProductCategory category,
+                       ProductSize sizeClass) {
         requireOwn();
         requireNonNegative(price);
         requireCategory(category);
@@ -85,6 +98,17 @@ public class Product {
         this.memo = memo;
         this.sortOrder = sortOrder;
         this.category = category;
+        this.sizeClass = sizeFor(category, sizeClass);
+    }
+
+    /** 영속 계층 복원용 */
+    public Product withSizeClass(ProductSize sizeClass) {
+        this.sizeClass = sizeClass;
+        return this;
+    }
+
+    private static ProductSize sizeFor(ProductCategory category, ProductSize size) {
+        return ProductSize.appliesTo(category) ? size : null;
     }
 
     public void changeSetting(long price, boolean enabled) {
@@ -133,6 +157,7 @@ public class Product {
     public int getSortOrder() { return sortOrder; }
     public boolean isEnabled() { return enabled; }
     public ProductCategory getCategory() { return category; }
+    public ProductSize getSizeClass() { return sizeClass; }
     public boolean isDeleted() { return deleted; }
     public LocalDateTime getDeletedAt() { return deletedAt; }
 }

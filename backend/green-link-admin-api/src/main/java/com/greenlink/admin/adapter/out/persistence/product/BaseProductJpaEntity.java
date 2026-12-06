@@ -28,8 +28,9 @@ public class BaseProductJpaEntity extends BaseJpaEntity {
     @Column(name = "sort_order", nullable = false)
     private int sortOrder;
 
+    // VARCHAR: MySQL ENUM 이면 새 값(분재 등)을 ddl-auto 가 추가하지 못한다
     @Enumerated(EnumType.STRING)
-    @Column(length = 20)
+    @Column(length = 20, columnDefinition = "VARCHAR(20)")
     private ProductCategory category;
 
     /** 관엽 크기 분류(관엽만, 미분류면 null) */

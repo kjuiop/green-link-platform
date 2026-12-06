@@ -159,4 +159,41 @@ class VendorProductServiceTest {
         assertThatThrownBy(() -> service.searchAvailable(7L, null, PageRequest.of(0, 20)))
                 .isInstanceOf(BusinessException.class);
     }
+
+    @Test
+    void 관리_목록의_가격대는_발주_화면_가격_기준이고_복사본_크기는_기본상품을_따른다() {
+        PageRequest pageable = PageRequest.of(0, 20);
+        given(companyRepository.findById(10L)).willReturn(Optional.of(
+                Company.of(10L, "000-00-00010", "수주사", null, "02-000-0010", null, null, null,
+                        CompanyType.VENDOR, CompanyStatus.ACTIVE, true, null, null, null, null, null,
+                        BusinessStatus.OPEN, 3000L)));
+        Product wreath = Product.of(1L, 10L, null, "근조", 37_000, null, null, 0, true, ProductCategory.MEMORIAL, false, null);
+        Product plantCopy = Product.of(2L, 10L, 5L, "고무나무", 90_000, null, null, 0, true, ProductCategory.INDOOR, false, null);
+        Product plantOwn = Product.of(3L, 10L, null, "몬스테라", 70_000, null, null, 0, true, ProductCategory.INDOOR, false, null)
+                .withSizeClass(com.greenlink.core.domain.product.model.ProductSize.SMALL);
+        Product bonsai = Product.of(4L, 10L, null, "소나무", 98_000, null, null, 0, true, ProductCategory.BONSAI, false, null);
+        given(productRepository.search(10L, null, false, pageable))
+                .willReturn(new PageImpl<>(List.of(wreath, plantCopy, plantOwn, bonsai), pageable, 4));
+        given(baseProductRepository.findAllByIdIn(any())).willReturn(List.of(
+                BaseProduct.of(5L, "고무나무", 90_000, null, null, 0, ProductCategory.INDOOR, false, null)
+                        .withSizeClass(com.greenlink.core.domain.product.model.ProductSize.MEDIUM)));
+
+        var rows = service.getProducts(10L, null, pageable).content();
+
+        // 37,000 + 수수료 3,000 = 40,000 → 4만원대
+        assertThat(rows).extracting(VendorProductResult::priceBand).containsExactly("W4", null, null, null);
+        assertThat(rows).extracting(VendorProductResult::sizeClass).containsExactly(null, "MEDIUM", "SMALL", null);
+        // 98,000 + 3,000 = 101,000 → 20만원 이하
+        assertThat(rows).extracting(VendorProductResult::priceCeiling).containsExactly(null, null, null, 200_000L);
+    }
+
+    @Test
+    void 자체_관엽_상품은_등록할_때_크기_분류를_저장한다() {
+        given(productRepository.save(any(Product.class))).willAnswer(inv -> inv.getArgument(0));
+
+        VendorProductResult result = service.createProduct(10L, new ProductCommand("몬스테라", 70_000, null, 0,
+                ProductCategory.INDOOR, com.greenlink.core.domain.product.model.ProductSize.SMALL));
+
+        assertThat(result.sizeClass()).isEqualTo("SMALL");
+    }
 }

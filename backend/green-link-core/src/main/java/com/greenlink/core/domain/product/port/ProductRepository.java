@@ -2,7 +2,7 @@ package com.greenlink.core.domain.product.port;
 
 import com.greenlink.core.domain.product.model.Product;
 import com.greenlink.core.domain.product.model.ProductCategory;
-import com.greenlink.core.domain.product.model.ProductSizeFilter;
+import com.greenlink.core.domain.product.model.ProductFilter;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -25,10 +25,10 @@ public interface ProductRepository {
     }
 
     /**
-     * 수주사별 조건에 맞는 상품 수·최저가. sizeFilter(관엽 크기 분류)가 있으면 그 분류(또는 미분류) 기본상품의
-     * 복사본만 — 수주사 자체 상품(기본상품 연결 없음)은 빠진다.
+     * 수주사별 조건에 맞는 상품 수·최저가(상품 가격, 수수료 제외).
+     * filter: 관엽 크기(기본상품 복사본은 기본상품 분류, 자체상품은 자기 분류) / 가격대·분재 상한(상품 가격 + 수주사 수수료 기준).
      */
-    List<VendorMatch> findVendorMatches(ProductCategory category, ProductSizeFilter sizeFilter, Long baseProductId,
+    List<VendorMatch> findVendorMatches(ProductCategory category, ProductFilter filter, Long baseProductId,
                                         String keyword);
 
     record VendorMatch(Long companyId, long productCount, long minPrice) {}

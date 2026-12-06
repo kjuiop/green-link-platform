@@ -8,7 +8,7 @@ import com.greenlink.core.application.product.usecase.ManageBaseProductsUseCase;
 import com.greenlink.core.application.product.usecase.SearchAvailableProductsUseCase;
 import com.greenlink.core.application.product.usecase.SearchVendorsByProductUseCase;
 import com.greenlink.core.domain.product.model.ProductCategory;
-import com.greenlink.core.domain.product.model.ProductSizeFilter;
+import com.greenlink.core.domain.product.model.ProductFilter;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
@@ -37,13 +37,16 @@ public class ProductController {
     public ResponseEntity<List<VendorSearchResult>> searchVendors(
             @RequestParam(required = false) ProductCategory category,
             @RequestParam(required = false) String sizeClass,
+            @RequestParam(required = false) String priceBand,
+            @RequestParam(required = false) Long priceCeiling,
             @RequestParam(required = false) Long baseProductId,
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String sido,
             @RequestParam(required = false) String sigungu) {
-        // sizeClass: 관엽 크기 분류 이름 또는 UNCLASSIFIED(미분류)
-        return ResponseEntity.ok(searchVendorsByProductUseCase.search(category, ProductSizeFilter.parse(sizeClass),
-                baseProductId, keyword, sido, sigungu));
+        // 하나만: sizeClass(관엽 크기 이름 또는 UNCLASSIFIED) / priceBand(PriceBand 이름) / priceCeiling(분재 상한 원)
+        // 가격대·상한은 발주 화면 가격(상품 가격 + 수주사 수수료) 기준, 잘못된 값은 400
+        return ResponseEntity.ok(searchVendorsByProductUseCase.search(category,
+                ProductFilter.parse(sizeClass, priceBand, priceCeiling), baseProductId, keyword, sido, sigungu));
     }
 
     @GetMapping("/all")

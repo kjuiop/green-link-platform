@@ -14,8 +14,9 @@ public class CompanyCapabilityJpaEntity {
     @Column(nullable = false)
     private Long companyId;
 
+    // VARCHAR: MySQL ENUM 이면 새 값(분재 등)을 ddl-auto 가 추가하지 못한다
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 30)
+    @Column(nullable = false, length = 30, columnDefinition = "VARCHAR(30) NOT NULL")
     private CompanyCapability category;
 
     protected CompanyCapabilityJpaEntity() {}
