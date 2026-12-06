@@ -492,6 +492,7 @@ export async function updateMe(input: ProfileUpdateInput): Promise<Member> {
   return member
 }
 
+/** 비밀번호 변경. 다른 기기 로그인은 끊기고, 지금 기기의 회원 쿠키는 프록시가 새 토큰으로 바꾼다. */
 export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
   const res = await memberApi('POST', 'customers/me/password', { currentPassword, newPassword })
   if (!res.ok) throw await memberError(res, '비밀번호를 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.')

@@ -338,6 +338,26 @@ class CustomerAuthServiceTest {
     }
 
     @Test
+    void 비밀번호를_재설정하면_이전에_발급된_토큰은_모두_끊긴다() {
+        LocalDateTime joined = NOW.minusDays(1);
+        ShopCustomer member = ShopCustomer.restore(30L, 1L, 7L, PHONE, "김민수", ShopCustomerType.MEMBER, null, null, null,
+            null, joined, null).withAccount(new MemberAccount("minsu01", "old-hash", MemberProfile.EMPTY,
+            new MemberConsent("v1", "v1", joined, null, false, null), joined, 0, null));
+        given(customerRepository.findByBrandIdAndPhone(1L, PHONE)).willReturn(Optional.of(member));
+        given(customerRepository.findByIdAndBrandId(30L, 1L)).willReturn(Optional.of(member));
+        var before = new com.greenlink.shopcore.application.customerauth.dto.CustomerToken(30L, 1L,
+            NOW.minusHours(1).atZone(ZONE).toInstant());
+        assertThat(service.me("ai-flower", before).loginId()).isEqualTo("minsu01");
+
+        service.resetPassword("ai-flower", PHONE, "verify-token", "abcd1234", "1.1.1.1");
+
+        assertThat(member.getAccount().getTokensRevokedAt()).isEqualTo(NOW);
+        assertThatThrownBy(() -> service.me("ai-flower", before))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_UNAUTHORIZED);
+        assertThat(service.me("ai-flower", tok(30L, 1L)).loginId()).isEqualTo("minsu01");
+    }
+
+    @Test
     void 가입한_회원이_없거나_비회원이면_토큰을_쓰기_전에_거부한다() {
         assertThatThrownBy(() -> service.resetPassword("ai-flower", PHONE, "verify-token", "abcd1234", "1.1.1.1"))
             .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_ACCOUNT_NOT_FOUND);

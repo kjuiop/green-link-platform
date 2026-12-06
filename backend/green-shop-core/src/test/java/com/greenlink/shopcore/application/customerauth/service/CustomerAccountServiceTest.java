@@ -5,6 +5,7 @@ import com.greenlink.shopcore.application.customerauth.dto.CustomerMember;
 import com.greenlink.shopcore.application.customerauth.dto.CustomerProfileUpdate;
 import com.greenlink.shopcore.application.customerauth.dto.CustomerToken;
 import com.greenlink.shopcore.application.customerauth.port.CustomerPasswordHasher;
+import com.greenlink.shopcore.application.customerauth.port.CustomerTokenIssuer;
 import com.greenlink.shopcore.domain.brand.model.ShopBrand;
 import com.greenlink.shopcore.domain.brand.port.ShopBrandRepository;
 import com.greenlink.shopcore.domain.customer.model.MemberAccount;
@@ -49,6 +50,7 @@ class CustomerAccountServiceTest {
     @Mock ShopCustomerRepository customerRepository;
     @Mock CustomerPasswordHasher passwordHasher;
     @Mock SignupRateLimiter rateLimiter;
+    @Mock CustomerTokenIssuer tokenIssuer;
 
     CustomerAccountService service;
     ShopCustomer member;
@@ -57,12 +59,13 @@ class CustomerAccountServiceTest {
     void setUp() {
         Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
         service = new CustomerAccountService(new CustomerTokenResolver(brandRepository, customerRepository, clock),
-            customerRepository, passwordHasher, rateLimiter, clock);
+            customerRepository, passwordHasher, tokenIssuer, rateLimiter, clock);
         given(brandRepository.findBySlug("ai-flower")).willReturn(Optional.of(ShopBrand.of(1L, 7L, "AI flower", "ai-flower", null)));
         given(rateLimiter.tryAcquire(any(), any())).willReturn(true);
         given(passwordHasher.matches("abcd1234", "hash")).willReturn(true);
         given(passwordHasher.hash("efgh5678")).willReturn("new-hash");
         given(customerRepository.saveMember(any())).willAnswer(inv -> inv.getArgument(0));
+        given(tokenIssuer.issueCustomer(30L, 1L)).willReturn("new-token");
         member = withAccount(new MemberAccount("minsu01", "hash", null, new MemberProfile("MALE", "30대", "0101", "1990"),
             new MemberConsent("v1", "v1", JOINED, JOINED, true, JOINED), JOINED, 0, null));
         given(customerRepository.findByIdAndBrandId(30L, 1L)).willReturn(Optional.of(member));
@@ -128,11 +131,27 @@ class CustomerAccountServiceTest {
     }
 
     @Test
-    void 현재_비밀번호가_맞으면_비밀번호를_바꾼다() {
-        service.changePassword("ai-flower", TOKEN, "abcd1234", "efgh5678", "1.1.1.1");
+    void 현재_비밀번호가_맞으면_비밀번호를_바꾸고_지금_기기에_새_토큰을_준다() {
+        String accessToken = service.changePassword("ai-flower", TOKEN, "abcd1234", "efgh5678", "1.1.1.1");
 
         verify(customerRepository).savePassword(member);
         assertThat(member.getAccount().getPasswordHash()).isEqualTo("new-hash");
+        assertThat(member.getAccount().getTokensRevokedAt()).isEqualTo(NOW);
+        assertThat(accessToken).isEqualTo("new-token");
+    }
+
+    @Test
+    void 비밀번호를_바꾸면_이전_토큰은_끊기고_새로_발급한_토큰은_통과한다() {
+        service.changePassword("ai-flower", TOKEN, "abcd1234", "efgh5678", "1.1.1.1");
+
+        // 다른 기기의 이전 토큰(변경 전 발급)
+        assertThatThrownBy(() -> service.updateProfile("ai-flower", TOKEN,
+            new CustomerProfileUpdate("김민수", false, null, null, null, null, false)))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_UNAUTHORIZED);
+        // 지금 기기의 새 토큰(변경과 같은 초에 발급)
+        CustomerToken fresh = new CustomerToken(30L, 1L, NOW.atZone(ZONE).toInstant());
+        assertThat(service.updateProfile("ai-flower", fresh,
+            new CustomerProfileUpdate("김민수", false, null, null, null, null, false)).name()).isEqualTo("김민수");
     }
 
     @Test
@@ -148,6 +167,9 @@ class CustomerAccountServiceTest {
             .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_LOCKED);
         verify(customerRepository, never()).savePassword(any());
         verify(customerRepository, never()).saveWithdrawal(any());
+        // 비밀번호가 틀리면 다른 기기 로그인을 끊지도, 새 토큰을 주지도 않는다
+        assertThat(member.getAccount().getTokensRevokedAt()).isNull();
+        verify(tokenIssuer, never()).issueCustomer(any(), any());
     }
 
     @Test

@@ -98,12 +98,14 @@ public class ShopCustomerAuthController {
         return accountUseCase.updateProfile(slug, require(principal).toToken(), request.toCommand());
     }
 
+    /** 비밀번호 변경. 다른 기기 로그인은 끊기고, 지금 기기용 새 토큰은 wreath 프록시가 회원 쿠키로 옮긴다 */
     @PostMapping("/api/shop/brands/{slug}/customers/me/password")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void changePassword(@PathVariable String slug, @Valid @RequestBody CustomerPasswordChangeRequest request,
-                               @AuthenticationPrincipal ShopCustomerPrincipal principal, HttpServletRequest http) {
-        accountUseCase.changePassword(slug, require(principal).toToken(), request.currentPassword(),
-            request.newPassword(), clientIp.resolve(http));
+    public Map<String, String> changePassword(@PathVariable String slug,
+                                              @Valid @RequestBody CustomerPasswordChangeRequest request,
+                                              @AuthenticationPrincipal ShopCustomerPrincipal principal,
+                                              HttpServletRequest http) {
+        return Map.of("accessToken", accountUseCase.changePassword(slug, require(principal).toToken(),
+            request.currentPassword(), request.newPassword(), clientIp.resolve(http)));
     }
 
     /** 탈퇴. wreath 프록시가 성공(204) 응답이면 회원 쿠키를 지운다 */

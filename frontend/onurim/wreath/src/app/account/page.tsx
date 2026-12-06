@@ -255,7 +255,7 @@ function PasswordSection() {
       )}
       {done && (
         <p role="status" className="text-sm text-brand-700">
-          비밀번호를 바꿨어요.
+          비밀번호를 바꿨어요. 다른 기기에서는 로그아웃돼요.
         </p>
       )}
       <button type="submit" disabled={saving} className={primaryButton}>

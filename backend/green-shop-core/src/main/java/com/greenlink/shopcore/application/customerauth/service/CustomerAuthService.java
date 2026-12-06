@@ -171,7 +171,7 @@ public class CustomerAuthService implements CustomerAuthUseCase {
     /**
      * 휴대폰 인증으로 비밀번호 재설정. 토큰이 유효한지 먼저 확인해 그 번호를 인증한 사람에게만 가입 여부를 알리고,
      * 회원 없음·카카오 전용은 토큰을 소진하지 않고 거부한다(다른 방법으로 넘어갈 때 다시 인증받지 않게).
-     * 한 트랜잭션: 저장이 실패하면 토큰 소진도 되돌아간다.
+     * 한 트랜잭션: 저장이 실패하면 토큰 소진도 되돌아간다. 재설정하면 이전 로그인(다른 기기 포함)은 모두 끊긴다.
      */
     @Override
     @Transactional
@@ -197,6 +197,7 @@ public class CustomerAuthService implements CustomerAuthUseCase {
         }
         phoneVerification.consume(brand.getId(), digits, verificationToken);
         account.resetPassword(passwordHasher.hash(newPassword));
+        account.revokeTokens(LocalDateTime.now(clock));
         customerRepository.savePassword(member);
         return account.getLoginId();
     }

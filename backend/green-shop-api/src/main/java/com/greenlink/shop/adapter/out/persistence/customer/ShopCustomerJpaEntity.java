@@ -121,6 +121,10 @@ public class ShopCustomerJpaEntity {
     @Column(name = "withdrawn_at")
     private LocalDateTime withdrawnAt;
 
+    /** 이 시각 이전에 발급된 회원 토큰은 무효(비밀번호 변경·재설정) */
+    @Column(name = "tokens_revoked_at")
+    private LocalDateTime tokensRevokedAt;
+
     protected ShopCustomerJpaEntity() {}
 
     static ShopCustomerJpaEntity from(ShopCustomer c) {
@@ -159,6 +163,7 @@ public class ShopCustomerJpaEntity {
         this.marketingAgreed = consent.marketingAgreed();
         this.marketingAgreedAt = consent.marketingAgreedAt();
         this.joinedAt = a.getJoinedAt();
+        this.tokensRevokedAt = a.getTokensRevokedAt();
         applyLoginState(c);
     }
 
@@ -182,12 +187,14 @@ public class ShopCustomerJpaEntity {
         this.joinedAt = null;
         this.failedLoginCount = 0;
         this.lockedUntil = null;
+        this.tokensRevokedAt = null;
     }
 
     void applyPassword(ShopCustomer c) {
         MemberAccount a = c.getAccount();
         if (a != null) {
             this.passwordHash = a.getPasswordHash();
+            this.tokensRevokedAt = a.getTokensRevokedAt();
         }
         applyLoginState(c);
     }
@@ -223,6 +230,6 @@ public class ShopCustomerJpaEntity {
         return c.withAccount(new MemberAccount(loginId, passwordHash, kakaoId,
             new MemberProfile(gender, ageRange, birthday, birthyear),
             new MemberConsent(termsVersion, privacyVersion, agreedAt, optionalAgreedAt, marketingAgreed, marketingAgreedAt),
-            joinedAt, failedLoginCount, lockedUntil));
+            joinedAt, failedLoginCount, lockedUntil).withTokensRevokedAt(tokensRevokedAt));
     }
 }
