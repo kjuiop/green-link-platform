@@ -112,6 +112,7 @@ public class ShopJwtProvider implements AccessTokenIssuer, CustomerTokenIssuer, 
             .claim(CLAIM_SCOPE, KAKAO_SIGNUP_SCOPE)
             .claim(CLAIM_BRAND_ID, brandId)
             .claim("n", user.name())
+            .claim("p", user.phone())
             .claim("g", user.gender())
             .claim("ar", user.ageRange())
             .claim("bd", user.birthday())
@@ -134,7 +135,7 @@ public class ShopJwtProvider implements AccessTokenIssuer, CustomerTokenIssuer, 
             if (brandClaim == null || kakaoId == null || kakaoId.isBlank()) {
                 return Optional.empty();
             }
-            KakaoUser user = new KakaoUser(kakaoId, payload.get("n", String.class), null, payload.get("g", String.class),
+            KakaoUser user = new KakaoUser(kakaoId, payload.get("n", String.class), payload.get("p", String.class), payload.get("g", String.class),
                 payload.get("ar", String.class), payload.get("bd", String.class), payload.get("by", String.class));
             return Optional.of(new KakaoSignupTicket(brandClaim.longValue(), user));
         } catch (Exception e) {

@@ -39,6 +39,10 @@ shop:
     min-lead-hours: 3
     # 발주 완료 주문의 온우림 진행 상태(수락·배송 완료) 확인 주기. 주문을 열 때도 1분 간격으로 가져온다
     progress-interval-ms: 600000
+  payment:
+    # 토스 테스트 키(test_)로 결제 받기. 테스트 결제는 돈이 나가지 않는데 결제 완료 → 실제 꽃집 발주로 이어지므로
+    # 개발 서버(application-dev.yml)에서만 true. 운영은 live 키일 때만 결제창이 열린다
+    test-keys-allowed: false
   catalog-sync:
     enabled: ${SHOP_CATALOG_SYNC_ENABLED:false}
     interval-ms: ${SHOP_CATALOG_SYNC_INTERVAL_MS:600000}

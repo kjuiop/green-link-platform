@@ -120,6 +120,11 @@ class ShopOrderPersistenceAdapter implements ShopOrderRepository {
     }
 
     @Override
+    public Optional<ShopOrder> findByIdForUpdate(Long id) {
+        return jpaRepository.findByIdForUpdate(id).map(ShopOrderJpaEntity::toDomain);
+    }
+
+    @Override
     public Optional<ShopOrder> findById(Long id) {
         return jpaRepository.findById(id).map(ShopOrderJpaEntity::toDomain);
     }

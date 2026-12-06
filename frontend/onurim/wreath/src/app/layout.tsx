@@ -26,8 +26,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col bg-white shadow-sm lg:max-w-none lg:flex-1 lg:shadow-none">
             <div className="mx-auto flex w-full flex-1 flex-col lg:max-w-3xl">
               {children}
-              <SiteFooter />
             </div>
+            {/* 본문 칸 밖: 오른쪽 영역 전체 폭 띠 */}
+            <SiteFooter />
           </div>
         </div>
       </body>

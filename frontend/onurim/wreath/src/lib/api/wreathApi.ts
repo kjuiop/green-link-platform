@@ -282,6 +282,32 @@ export async function getVendorProduct(
   return { vendor: { id: vendor.id, name: vendor.name, phone: vendor.phone }, product }
 }
 
+/** 결제창(토스 결제위젯)을 띄울 클라이언트 키. 결제 준비 전이면 null */
+export async function fetchPaymentClientKey(): Promise<string | null> {
+  try {
+    const res = await fetch(`/api/shop/brands/${BRAND_SLUG}/payment-config`)
+    if (!res.ok) return null
+    return ((await res.json()) as { clientKey?: string }).clientKey ?? null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * 토스 결제 승인(서버가 금액·기한 확인 후 승인). 성공하면 브라우저 주문 사본도 결제 완료로 바꾼다.
+ * 같은 결제를 다시 보내도(새로고침) 서버가 한 번만 처리한다.
+ */
+export async function confirmPayment(orderNo: string, paymentKey: string, amount: number): Promise<void> {
+  const res = await postOrderApi(`orders/${encodeURIComponent(orderNo)}/payment/confirm`, { paymentKey, amount })
+  if (!res.ok) throw await orderError(res, '결제를 승인하지 못했어요. 잠시 후 다시 시도해 주세요.')
+  const saved = (await res.json()) as OrderResponse
+  orderStore.set(
+    orderStore
+      .getSnapshot()
+      .map((o) => (o.orderNo === saved.orderNo ? { ...o, status: toOrderStatus(saved.status), expiresAt: saved.expiresAt } : o)),
+  )
+}
+
 export function attachOrderToMember(orderNo: string, member: Member) {
   orderStore.set(
     orderStore
@@ -320,6 +346,7 @@ const ORDER_ERRORS: Record<string, string> = {
   SHOP_ORDER_003: '이 상품은 지금 주문할 수 없어요. 꽃집을 다시 골라 주세요.',
   SHOP_ORDER_005: '배송 일시를 지금부터 3시간 이후로 골라 주세요.',
   SHOP_ORDER_006: '요청이 너무 많아요. 잠시 후 다시 시도해 주세요.',
+  SHOP_ORDER_008: '주문을 찾지 못했어요. 주문 조회에서 확인해 주세요.',
 }
 
 const ORDER_STATUSES: OrderStatus[] = ['PAYMENT_PENDING', 'EXPIRED', 'PAID', 'ORDERED', 'ORDER_FAILED']
@@ -377,7 +404,8 @@ interface MemberResponse {
 function toMember(m: MemberResponse): Member {
   return {
     id: String(m.id),
-    nickname: m.loginId ?? m.name,
+    // 카카오가 이름을 주지 않아 이름 없이 가입된 회원(#1038 이전)은 '회원'으로 부른다
+    nickname: m.loginId ?? (m.name?.trim() || '회원'),
     name: m.name,
     phone: formatPhoneInput(m.phone),
     ribbonLeft: '',
@@ -400,6 +428,7 @@ const MEMBER_ERRORS: Record<string, string> = {
   SHOP_MEMBER_018: '지금 쓰는 번호예요. 다른 번호를 입력해 주세요.',
   SHOP_MEMBER_019: '이미 다른 계정에서 쓰는 번호예요.',
   SHOP_MEMBER_012: '이 휴대폰 번호는 다른 카카오 계정과 연결되어 있어요. 아이디로 로그인해 주세요.',
+  SHOP_MEMBER_022: '이름을 1~50자로 입력해 주세요.',
   SHOP_MEMBER_020: '카카오 가입 시간이 지났어요. 카카오 로그인을 다시 해 주세요.',
 }
 
@@ -459,14 +488,18 @@ export async function signup(input: SignupInput): Promise<Member> {
   return signedIn(res)
 }
 
-/** 카카오 가입 마치기: 카카오가 번호를 주지 않아 문자 인증한 번호로 가입한다(가입 대기표는 서버 쿠키) */
-export async function completeKakaoSignup(phone: string, verificationToken: string): Promise<Member> {
+/** 카카오 가입 마치기: 카카오가 주지 않은 이름·번호(문자 인증)를 받아 가입한다(가입 대기표는 서버 쿠키) */
+export async function completeKakaoSignup(input: {
+  name?: string
+  phone?: string
+  verificationToken?: string
+}): Promise<Member> {
   let res: Response
   try {
     res = await fetch('/api/auth/kakao/complete', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone, verificationToken }),
+      body: JSON.stringify(input),
     })
   } catch {
     throw new ApiError(0, null, '네트워크 연결을 확인해 주세요.')

@@ -16,7 +16,20 @@ public record AdminOrderDetailResponse(Long id, String orderNo, String status, l
                                        LocalDateTime paidAt, String onurimOrderNumber, int orderAttempts,
                                        LocalDateTime nextAttemptAt, String orderFailReason, boolean testPaymentEnabled,
                                        String onurimStatus, LocalDateTime onurimAcceptedAt,
-                                       LocalDateTime onurimCompletedAt, LocalDateTime onurimCheckedAt, boolean delayed) {
+                                       LocalDateTime onurimCompletedAt, LocalDateTime onurimCheckedAt, boolean delayed,
+                                       Payment payment) {
+
+    /** 결제 승인 정보. 테스트 결제·결제 전이면 null. 결제 키는 토스 상점관리자 조회용으로 앞부분만 */
+    public record Payment(String provider, String method, long amount, LocalDateTime approvedAt, String paymentKeyHint) {
+        static Payment from(com.greenlink.shopcore.domain.order.model.ShopOrderPayment p) {
+            if (p == null) {
+                return null;
+            }
+            String key = p.paymentKey();
+            return new Payment(p.provider(), p.method(), p.amount(), p.approvedAt(),
+                key == null ? null : (key.length() <= 12 ? key : key.substring(0, 12) + "…"));
+        }
+    }
 
     public record Item(String name, String vendorName, int quantity, long unitPrice, long onurimPrice, long lineAmount) {
         static Item from(ShopOrderItem i) {
@@ -36,6 +49,6 @@ public record AdminOrderDetailResponse(Long id, String orderNo, String status, l
             o.getItems().stream().map(Item::from).toList(),
             h.paidAt(), h.onurimOrderNumber(), h.attempts(), h.nextAttemptAt(), h.failReason(), testPaymentEnabled,
             o.getProgress().status(), o.getProgress().acceptedAt(), o.getProgress().completedAt(),
-            o.getProgress().checkedAt(), o.isDelayed(now));
+            o.getProgress().checkedAt(), o.isDelayed(now), Payment.from(o.getPayment()));
     }
 }

@@ -69,6 +69,12 @@ public enum ShopErrorCode implements ErrorCode {
     ORDER_TEST_PAYMENT_DISABLED(403, "SHOP_ORDER_009", "테스트 결제 처리를 할 수 없습니다. (슈퍼관리자·개발 서버 전용)"),
     ORDER_STATE_INVALID(409, "SHOP_ORDER_010", "지금 상태에서는 처리할 수 없는 주문입니다."),
     ORDER_MANAGE_FORBIDDEN(403, "SHOP_ORDER_011", "슈퍼관리자만 처리할 수 있습니다."),
+    PAYMENT_NOT_CONFIGURED(503, "SHOP_PAY_001", "지금은 결제를 받을 수 없어요. 잠시 후 다시 시도해 주세요."),
+    PAYMENT_ORDER_NOT_PAYABLE(409, "SHOP_PAY_002", "결제할 수 없는 주문이에요. 주문 상태를 확인해 주세요."),
+    PAYMENT_EXPIRED(409, "SHOP_PAY_003", "결제 기한이 지났어요. 주문을 다시 해 주세요."),
+    PAYMENT_AMOUNT_MISMATCH(400, "SHOP_PAY_004", "결제 금액이 주문 금액과 달라요. 다시 결제해 주세요."),
+    PAYMENT_FAILED(402, "SHOP_PAY_005", "결제를 승인하지 못했어요. 다시 시도해 주세요."),
+    PAYMENT_INVALID(400, "SHOP_PAY_006", "결제 정보가 올바르지 않아요. 다시 결제해 주세요."),
     AI_INPUT_INVALID(400, "SHOP_AI_001", "읽을 문구를 1~2,000자로 입력해주세요."),
     AI_RATE_LIMITED(429, "SHOP_AI_002", "요청이 너무 많습니다. 잠시 후 다시 시도해주세요."),
     AI_UNAVAILABLE(503, "SHOP_AI_003", "문구를 읽는 중 문제가 생겼습니다. 직접 입력하거나 잠시 후 다시 시도해주세요."),
@@ -117,6 +123,7 @@ public enum ShopErrorCode implements ErrorCode {
     CUSTOMER_PHONE_IN_USE(409, "SHOP_MEMBER_019", "이미 다른 계정에서 쓰는 번호예요."),
     KAKAO_SIGNUP_EXPIRED(400, "SHOP_MEMBER_020", "카카오 가입 시간이 지났어요. 카카오 로그인을 다시 해 주세요."),
     CUSTOMER_PHONE_INVALID(400, "SHOP_MEMBER_021", "휴대폰 번호를 확인해 주세요."),
+    CUSTOMER_NAME_INVALID(400, "SHOP_MEMBER_022", "이름을 1~50자로 입력해 주세요."),
 
     POINT_INSUFFICIENT(400, "SHOP_POINT_001", "포인트 잔액이 부족합니다."),
     POINT_ADJUST_INVALID(400, "SHOP_POINT_002", "금액(0 제외)과 사유(200자 이하)를 확인해주세요."),
@@ -128,7 +135,8 @@ public enum ShopErrorCode implements ErrorCode {
     SITE_SETTING_KEY_UNKNOWN(404, "SHOP_SITE_002", "알 수 없는 설정 항목입니다."),
     SITE_SETTING_VALUE_INVALID(400, "SHOP_SITE_003", "설정 값은 500자 이하로, 줄바꿈 없이 입력해주세요."),
     SITE_SETTING_NOT_SET(400, "SHOP_SITE_004", "먼저 값을 저장해주세요."),
-    SITE_SETTING_TEST_UNSUPPORTED(400, "SHOP_SITE_005", "연결 확인을 지원하지 않는 항목입니다.");
+    SITE_SETTING_TEST_UNSUPPORTED(400, "SHOP_SITE_005", "연결 확인을 지원하지 않는 항목입니다."),
+    SITE_SETTING_FORMAT_INVALID(400, "SHOP_SITE_006", "키 형식이 맞지 않아요. 항목 설명의 키 형식을 확인해 주세요.");
 
     private final int status;
     private final String code;

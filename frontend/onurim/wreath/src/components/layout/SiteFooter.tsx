@@ -14,7 +14,7 @@ export function SiteFooter() {
   const show = FOOTER_PATHS.some((p) => (p === '/' ? pathname === '/' : pathname === p || pathname.startsWith(`${p}/`)))
   if (!show) return null
   return (
-    <div className="mt-auto border-t border-gray-100">
+    <div className="border-t border-gray-100 bg-gray-50">
       <LegalFooter />
     </div>
   )

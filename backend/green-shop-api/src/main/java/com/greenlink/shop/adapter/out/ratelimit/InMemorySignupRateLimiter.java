@@ -33,7 +33,9 @@ public class InMemorySignupRateLimiter implements SignupRateLimiter {
         // wreath 회원 가입·로그인(카카오 포함)·비밀번호 재설정
         Map.entry(Bucket.CUSTOMER_SIGNUP, 10),
         Map.entry(Bucket.CUSTOMER_LOGIN, 30),
-        Map.entry(Bucket.CUSTOMER_PASSWORD_RESET, 10)));
+        Map.entry(Bucket.CUSTOMER_PASSWORD_RESET, 10),
+        // 결제 승인: 정상은 주문당 1~2번, 실패 재시도 여유
+        Map.entry(Bucket.PAYMENT_CONFIRM, 20)));
 
     private final ConcurrentHashMap<String, Deque<Long>> hits = new ConcurrentHashMap<>();
     private final LongSupplier nowMillis;

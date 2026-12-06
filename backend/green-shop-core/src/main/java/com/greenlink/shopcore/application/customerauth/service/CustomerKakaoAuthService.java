@@ -40,6 +40,7 @@ import java.util.Optional;
 @Service
 public class CustomerKakaoAuthService implements CustomerKakaoAuthUseCase {
 
+    private static final int NAME_MAX = 50;
     private static final Logger LOG = LoggerFactory.getLogger(CustomerKakaoAuthService.class);
 
     private final ShopBrandRepository brandRepository;
@@ -113,16 +114,18 @@ public class CustomerKakaoAuthService implements CustomerKakaoAuthUseCase {
             return KakaoLoginResult.signedIn(session(linked.get(), brand));
         }
         String phone = KakaoUserMapper.phone(user.phone());
-        if (phone == null) {
-            // 카카오가 번호를 주지 않았다(전화번호 동의 항목 미승인·미동의) → 문자 인증으로 이어서 가입
-            return KakaoLoginResult.phoneRequired(ticketCodec.issueTicket(brand.getId(), user));
+        String name = kakaoName(user);
+        if (phone == null || name.isEmpty()) {
+            // 카카오가 번호나 이름을 주지 않았다(동의 항목 미승인·미동의) → 없는 값만 받아 이어서 가입
+            return KakaoLoginResult.signupRequired(phone == null, name.isEmpty(),
+                ticketCodec.issueTicket(brand.getId(), user));
         }
-        return KakaoLoginResult.signedIn(register(brand, user, phone));
+        return KakaoLoginResult.signedIn(register(brand, user, phone, name));
     }
 
     @Override
-    public CustomerSession completeSignup(String slug, String signupTicket, String phone, String verificationToken,
-                                          String clientKey) {
+    public CustomerSession completeSignup(String slug, String signupTicket, String name, String phone,
+                                          String verificationToken, String clientKey) {
         if (!rateLimiter.tryAcquire(Bucket.CUSTOMER_LOGIN, clientKey)) {
             throw new ShopBusinessException(ShopErrorCode.CUSTOMER_RATE_LIMITED);
         }
@@ -132,28 +135,45 @@ public class CustomerKakaoAuthService implements CustomerKakaoAuthUseCase {
             .filter(t -> brand.getId().equals(t.brandId()))
             .map(KakaoSignupTicketCodec.KakaoSignupTicket::user)
             .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.KAKAO_SIGNUP_EXPIRED));
-        String digits = KakaoUserMapper.phone(phone);
-        if (digits == null) {
-            throw new ShopBusinessException(ShopErrorCode.CUSTOMER_PHONE_INVALID);
+        // 카카오가 준 값은 그대로, 없는 값만 입력받은 값을 쓴다
+        String memberName = kakaoName(user);
+        if (memberName.isEmpty()) {
+            memberName = name == null ? "" : name.strip();
+            if (memberName.isEmpty() || memberName.length() > NAME_MAX) {
+                throw new ShopBusinessException(ShopErrorCode.CUSTOMER_NAME_INVALID);
+            }
         }
-        phoneVerification.requireValid(brand.getId(), digits, verificationToken);
+        String digits = KakaoUserMapper.phone(user.phone());
+        boolean verifyPhone = digits == null;
+        if (verifyPhone) {
+            digits = KakaoUserMapper.phone(phone);
+            if (digits == null) {
+                throw new ShopBusinessException(ShopErrorCode.CUSTOMER_PHONE_INVALID);
+            }
+            phoneVerification.requireValid(brand.getId(), digits, verificationToken);
+        }
         // 대기표를 받은 사이에 같은 카카오로 가입이 끝났으면 그 회원으로 로그인(인증은 쓰지 않음)
         var linked = registrar.findLinked(brand, user.id());
         if (linked.isPresent()) {
             return session(linked.get(), brand);
         }
-        phoneVerification.consume(brand.getId(), digits, verificationToken);
-        return register(brand, user, digits);
+        if (verifyPhone) {
+            phoneVerification.consume(brand.getId(), digits, verificationToken);
+        }
+        return register(brand, user, digits, memberName);
     }
 
     /** 카카오 값으로 회원 찾기/만들기. 필수 약관은 버튼 아래 고지로 동의, 선택 정보는 카카오에서 동의한 값만 */
-    private CustomerSession register(ShopBrand brand, KakaoUser user, String phone) {
+    private static String kakaoName(KakaoUser user) {
+        return user.name() == null ? "" : user.name().strip();
+    }
+
+    private CustomerSession register(ShopBrand brand, KakaoUser user, String phone, String name) {
         LocalDateTime now = LocalDateTime.now(clock);
         MemberProfile profile = KakaoUserMapper.profile(user, now.toLocalDate());
         boolean optional = KakaoUserMapper.hasAny(profile);
         MemberConsent consent = new MemberConsent(termsVersion, privacyVersion, now, optional ? now : null, false, null);
         MemberAccount account = MemberAccount.kakao(user.id(), profile, consent, now);
-        String name = user.name() == null ? "" : user.name().strip();
 
         ShopCustomer member;
         try {

@@ -86,6 +86,8 @@ export interface AdminOrderDetail {
   onurimCompletedAt: string | null
   onurimCheckedAt: string | null
   delayed: boolean
+  /** 토스 결제 정보. 결제 전·테스트 결제는 null */
+  payment: OrderPayment | null
 }
 
 export const ORDER_STATUS_OPTIONS: { value: OrderStatusFilter; label: string }[] = [
@@ -112,4 +114,14 @@ export const ORDER_STATUS_LABEL: Record<string, { label: string; className: stri
   PAID: { label: '결제완료', className: 'bg-blue-100 text-blue-800' },
   ORDERED: { label: '발주완료', className: 'bg-green-100 text-green-800' },
   ORDER_FAILED: { label: '발주실패', className: 'bg-red-100 text-red-700' },
+}
+
+export interface OrderPayment {
+  provider: string
+  /** 토스 결제수단(카드·간편결제·계좌이체 등) */
+  method: string | null
+  amount: number
+  approvedAt: string | null
+  /** 토스 상점관리자에서 찾을 때 쓰는 결제 키 앞부분 */
+  paymentKeyHint: string | null
 }

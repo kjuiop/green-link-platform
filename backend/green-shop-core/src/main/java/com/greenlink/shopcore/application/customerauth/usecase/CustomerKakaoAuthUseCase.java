@@ -14,6 +14,6 @@ public interface CustomerKakaoAuthUseCase {
     KakaoLoginResult login(String slug, String code, String redirectUri, String clientKey);
 
     /** 가입 대기표 + 문자 인증한 번호로 카카오 가입을 마친다 */
-    CustomerSession completeSignup(String slug, String signupTicket, String phone, String verificationToken,
+    CustomerSession completeSignup(String slug, String signupTicket, String name, String phone, String verificationToken,
                                    String clientKey);
 }

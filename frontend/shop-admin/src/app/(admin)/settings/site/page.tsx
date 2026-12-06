@@ -144,7 +144,7 @@ function SettingRow({ item, onChange }: { item: SiteSetting; onChange: (item: Si
         {item.set ? (
           <>
             <span className="font-medium text-green-700">설정됨</span>
-            <span className="ml-2 text-gray-600">{item.secret ? `····${item.preview ?? ''}` : item.preview}</span>
+            <span className="ml-2 break-all text-gray-600">{item.secret ? `····${item.preview ?? ''}` : item.preview}</span>
             {item.updatedAt && <span className="ml-2 text-gray-400">· {dateTime(item.updatedAt)} 수정</span>}
           </>
         ) : (
