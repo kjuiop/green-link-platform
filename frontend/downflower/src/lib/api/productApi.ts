@@ -109,8 +109,10 @@ export async function fetchSellableVendorProducts(vendorId: string): Promise<Ven
 
 // ── 기본상품 (슈퍼관리자) ────────────────────────────────────────────────
 
-export async function fetchBaseProducts(page = 0, size = 20): Promise<PageResult<Product>> {
+/** category: 종류 이름 또는 'NONE'(종류 미지정), 비면 전체 */
+export async function fetchBaseProducts(page = 0, size = 20, category = ''): Promise<PageResult<Product>> {
   const qs = new URLSearchParams({ page: String(page), size: String(size) })
+  if (category) qs.set('category', category)
   const res = await fetchWithAuth(`/api/base-products?${qs}`, { headers: authHeaders() })
   if (!res.ok) throw new Error('기본상품 목록을 불러오지 못했습니다.')
   const data: PageResult<BackendProduct> = await res.json()
@@ -136,9 +138,17 @@ export async function deleteBaseProduct(id: string): Promise<void> {
 
 // ── 수주사 상품 ──────────────────────────────────────────────────────────
 
-export async function fetchVendorProducts(keyword: string, page = 0, size = 20, companyId?: number | null): Promise<PageResult<VendorProduct>> {
+/** category: 종류 이름 또는 'NONE'(종류 미지정), 비면 전체 */
+export async function fetchVendorProducts(
+  keyword: string,
+  page = 0,
+  size = 20,
+  companyId?: number | null,
+  category = '',
+): Promise<PageResult<VendorProduct>> {
   const qs = new URLSearchParams({ page: String(page), size: String(size) })
   if (keyword.trim()) qs.set('keyword', keyword.trim())
+  if (category) qs.set('category', category)
   if (companyId) qs.set('companyId', String(companyId))
   const res = await fetchWithAuth(`/api/vendor/products?${qs}`, { headers: authHeaders() })
   if (!res.ok) throw new Error(await errorMessage(res, '상품 목록을 불러오지 못했습니다.'))

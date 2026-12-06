@@ -2,6 +2,7 @@ package com.greenlink.core.domain.product.port;
 
 import com.greenlink.core.domain.product.model.Product;
 import com.greenlink.core.domain.product.model.ProductCategory;
+import com.greenlink.core.domain.product.model.ProductCategoryFilter;
 import com.greenlink.core.domain.product.model.ProductFilter;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -13,7 +14,13 @@ public interface ProductRepository {
     Product save(Product product);
     List<Product> saveAll(List<Product> products);
     Optional<Product> findByIdAndCompanyId(Long id, Long companyId);
-    Page<Product> search(Long companyId, String keyword, boolean enabledOnly, Pageable pageable);
+    default Page<Product> search(Long companyId, String keyword, boolean enabledOnly, Pageable pageable) {
+        return search(companyId, keyword, null, enabledOnly, pageable);
+    }
+
+    /** categoryFilter: null 이면 전체 */
+    Page<Product> search(Long companyId, String keyword, ProductCategoryFilter categoryFilter, boolean enabledOnly,
+                         Pageable pageable);
     List<Product> findAllByBaseProductId(Long baseProductId);
     List<Product> findAllEnabledByCompanyId(Long companyId);
     List<Long> findBaseProductIdsByCompanyId(Long companyId);

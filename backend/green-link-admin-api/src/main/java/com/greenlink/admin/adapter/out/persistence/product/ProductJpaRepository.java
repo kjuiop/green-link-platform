@@ -1,5 +1,7 @@
 package com.greenlink.admin.adapter.out.persistence.product;
 
+import com.greenlink.core.domain.product.model.ProductCategory;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -23,10 +25,14 @@ public interface ProductJpaRepository extends JpaRepository<ProductJpaEntity, Lo
 
     @Query("select p from ProductJpaEntity p where p.companyId = :companyId "
             + "and (:keyword is null or p.name like concat('%', :keyword, '%')) "
+            + "and (:category is null or p.category = :category) "
+            + "and (:noneOnly = false or p.category is null) "
             + "and p.isDeleted = false "
             + "and (:enabledOnly = false or p.enabled = true)")
     Page<ProductJpaEntity> search(@Param("companyId") Long companyId,
                                   @Param("keyword") String keyword,
+                                  @Param("category") ProductCategory category,
+                                  @Param("noneOnly") boolean noneOnly,
                                   @Param("enabledOnly") boolean enabledOnly,
                                   Pageable pageable);
 
