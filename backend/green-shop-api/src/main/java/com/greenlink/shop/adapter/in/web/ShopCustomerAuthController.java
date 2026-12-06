@@ -3,6 +3,7 @@ package com.greenlink.shop.adapter.in.web;
 import com.greenlink.shop.adapter.in.web.dto.CustomerLoginRequest;
 import com.greenlink.shop.adapter.in.web.dto.CustomerPasswordChangeRequest;
 import com.greenlink.shop.adapter.in.web.dto.CustomerPasswordResetRequest;
+import com.greenlink.shop.adapter.in.web.dto.CustomerPhoneChangeRequest;
 import com.greenlink.shop.adapter.in.web.dto.CustomerProfileUpdateRequest;
 import com.greenlink.shop.adapter.in.web.dto.CustomerWithdrawRequest;
 import com.greenlink.shopcore.application.customerauth.usecase.CustomerAccountUseCase;
@@ -106,6 +107,14 @@ public class ShopCustomerAuthController {
                                               HttpServletRequest http) {
         return Map.of("accessToken", accountUseCase.changePassword(slug, require(principal).toToken(),
             request.currentPassword(), request.newPassword(), clientIp.resolve(http)));
+    }
+
+    /** 휴대폰 번호 변경. 비밀번호 변경과 같이 다른 기기는 끊기고, 새 토큰은 wreath 프록시가 회원 쿠키로 옮긴다 */
+    @PostMapping("/api/shop/brands/{slug}/customers/me/phone")
+    public CustomerSession changePhone(@PathVariable String slug, @Valid @RequestBody CustomerPhoneChangeRequest request,
+                                       @AuthenticationPrincipal ShopCustomerPrincipal principal, HttpServletRequest http) {
+        return accountUseCase.changePhone(slug, require(principal).toToken(), request.phone(),
+            request.verificationToken(), request.password(), clientIp.resolve(http));
     }
 
     /** 탈퇴. wreath 프록시가 성공(204) 응답이면 회원 쿠키를 지운다 */

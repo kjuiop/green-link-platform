@@ -54,7 +54,8 @@ public class SecurityConfig {
                     .hasAuthority("SCOPE_CUSTOMER")
                 .requestMatchers(HttpMethod.PATCH, "/api/shop/brands/*/customers/me").hasAuthority("SCOPE_CUSTOMER")
                 .requestMatchers(HttpMethod.POST, "/api/shop/brands/*/customers/me/password",
-                    "/api/shop/brands/*/customers/me/withdraw").hasAuthority("SCOPE_CUSTOMER")
+                    "/api/shop/brands/*/customers/me/phone", "/api/shop/brands/*/customers/me/withdraw")
+                    .hasAuthority("SCOPE_CUSTOMER")
                 .requestMatchers(HttpMethod.POST, "/api/auth/refresh").hasAnyAuthority("SCOPE_FULL", "SCOPE_LIMITED")
                 .requestMatchers(HttpMethod.GET, "/api/me", "/api/access-requests/brands").hasAnyAuthority("SCOPE_FULL", "SCOPE_LIMITED")
                 .requestMatchers(HttpMethod.POST, "/api/access-requests").hasAnyAuthority("SCOPE_FULL", "SCOPE_LIMITED")

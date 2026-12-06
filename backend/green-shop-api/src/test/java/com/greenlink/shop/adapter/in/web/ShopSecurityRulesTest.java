@@ -1458,6 +1458,11 @@ class ShopSecurityRulesTest {
                 .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isForbidden());
         mvc.perform(post("/api/shop/brands/ai-flower/customers/me/password").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"currentPassword\":\"a\",\"newPassword\":\"b\"}")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/shop/brands/ai-flower/customers/me/phone").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"phone\":\"01098765432\",\"verificationToken\":\"t\"}")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/shop/brands/ai-flower/customers/me/phone").header("Authorization", superAdmin())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"phone\":\"01098765432\",\"verificationToken\":\"t\"}")).andExpect(status().isForbidden());
     }
 
     @Test

@@ -152,6 +152,11 @@ class ShopOrderPersistenceAdapter implements ShopOrderRepository {
     }
 
     @Override
+    public int moveToCustomer(Long brandId, Long fromCustomerId, Long toCustomerId) {
+        return jpaRepository.moveToCustomer(brandId, fromCustomerId, toCustomerId);
+    }
+
+    @Override
     public List<ShopOrder> findProgressDue(LocalDateTime from, LocalDateTime to, LocalDateTime checkedBefore, int limit) {
         Specification<ShopOrderJpaEntity> spec = (root, query, cb) -> cb.and(
             cb.equal(root.get("status"), ShopOrderStatus.ORDERED),

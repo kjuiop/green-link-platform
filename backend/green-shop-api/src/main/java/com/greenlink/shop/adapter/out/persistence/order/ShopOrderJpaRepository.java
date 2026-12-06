@@ -3,6 +3,7 @@ package com.greenlink.shop.adapter.out.persistence.order;
 import com.greenlink.shopcore.domain.order.model.ShopOrderStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -27,6 +28,9 @@ interface ShopOrderJpaRepository extends JpaRepository<ShopOrderJpaEntity, Long>
                                    @Param("statuses") Collection<ShopOrderStatus> statuses);
     List<ShopOrderJpaEntity> findByBrandIdAndCustomerIdOrderByCreatedAtDescIdDesc(Long brandId, Long customerId,
                                                                                 org.springframework.data.domain.Pageable page);
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update ShopOrderJpaEntity o set o.customerId = :to where o.brandId = :brandId and o.customerId = :from")
+    int moveToCustomer(@Param("brandId") Long brandId, @Param("from") Long fromCustomerId, @Param("to") Long toCustomerId);
     List<ShopOrderJpaEntity> findTop500ByStatusAndExpiresAtLessThanEqualOrderByExpiresAtAsc(ShopOrderStatus status, LocalDateTime now);
     List<ShopOrderJpaEntity> findByStatusAndNextAttemptAtLessThanEqualOrderByNextAttemptAtAsc(ShopOrderStatus status,
                                                                                             LocalDateTime now,

@@ -12,6 +12,7 @@ import java.time.LocalDateTime;
 public class ShopCustomer {
 
     public static final int MEMO_MAX = 1000;
+    static final String MERGED_MEMO_HEADER = "[번호 변경으로 합친 고객 메모]";
     private static final int NAME_MAX = 50;
 
     private Long id;
@@ -149,6 +150,39 @@ public class ShopCustomer {
         if (!account.linkKakao(kakaoAccount.getKakaoId())) {
             throw new ShopBusinessException(ShopErrorCode.KAKAO_ALREADY_LINKED);
         }
+    }
+
+    /** 회원 휴대폰 번호 변경(숫자만). 같은 번호 비회원 기록은 먼저 absorbGuest 로 합치고 지운 뒤 부른다. */
+    public void changePhone(String newPhone) {
+        if (!isMember()) {
+            throw new ShopBusinessException(ShopErrorCode.CUSTOMER_UNAUTHORIZED);
+        }
+        this.phone = newPhone;
+    }
+
+    /**
+     * 같은 번호 비회원 기록을 이 회원에 합친다(주문 이동은 저장소가 따로). 관리자 메모는 이어 붙이고(최대 길이에서 자름),
+     * 최근 주문 시각은 더 늦은 쪽.
+     */
+    public void absorbGuest(ShopCustomer guest) {
+        if (guest.isMember()) {
+            throw new IllegalArgumentException("guest only");
+        }
+        if (guest.lastOrderAt != null && (lastOrderAt == null || guest.lastOrderAt.isAfter(lastOrderAt))) {
+            this.lastOrderAt = guest.lastOrderAt;
+        }
+        if (guest.memo == null || guest.memo.isBlank()) {
+            return;
+        }
+        if (memo == null || memo.isBlank()) {
+            this.memo = guest.memo;
+            this.memoUpdatedBy = guest.memoUpdatedBy;
+            this.memoUpdatedByName = guest.memoUpdatedByName;
+            this.memoUpdatedAt = guest.memoUpdatedAt;
+            return;
+        }
+        String merged = memo + "\n\n" + MERGED_MEMO_HEADER + "\n" + guest.memo;
+        this.memo = merged.length() > MEMO_MAX ? merged.substring(0, MEMO_MAX) : merged;
     }
 
     public boolean isMember() {

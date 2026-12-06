@@ -33,5 +33,7 @@ public interface ShopOrderRepository {
         Collection<Long> customerIds, Collection<ShopOrderStatus> statuses);
     /** 브랜드 안 고객의 주문, 최신순 limit 건 */
     List<ShopOrder> findRecentByCustomer(Long brandId, Long customerId, int limit);
+    /** 브랜드 안 한 고객의 주문을 모두 다른 고객으로 옮긴다(휴대폰 번호 변경으로 고객을 합칠 때). 옮긴 건수. */
+    int moveToCustomer(Long brandId, Long fromCustomerId, Long toCustomerId);
     List<ShopOrder> findProgressDue(LocalDateTime from, LocalDateTime to, LocalDateTime checkedBefore, int limit);
 }

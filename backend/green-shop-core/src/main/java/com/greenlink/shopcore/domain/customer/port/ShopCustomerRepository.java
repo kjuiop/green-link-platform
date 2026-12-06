@@ -32,6 +32,12 @@ public interface ShopCustomerRepository {
 
     /** 탈퇴: 계정 컬럼을 모두 비우고 유형·탈퇴 시각을 반영 */
     void saveWithdrawal(ShopCustomer customer);
+
+    /** 휴대폰 번호 변경: 번호·메모(합친 경우)·최근 주문·토큰 무효 시각 */
+    void savePhone(ShopCustomer customer);
+
+    /** 회원에 합친 비회원 기록 삭제. 같은 번호로 바로 바꿀 수 있게 즉시 반영한다. */
+    void deleteGuest(ShopCustomer guest);
     Optional<ShopCustomer> findByIdAndBrandId(Long id, Long brandId);
     /** 브랜드 안에서 최근 주문순. keyword 는 이름 또는 휴대폰 숫자 부분 일치, type 은 없으면 전체. */
     ShopCustomerPage search(Long brandId, String keyword, ShopCustomerType type, int page, int size);

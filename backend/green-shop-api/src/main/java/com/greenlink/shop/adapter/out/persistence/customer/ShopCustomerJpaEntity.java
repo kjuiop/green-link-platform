@@ -190,6 +190,17 @@ public class ShopCustomerJpaEntity {
         this.tokensRevokedAt = null;
     }
 
+    /** 휴대폰 번호 변경: 번호, 합친 비회원의 메모·최근 주문, 토큰 무효 시각 */
+    void applyPhone(ShopCustomer c) {
+        this.phone = c.getPhone();
+        this.lastOrderAt = c.getLastOrderAt();
+        applyMemo(c);
+        MemberAccount a = c.getAccount();
+        if (a != null) {
+            this.tokensRevokedAt = a.getTokensRevokedAt();
+        }
+    }
+
     void applyPassword(ShopCustomer c) {
         MemberAccount a = c.getAccount();
         if (a != null) {
