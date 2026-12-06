@@ -127,10 +127,23 @@ export default function DashboardPage() {
         <Card>
           <CardContent className="py-8 text-center text-sm text-red-500">대시보드 정보를 불러오지 못했습니다.</CardContent>
         </Card>
-      ) : brands !== null && brands.length === 0 ? (
+      ) : brands === null ? (
+        // 브랜드 목록을 받기 전에는 카드를 그리지 않는다(브랜드가 없으면 카드가 잠깐 보였다 사라짐)
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-24 w-full" />
+          ))}
+        </div>
+      ) : brands.length === 0 ? (
         <Card>
-          <CardContent className="py-8 text-center text-sm text-gray-400">
-            브랜드가 없습니다. 브랜드 관리에서 브랜드를 먼저 만드세요.
+          <CardContent className="space-y-3 py-8 text-center text-sm text-gray-500">
+            <p>브랜드가 없습니다. 브랜드 관리에서 브랜드를 먼저 만드세요.</p>
+            <Link
+              href="/brands"
+              className="inline-flex rounded-md bg-green-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-green-800"
+            >
+              브랜드 관리로 이동
+            </Link>
           </CardContent>
         </Card>
       ) : (
