@@ -1,6 +1,7 @@
 'use client'
 
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { Loader2, SearchX } from 'lucide-react'
 import { StepHeader } from '@/components/Header'
 import { Field, inputClass } from '@/components/Field'
@@ -20,8 +21,18 @@ type Result =
   | { status: 'found'; order: Order }
 
 export default function LookupPage() {
+  return (
+    <Suspense>
+      <LookupView />
+    </Suspense>
+  )
+}
+
+/** 주문 완료 화면에서 넘어오면 주문번호를 미리 채운다(?orderNo=) */
+function LookupView() {
+  const initialOrderNo = (useSearchParams().get('orderNo') ?? '').slice(0, 30)
   const myOrderCount = useMyOrders().length
-  const [orderNo, setOrderNo] = useState('')
+  const [orderNo, setOrderNo] = useState(initialOrderNo)
   const [phone, setPhone] = useState('')
   const [result, setResult] = useState<Result>({ status: 'idle' })
 

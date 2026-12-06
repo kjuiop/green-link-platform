@@ -153,11 +153,11 @@ export interface OrderForm {
   receiverPhone: string
 }
 
-/** shop 주문 상태. RECEIVED 는 결제 연동 전 Mock 이력용 */
 /** 고객용 진행 단계(shop 이 온우림 상태를 단순화). 거절·취소·발주 실패는 CHECKING */
 export type OrderProgress = 'PAYMENT_PENDING' | 'EXPIRED' | 'PAID' | 'WAITING' | 'PREPARING' | 'DELIVERED' | 'CHECKING'
 
-export type OrderStatus = 'PAYMENT_PENDING' | 'EXPIRED' | 'PAID' | 'ORDERED' | 'ORDER_FAILED' | 'RECEIVED'
+/** shop 주문 상태 */
+export type OrderStatus = 'PAYMENT_PENDING' | 'EXPIRED' | 'PAID' | 'ORDERED' | 'ORDER_FAILED'
 
 export interface SenderInfo {
   name: string
