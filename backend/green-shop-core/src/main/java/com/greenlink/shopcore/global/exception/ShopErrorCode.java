@@ -129,7 +129,8 @@ public enum ShopErrorCode implements ErrorCode {
     SITE_SETTING_KEY_UNKNOWN(404, "SHOP_SITE_002", "알 수 없는 설정 항목입니다."),
     SITE_SETTING_VALUE_INVALID(400, "SHOP_SITE_003", "설정 값은 500자 이하로, 줄바꿈 없이 입력해주세요."),
     SITE_SETTING_NOT_SET(400, "SHOP_SITE_004", "먼저 값을 저장해주세요."),
-    SITE_SETTING_TEST_UNSUPPORTED(400, "SHOP_SITE_005", "연결 확인을 지원하지 않는 항목입니다.");
+    SITE_SETTING_TEST_UNSUPPORTED(400, "SHOP_SITE_005", "연결 확인을 지원하지 않는 항목입니다."),
+    SITE_SETTING_FORMAT_INVALID(400, "SHOP_SITE_006", "키 형식이 맞지 않아요. 항목 설명의 키 형식을 확인해 주세요.");
 
     private final int status;
     private final String code;

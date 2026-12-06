@@ -76,6 +76,9 @@ public class SiteSettingService implements SiteSettingUseCase, SiteSettingQuery 
         if (value.length() > MAX_VALUE_LENGTH || CONTROL.matcher(value).find()) {
             throw new ShopBusinessException(ShopErrorCode.SITE_SETTING_VALUE_INVALID);
         }
+        if (!value.isEmpty() && !key.accepts(value)) {
+            throw new ShopBusinessException(ShopErrorCode.SITE_SETTING_FORMAT_INVALID);
+        }
         try {
             if (value.isEmpty()) {
                 repository.deleteByKey(key);
