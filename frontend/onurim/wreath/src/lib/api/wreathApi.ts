@@ -525,7 +525,8 @@ export async function withdrawMember(password: string | null): Promise<void> {
 /** 회원 쿠키로 내 정보. 로그인하지 않았거나 만료면 null, 서버·네트워크 오류는 예외. */
 export async function fetchMe(): Promise<Member | null> {
   const res = await memberApi('GET', 'customers/me')
-  if (res.status === 401 || res.status === 403) return null
+  // 204: 로그인 쿠키가 없어 프록시가 바로 비회원으로 답함
+  if (res.status === 204 || res.status === 401 || res.status === 403) return null
   if (!res.ok) throw await memberError(res, '회원 정보를 불러오지 못했어요.')
   return toMember((await res.json()) as MemberResponse)
 }
