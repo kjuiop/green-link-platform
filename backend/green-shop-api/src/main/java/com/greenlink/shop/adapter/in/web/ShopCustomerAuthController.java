@@ -78,7 +78,7 @@ public class ShopCustomerAuthController {
     public CustomerSession kakaoComplete(@PathVariable String slug,
                                          @Valid @RequestBody KakaoSignupCompleteRequest request,
                                          HttpServletRequest http) {
-        return kakaoUseCase.completeSignup(slug, request.signupTicket(), request.phone(), request.verificationToken(),
+        return kakaoUseCase.completeSignup(slug, request.signupTicket(), request.name(), request.phone(), request.verificationToken(),
             clientIp.resolve(http));
     }
 

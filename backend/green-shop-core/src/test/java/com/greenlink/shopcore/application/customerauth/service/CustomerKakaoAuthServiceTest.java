@@ -139,7 +139,9 @@ class CustomerKakaoAuthServiceTest {
 
         KakaoLoginResult result = service.login("ai-flower", "code", REDIRECT, "1.1.1.1");
 
+        assertThat(result.signupRequired()).isTrue();
         assertThat(result.phoneRequired()).isTrue();
+        assertThat(result.nameRequired()).isFalse();
         assertThat(result.signupTicket()).isEqualTo("ticket");
         assertThat(result.accessToken()).isNull();
         verify(registrar, never()).register(any(), any(), any(), any(), any());
@@ -158,6 +160,65 @@ class CustomerKakaoAuthServiceTest {
         verify(registrar, never()).register(any(), any(), any(), any(), any());
     }
 
+    @Test
+    void 신규인데_이름이_없으면_이름만_받도록_가입_대기표를_준다() {
+        KakaoUser user = new KakaoUser("12345", "  ", "+82 10-1234-5678", null, null, null, null);
+        kakaoUser(user);
+        given(ticketCodec.issueTicket(1L, user)).willReturn("ticket");
+
+        KakaoLoginResult result = service.login("ai-flower", "code", REDIRECT, "1.1.1.1");
+
+        assertThat(result.signupRequired()).isTrue();
+        assertThat(result.nameRequired()).isTrue();
+        assertThat(result.phoneRequired()).isFalse();
+        verify(registrar, never()).register(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void 이름만_없던_가입은_문자_인증_없이_카카오_번호와_입력한_이름으로_가입한다() {
+        given(ticketCodec.parseTicket("ticket")).willReturn(Optional.of(new KakaoSignupTicket(1L,
+            new KakaoUser("12345", null, "+82 10-1234-5678", null, null, null, null))));
+
+        service.completeSignup("ai-flower", "ticket", " 김민수 ", null, null, "1.1.1.1");
+
+        verify(registrar).register(any(), eq("01012345678"), eq("김민수"), any(), eq(NOW));
+        verify(phoneVerification, never()).requireValid(any(), any(), any());
+        verify(phoneVerification, never()).consume(any(), any(), any());
+    }
+
+    @Test
+    void 이름과_번호가_모두_없던_가입은_둘_다_받는다() {
+        given(ticketCodec.parseTicket("ticket")).willReturn(Optional.of(new KakaoSignupTicket(1L,
+            new KakaoUser("12345", null, null, null, null, null, null))));
+
+        service.completeSignup("ai-flower", "ticket", "김민수", "010-1234-5678", "vt", "1.1.1.1");
+
+        verify(phoneVerification).consume(1L, "01012345678", "vt");
+        verify(registrar).register(any(), eq("01012345678"), eq("김민수"), any(), eq(NOW));
+    }
+
+    @Test
+    void 이름이_없던_가입에_이름을_비우거나_너무_길면_거부한다() {
+        given(ticketCodec.parseTicket("ticket")).willReturn(Optional.of(new KakaoSignupTicket(1L,
+            new KakaoUser("12345", null, null, null, null, null, null))));
+
+        assertThatThrownBy(() -> service.completeSignup("ai-flower", "ticket", " ", "01012345678", "vt", "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_NAME_INVALID);
+        assertThatThrownBy(() -> service.completeSignup("ai-flower", "ticket", "가".repeat(51), "01012345678", "vt", "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_NAME_INVALID);
+        verify(phoneVerification, never()).requireValid(any(), any(), any());
+        verify(registrar, never()).register(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void 카카오가_이름을_줬으면_입력한_이름은_쓰지_않는다() {
+        ticket(1L);
+
+        service.completeSignup("ai-flower", "ticket", "다른이름", "01012345678", "vt", "1.1.1.1");
+
+        verify(registrar).register(any(), eq("01012345678"), eq("김민수"), any(), eq(NOW));
+    }
+
     private void ticket(Long brandId) {
         given(ticketCodec.parseTicket("ticket")).willReturn(Optional.of(new KakaoSignupTicket(brandId,
             new KakaoUser("12345", "김민수", null, "female", "30~39", null, null))));
@@ -167,7 +228,7 @@ class CustomerKakaoAuthServiceTest {
     void 가입_마치기는_문자_인증을_확인하고_소진한_뒤_대기표의_카카오_값으로_가입한다() {
         ticket(1L);
 
-        CustomerSession session = service.completeSignup("ai-flower", "ticket", "010-1234-5678", "vt", "1.1.1.1");
+        CustomerSession session = service.completeSignup("ai-flower", "ticket", null, "010-1234-5678", "vt", "1.1.1.1");
 
         assertThat(session.accessToken()).isEqualTo("member-token");
         verify(phoneVerification).requireValid(1L, "01012345678", "vt");
@@ -181,14 +242,14 @@ class CustomerKakaoAuthServiceTest {
     @Test
     void 만료_위조_다른_브랜드_대기표는_거부한다() {
         given(ticketCodec.parseTicket("ticket")).willReturn(Optional.empty());
-        assertThatThrownBy(() -> service.completeSignup("ai-flower", "ticket", "01012345678", "vt", "1.1.1.1"))
+        assertThatThrownBy(() -> service.completeSignup("ai-flower", "ticket", null, "01012345678", "vt", "1.1.1.1"))
             .extracting("errorCode").isEqualTo(ShopErrorCode.KAKAO_SIGNUP_EXPIRED);
 
         ticket(2L);
-        assertThatThrownBy(() -> service.completeSignup("ai-flower", "ticket", "01012345678", "vt", "1.1.1.1"))
+        assertThatThrownBy(() -> service.completeSignup("ai-flower", "ticket", null, "01012345678", "vt", "1.1.1.1"))
             .extracting("errorCode").isEqualTo(ShopErrorCode.KAKAO_SIGNUP_EXPIRED);
 
-        assertThatThrownBy(() -> service.completeSignup("ai-flower", " ", "01012345678", "vt", "1.1.1.1"))
+        assertThatThrownBy(() -> service.completeSignup("ai-flower", " ", null, "01012345678", "vt", "1.1.1.1"))
             .extracting("errorCode").isEqualTo(ShopErrorCode.KAKAO_SIGNUP_EXPIRED);
         verify(registrar, never()).register(any(), any(), any(), any(), any());
     }
@@ -199,9 +260,9 @@ class CustomerKakaoAuthServiceTest {
         org.mockito.BDDMockito.willThrow(new ShopBusinessException(ShopErrorCode.PHONE_VERIFICATION_REQUIRED))
             .given(phoneVerification).requireValid(1L, "01012345678", "bad");
 
-        assertThatThrownBy(() -> service.completeSignup("ai-flower", "ticket", "01012345678", "bad", "1.1.1.1"))
+        assertThatThrownBy(() -> service.completeSignup("ai-flower", "ticket", null, "01012345678", "bad", "1.1.1.1"))
             .extracting("errorCode").isEqualTo(ShopErrorCode.PHONE_VERIFICATION_REQUIRED);
-        assertThatThrownBy(() -> service.completeSignup("ai-flower", "ticket", "0212345678", "vt", "1.1.1.1"))
+        assertThatThrownBy(() -> service.completeSignup("ai-flower", "ticket", null, "0212345678", "vt", "1.1.1.1"))
             .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_PHONE_INVALID);
         verify(phoneVerification, never()).consume(any(), any(), any());
         verify(registrar, never()).register(any(), any(), any(), any(), any());
@@ -212,7 +273,7 @@ class CustomerKakaoAuthServiceTest {
         ticket(1L);
         given(registrar.findLinked(any(), eq("12345"))).willReturn(Optional.of(member(null)));
 
-        assertThat(service.completeSignup("ai-flower", "ticket", "01012345678", "vt", "1.1.1.1").accessToken())
+        assertThat(service.completeSignup("ai-flower", "ticket", null, "01012345678", "vt", "1.1.1.1").accessToken())
             .isEqualTo("member-token");
         verify(phoneVerification, never()).consume(any(), any(), any());
         verify(registrar, never()).register(any(), any(), any(), any(), any());
@@ -222,7 +283,7 @@ class CustomerKakaoAuthServiceTest {
     void 가입_마치기도_한도를_넘으면_거부한다() {
         given(rateLimiter.tryAcquire(SignupRateLimiter.Bucket.CUSTOMER_LOGIN, "1.1.1.1")).willReturn(false);
 
-        assertThatThrownBy(() -> service.completeSignup("ai-flower", "ticket", "01012345678", "vt", "1.1.1.1"))
+        assertThatThrownBy(() -> service.completeSignup("ai-flower", "ticket", null, "01012345678", "vt", "1.1.1.1"))
             .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_RATE_LIMITED);
         verify(ticketCodec, never()).parseTicket(any());
     }

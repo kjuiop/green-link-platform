@@ -150,7 +150,7 @@ class ShopJwtProviderTest {
         assertThat(parsed.user().id()).isEqualTo("k-123");
         assertThat(parsed.user().name()).isEqualTo("김민수");
         assertThat(parsed.user().ageRange()).isEqualTo("30~39");
-        assertThat(parsed.user().phone()).isNull();
+        assertThat(parsed.user().phone()).isEqualTo("+82 10-1234-5678");
 
         assertThat(provider.parse(ticket)).isEmpty();
         assertThat(provider.parseCustomer(ticket)).isEmpty();
