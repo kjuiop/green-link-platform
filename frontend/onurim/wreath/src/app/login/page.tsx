@@ -66,7 +66,7 @@ function LoginForm() {
   return (
     <>
       <StepHeader title="로그인" backHref={returnTo} />
-      <main className="flex-1 px-5 pb-10 pt-6 lg:mx-auto lg:w-full lg:max-w-sm lg:pt-16">
+      <main className="flex-1 px-5 pb-10 pt-6 lg:mx-auto lg:flex lg:w-full lg:max-w-sm lg:flex-col lg:justify-center lg:py-12">
         <form onSubmit={submit} className="space-y-4" noValidate>
           <Field label="아이디">
             <input

@@ -36,6 +36,7 @@ import { cn } from '@/lib/utils'
 import type { ShopRole } from '@/types/auth'
 import type { Brand, CompanyOption } from '@/types/brand'
 import type { ShopAdmin, ShopAdminStatus } from '@/types/shopAdmin'
+import { formatPhoneInput } from '@/lib/phone'
 
 type Filter = ShopAdminStatus | 'ALL'
 type Panel = { id: number; kind: 'reject' | 'assign' | 'role' }
@@ -432,12 +433,13 @@ function AdminsContent() {
               />
               <Input
                 type="tel"
+                inputMode="numeric"
                 placeholder="연락처 (비밀번호 설정 시 본인 확인에 사용)"
                 aria-label="연락처"
                 maxLength={20}
                 value={form.phone}
                 disabled={busyId !== null}
-                onChange={(e) => updateForm({ phone: e.target.value })}
+                onChange={(e) => updateForm({ phone: formatPhoneInput(e.target.value) })}
               />
               <Input
                 type="email"

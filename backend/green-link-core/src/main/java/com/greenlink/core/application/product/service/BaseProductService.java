@@ -7,6 +7,7 @@ import com.greenlink.core.application.product.usecase.ManageBaseProductsUseCase;
 import com.greenlink.core.domain.company.model.CompanyType;
 import com.greenlink.core.domain.company.port.CompanyRepository;
 import com.greenlink.core.domain.product.model.BaseProduct;
+import com.greenlink.core.domain.product.model.ProductCategoryFilter;
 import com.greenlink.core.domain.product.model.ProductClassification;
 import com.greenlink.core.domain.product.model.Product;
 import com.greenlink.core.domain.product.port.BaseProductRepository;
@@ -37,8 +38,8 @@ public class BaseProductService implements ManageBaseProductsUseCase {
     }
 
     @Override
-    public PageResult<BaseProductResult> getBaseProducts(Pageable pageable) {
-        return PageResult.of(baseProductRepository.findAll(pageable).map(this::toResult));
+    public PageResult<BaseProductResult> getBaseProducts(ProductCategoryFilter categoryFilter, Pageable pageable) {
+        return PageResult.of(baseProductRepository.findAll(categoryFilter, pageable).map(this::toResult));
     }
 
     @Override

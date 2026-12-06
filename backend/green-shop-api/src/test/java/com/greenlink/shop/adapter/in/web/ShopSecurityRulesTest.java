@@ -1393,7 +1393,8 @@ class ShopSecurityRulesTest {
     void 카카오_인가_주소와_카카오_로그인은_토큰없이_가능하다() throws Exception {
         when(kakaoAuthUseCase.authorizeUrl("ai-flower", "https://w/auth/kakao/callback", "st")).thenReturn("https://kauth.kakao.com/x");
         when(kakaoAuthUseCase.login(eq("ai-flower"), eq("code"), eq("https://w/auth/kakao/callback"), anyString()))
-            .thenReturn(new com.greenlink.shopcore.application.customerauth.dto.CustomerSession("tok", member()));
+            .thenReturn(com.greenlink.shopcore.application.customerauth.dto.KakaoLoginResult.signedIn(
+                new com.greenlink.shopcore.application.customerauth.dto.CustomerSession("tok", member())));
 
         mvc.perform(get("/api/shop/brands/ai-flower/customers/kakao/authorize-url")
                 .param("redirectUri", "https://w/auth/kakao/callback").param("state", "st"))
@@ -1402,7 +1403,30 @@ class ShopSecurityRulesTest {
         mvc.perform(post("/api/shop/brands/ai-flower/customers/kakao/login").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"code\":\"code\",\"redirectUri\":\"https://w/auth/kakao/callback\"}"))
             .andExpect(status().isOk())
+            .andExpect(jsonPath("$.accessToken").value("tok"))
+            .andExpect(jsonPath("$.phoneRequired").value(false));
+    }
+
+    @Test
+    void 카카오_번호_없음은_가입_대기표를_주고_가입_마치기는_토큰없이_가능하다() throws Exception {
+        when(kakaoAuthUseCase.login(eq("ai-flower"), eq("code"), eq("https://w/auth/kakao/callback"), anyString()))
+            .thenReturn(com.greenlink.shopcore.application.customerauth.dto.KakaoLoginResult.phoneRequired("ticket"));
+        when(kakaoAuthUseCase.completeSignup(eq("ai-flower"), eq("ticket"), eq("010-1234-5678"), eq("vt"), anyString()))
+            .thenReturn(new com.greenlink.shopcore.application.customerauth.dto.CustomerSession("tok", member()));
+
+        mvc.perform(post("/api/shop/brands/ai-flower/customers/kakao/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"code\":\"code\",\"redirectUri\":\"https://w/auth/kakao/callback\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.phoneRequired").value(true))
+            .andExpect(jsonPath("$.signupTicket").value("ticket"))
+            .andExpect(jsonPath("$.accessToken").doesNotExist());
+        mvc.perform(post("/api/shop/brands/ai-flower/customers/kakao/complete").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"signupTicket\":\"ticket\",\"phone\":\"010-1234-5678\",\"verificationToken\":\"vt\"}"))
+            .andExpect(status().isOk())
             .andExpect(jsonPath("$.accessToken").value("tok"));
+        mvc.perform(post("/api/shop/brands/ai-flower/customers/kakao/complete").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"signupTicket\":\"\",\"phone\":\"010-1234-5678\",\"verificationToken\":\"vt\"}"))
+            .andExpect(status().isBadRequest());
     }
 
     @Test

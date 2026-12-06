@@ -2,7 +2,12 @@ package com.greenlink.shopcore.application.customerauth.service;
 
 import com.greenlink.shopcore.application.auth.port.SignupRateLimiter;
 import com.greenlink.shopcore.application.customerauth.dto.CustomerSession;
+import com.greenlink.shopcore.application.customerauth.dto.KakaoLoginResult;
 import com.greenlink.shopcore.application.customerauth.dto.KakaoUser;
+import com.greenlink.shopcore.application.customerauth.port.KakaoSignupTicketCodec;
+import com.greenlink.shopcore.application.customerauth.port.KakaoSignupTicketCodec.KakaoSignupTicket;
+import com.greenlink.shopcore.application.phoneverification.usecase.PhoneVerificationUseCase;
+import com.greenlink.shopcore.global.exception.ShopBusinessException;
 import com.greenlink.shopcore.application.customerauth.port.CustomerTokenIssuer;
 import com.greenlink.shopcore.application.customerauth.port.KakaoOAuthClient;
 import com.greenlink.shopcore.application.sitesetting.usecase.SiteSettingQuery;
@@ -52,12 +57,15 @@ class CustomerKakaoAuthServiceTest {
     @Mock KakaoMemberRegistrar registrar;
     @Mock CustomerTokenIssuer tokenIssuer;
     @Mock SignupRateLimiter rateLimiter;
+    @Mock KakaoSignupTicketCodec ticketCodec;
+    @Mock PhoneVerificationUseCase phoneVerification;
 
     CustomerKakaoAuthService service;
 
     @BeforeEach
     void setUp() {
         service = new CustomerKakaoAuthService(brandRepository, siteSettings, kakao, registrar, tokenIssuer, rateLimiter,
+            ticketCodec, phoneVerification,
             Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE), "v1", "v1");
         given(brandRepository.findBySlug("ai-flower")).willReturn(Optional.of(ShopBrand.of(1L, 7L, "AI flower", "ai-flower", null)));
         given(rateLimiter.tryAcquire(any(), any())).willReturn(true);
@@ -98,9 +106,10 @@ class CustomerKakaoAuthServiceTest {
     void 로그인하면_카카오_값을_변환해_회원을_찾고_토큰을_준다() {
         kakaoUser(new KakaoUser("12345", " 김민수 ", "+82 10-1234-5678", "male", "30~39", "0101", "1990"));
 
-        CustomerSession session = service.login("ai-flower", "code", REDIRECT, "1.1.1.1");
+        KakaoLoginResult session = service.login("ai-flower", "code", REDIRECT, "1.1.1.1");
 
         assertThat(session.accessToken()).isEqualTo("member-token");
+        assertThat(session.phoneRequired()).isFalse();
         ArgumentCaptor<MemberAccount> account = ArgumentCaptor.forClass(MemberAccount.class);
         verify(registrar).register(any(), eq("01012345678"), eq("김민수"), account.capture(), eq(NOW));
         assertThat(account.getValue().getKakaoId()).isEqualTo("12345");
@@ -123,12 +132,99 @@ class CustomerKakaoAuthServiceTest {
     }
 
     @Test
-    void 휴대폰이_없는_카카오_계정은_거부한다() {
-        kakaoUser(new KakaoUser("12345", "김민수", null, null, null, null, null));
+    void 신규인데_휴대폰이_없으면_회원을_만들지_않고_가입_대기표를_준다() {
+        KakaoUser user = new KakaoUser("12345", "김민수", null, null, null, null, null);
+        kakaoUser(user);
+        given(ticketCodec.issueTicket(1L, user)).willReturn("ticket");
 
-        assertThatThrownBy(() -> service.login("ai-flower", "code", REDIRECT, "1.1.1.1"))
-            .extracting("errorCode").isEqualTo(ShopErrorCode.KAKAO_PHONE_REQUIRED);
+        KakaoLoginResult result = service.login("ai-flower", "code", REDIRECT, "1.1.1.1");
+
+        assertThat(result.phoneRequired()).isTrue();
+        assertThat(result.signupTicket()).isEqualTo("ticket");
+        assertThat(result.accessToken()).isNull();
         verify(registrar, never()).register(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void 이미_이_카카오로_가입한_회원은_휴대폰이_없어도_로그인된다() {
+        kakaoUser(new KakaoUser("12345", "김민수", null, null, null, null, null));
+        given(registrar.findLinked(any(), eq("12345"))).willReturn(Optional.of(member(null)));
+
+        KakaoLoginResult result = service.login("ai-flower", "code", REDIRECT, "1.1.1.1");
+
+        assertThat(result.phoneRequired()).isFalse();
+        assertThat(result.accessToken()).isEqualTo("member-token");
+        verify(ticketCodec, never()).issueTicket(any(), any());
+        verify(registrar, never()).register(any(), any(), any(), any(), any());
+    }
+
+    private void ticket(Long brandId) {
+        given(ticketCodec.parseTicket("ticket")).willReturn(Optional.of(new KakaoSignupTicket(brandId,
+            new KakaoUser("12345", "김민수", null, "female", "30~39", null, null))));
+    }
+
+    @Test
+    void 가입_마치기는_문자_인증을_확인하고_소진한_뒤_대기표의_카카오_값으로_가입한다() {
+        ticket(1L);
+
+        CustomerSession session = service.completeSignup("ai-flower", "ticket", "010-1234-5678", "vt", "1.1.1.1");
+
+        assertThat(session.accessToken()).isEqualTo("member-token");
+        verify(phoneVerification).requireValid(1L, "01012345678", "vt");
+        verify(phoneVerification).consume(1L, "01012345678", "vt");
+        ArgumentCaptor<MemberAccount> account = ArgumentCaptor.forClass(MemberAccount.class);
+        verify(registrar).register(any(), eq("01012345678"), eq("김민수"), account.capture(), eq(NOW));
+        assertThat(account.getValue().getKakaoId()).isEqualTo("12345");
+        assertThat(account.getValue().getProfile().ageRange()).isEqualTo("30대");
+    }
+
+    @Test
+    void 만료_위조_다른_브랜드_대기표는_거부한다() {
+        given(ticketCodec.parseTicket("ticket")).willReturn(Optional.empty());
+        assertThatThrownBy(() -> service.completeSignup("ai-flower", "ticket", "01012345678", "vt", "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.KAKAO_SIGNUP_EXPIRED);
+
+        ticket(2L);
+        assertThatThrownBy(() -> service.completeSignup("ai-flower", "ticket", "01012345678", "vt", "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.KAKAO_SIGNUP_EXPIRED);
+
+        assertThatThrownBy(() -> service.completeSignup("ai-flower", " ", "01012345678", "vt", "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.KAKAO_SIGNUP_EXPIRED);
+        verify(registrar, never()).register(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void 인증하지_않은_번호와_잘못된_번호는_가입하지_않는다() {
+        ticket(1L);
+        org.mockito.BDDMockito.willThrow(new ShopBusinessException(ShopErrorCode.PHONE_VERIFICATION_REQUIRED))
+            .given(phoneVerification).requireValid(1L, "01012345678", "bad");
+
+        assertThatThrownBy(() -> service.completeSignup("ai-flower", "ticket", "01012345678", "bad", "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.PHONE_VERIFICATION_REQUIRED);
+        assertThatThrownBy(() -> service.completeSignup("ai-flower", "ticket", "0212345678", "vt", "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_PHONE_INVALID);
+        verify(phoneVerification, never()).consume(any(), any(), any());
+        verify(registrar, never()).register(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void 대기표를_받은_사이에_같은_카카오로_가입됐으면_인증을_쓰지_않고_그_회원으로_로그인() {
+        ticket(1L);
+        given(registrar.findLinked(any(), eq("12345"))).willReturn(Optional.of(member(null)));
+
+        assertThat(service.completeSignup("ai-flower", "ticket", "01012345678", "vt", "1.1.1.1").accessToken())
+            .isEqualTo("member-token");
+        verify(phoneVerification, never()).consume(any(), any(), any());
+        verify(registrar, never()).register(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void 가입_마치기도_한도를_넘으면_거부한다() {
+        given(rateLimiter.tryAcquire(SignupRateLimiter.Bucket.CUSTOMER_LOGIN, "1.1.1.1")).willReturn(false);
+
+        assertThatThrownBy(() -> service.completeSignup("ai-flower", "ticket", "01012345678", "vt", "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_RATE_LIMITED);
+        verify(ticketCodec, never()).parseTicket(any());
     }
 
     @Test

@@ -1,5 +1,7 @@
 package com.greenlink.admin.adapter.out.persistence.product;
 
+import com.greenlink.core.domain.product.model.ProductCategoryFilter;
+
 import com.greenlink.core.domain.product.model.BaseProduct;
 import com.greenlink.core.domain.product.port.BaseProductRepository;
 import org.springframework.data.domain.Page;
@@ -31,8 +33,9 @@ public class BaseProductRepositoryAdapter implements BaseProductRepository {
     }
 
     @Override
-    public Page<BaseProduct> findAll(Pageable pageable) {
-        return jpaRepository.findAllActive(pageable).map(BaseProductJpaEntity::toDomain);
+    public Page<BaseProduct> findAll(ProductCategoryFilter categoryFilter, Pageable pageable) {
+        return jpaRepository.findAllActive(ProductCategoryFilter.categoryOf(categoryFilter),
+                ProductCategoryFilter.noneOnlyOf(categoryFilter), pageable).map(BaseProductJpaEntity::toDomain);
     }
 
     @Override

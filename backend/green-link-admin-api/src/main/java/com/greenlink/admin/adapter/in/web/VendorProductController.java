@@ -1,5 +1,7 @@
 package com.greenlink.admin.adapter.in.web;
 
+import com.greenlink.core.domain.product.model.ProductCategoryFilter;
+
 import com.greenlink.admin.adapter.in.web.dto.ProductRequest;
 import com.greenlink.admin.adapter.in.web.dto.ProductSettingRequest;
 import com.greenlink.core.application.common.dto.PageResult;
@@ -28,9 +30,12 @@ public class VendorProductController {
             Authentication auth,
             @RequestParam(required = false) Long companyId,
             @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String category,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
+        // category: 종류 이름 또는 NONE(종류 미지정), 잘못된 값은 400
         return ResponseEntity.ok(manageVendorProductsUseCase.getProducts(resolveCompanyId(auth, companyId), keyword,
+                ProductCategoryFilter.parse(category),
                 PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100), Sort.by("sortOrder").ascending().and(Sort.by("id").ascending()))));
     }
 

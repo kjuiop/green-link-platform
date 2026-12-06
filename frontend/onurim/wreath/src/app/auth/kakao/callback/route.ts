@@ -3,7 +3,14 @@ import { BRAND_SLUG } from '@/lib/brand'
 import { safeReturnTo } from '@/lib/auth/returnTo'
 import { BACKEND_URL, clientIpHeaders } from '@/lib/server/backend'
 import { MEMBER_COOKIE, MEMBER_MAX_AGE, memberCookieOptions } from '@/lib/server/memberCookie'
-import { KAKAO_CALLBACK_PATH, KAKAO_STATE_COOKIE, decodeKakaoState } from '@/lib/server/kakaoState'
+import {
+  KAKAO_CALLBACK_PATH,
+  KAKAO_PHONE_PATH,
+  KAKAO_SIGNUP_COOKIE,
+  KAKAO_SIGNUP_MAX_AGE,
+  KAKAO_STATE_COOKIE,
+  decodeKakaoState,
+} from '@/lib/server/kakaoState'
 
 // 카카오 로그인 뒤 돌아오는 주소. state 확인 → shop-api 로그인(처음이면 가입) → 회원 쿠키 → 돌아갈 화면
 const ERROR_BY_CODE: Record<string, string> = {
@@ -30,6 +37,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   if (params.get('error') || !code || !saved || saved.state !== params.get('state')) return fail('kakao')
 
   let token: string | null = null
+  let signupTicket: string | null = null
   try {
     const res = await fetch(`${BACKEND_URL}/api/shop/brands/${BRAND_SLUG}/customers/kakao/login`, {
       method: 'POST',
@@ -40,9 +48,21 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       const body = (await res.json().catch(() => null)) as { code?: string } | null
       return fail((body?.code && ERROR_BY_CODE[body.code]) || 'kakao')
     }
-    token = ((await res.json()) as { accessToken?: string }).accessToken ?? null
+    const data = (await res.json()) as { accessToken?: string; phoneRequired?: boolean; signupTicket?: string }
+    token = data.accessToken ?? null
+    signupTicket = data.phoneRequired ? (data.signupTicket ?? null) : null
   } catch {
     return fail('kakao')
+  }
+
+  // 신규인데 카카오가 휴대폰 번호를 주지 않음 → 번호 입력·문자 인증 화면으로 이어서 가입
+  if (!token && signupTicket) {
+    const url = new URL(KAKAO_PHONE_PATH, request.nextUrl.origin)
+    if (returnTo !== '/') url.searchParams.set('returnTo', returnTo)
+    const response = NextResponse.redirect(url)
+    response.cookies.set(KAKAO_SIGNUP_COOKIE, signupTicket, { ...memberCookieOptions, maxAge: KAKAO_SIGNUP_MAX_AGE })
+    response.cookies.set(KAKAO_STATE_COOKIE, '', { ...memberCookieOptions, maxAge: 0 })
+    return response
   }
   if (!token) return fail('kakao')
 

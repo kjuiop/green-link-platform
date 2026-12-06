@@ -27,6 +27,9 @@ const ALLOWED_ROUTES: { method: string; path: RegExp }[] = [
 ]
 
 // authorization 은 브라우저가 보낸 값을 버리고 회원 쿠키로만 만든다
+/** 회원 내 정보 조회 경로 */
+const MEMBER_ME = /^shop\/brands\/[^/]+\/customers\/me$/
+
 const SKIP_REQUEST_HEADERS = ['host', 'connection', 'origin', 'cookie', 'authorization', 'x-shop-client-ip', 'x-shop-proxy-secret', 'x-shop-client-session']
 // 로그인·가입·비밀번호·휴대폰 변경(지금 기기용 새 토큰) 응답의 accessToken 을 쿠키로 옮기는 경로
 const ISSUES_MEMBER_TOKEN = /^shop\/brands\/[a-z0-9-]+\/customers\/(signup|login|me\/password|me\/phone)$/
@@ -44,6 +47,11 @@ async function handler(
   const path = proxy.join('/')
   if (!ALLOWED_ROUTES.some((r) => r.method === request.method && r.path.test(path))) {
     return new NextResponse('Not found', { status: 404 })
+  }
+  // 로그인 확인(내 정보)인데 회원 쿠키가 없으면 shop-api 를 부르지 않고 비회원(204)으로 답한다.
+  // 비회원 방문마다 401 이 콘솔 오류로 찍히고 shop-api 요청이 하나 더 가던 것을 없앤다
+  if (request.method === 'GET' && MEMBER_ME.test(path) && !request.cookies.get(MEMBER_COOKIE)?.value) {
+    return new NextResponse(null, { status: 204 })
   }
   const url = `${BACKEND_URL}/api/${proxy.map(encodeURIComponent).join('/')}${request.nextUrl.search}`
 

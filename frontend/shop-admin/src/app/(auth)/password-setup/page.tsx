@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { setupPassword } from '@/lib/api/authApi'
+import { formatPhoneInput } from '@/lib/phone'
 
 function validate(loginId: string, phone: string, password: string, confirm: string): string {
   if (!loginId.trim()) return '아이디를 입력하세요'
@@ -81,11 +82,12 @@ function PasswordSetupForm() {
               <Input
                 id="phone"
                 type="tel"
+                inputMode="numeric"
                 placeholder="010-0000-0000"
                 autoComplete="tel"
                 maxLength={20}
                 value={phone}
-                onChange={(e) => { setPhone(e.target.value); clearError() }}
+                onChange={(e) => { setPhone(formatPhoneInput(e.target.value)); clearError() }}
               />
               <p className="text-xs text-gray-500">관리자가 계정을 만들 때 등록한 연락처를 입력하세요.</p>
             </div>

@@ -79,7 +79,7 @@ function FindAccountForm() {
   return (
     <>
       <StepHeader title="아이디·비밀번호 찾기" backHref={loginHref} />
-      <main className="flex-1 px-5 pb-10 pt-6 lg:mx-auto lg:w-full lg:max-w-sm lg:pt-16">
+      <main className="flex-1 px-5 pb-10 pt-6 lg:mx-auto lg:flex lg:w-full lg:max-w-sm lg:flex-col lg:justify-center lg:py-12">
         <p className="mb-6 text-sm text-gray-600">
           가입한 휴대폰 번호로 인증하면 아이디를 알려 드리고 비밀번호를 새로 정할 수 있어요.
         </p>

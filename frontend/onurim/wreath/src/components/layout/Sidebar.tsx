@@ -5,7 +5,6 @@ import { usePathname, useRouter } from 'next/navigation'
 import { History, MapPin, Plus, Search } from 'lucide-react'
 import { AccountMenu } from '@/components/auth/AccountMenu'
 import { Wordmark } from '@/components/Wordmark'
-import { LegalFooter } from '@/components/layout/LegalFooter'
 import { useMember } from '@/lib/auth/authStore'
 import { resetDraft } from '@/lib/draft/draftStore'
 
@@ -45,7 +44,6 @@ export function Sidebar() {
       ))}
       <div className="mt-auto">
         <AccountMenu />
-        <LegalFooter compact />
       </div>
     </aside>
   )
