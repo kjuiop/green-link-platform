@@ -1,4 +1,4 @@
-import type { AdminCustomerDetail, AdminCustomerPage, CustomerTypeFilter } from '@/types/customer'
+import type { AdminCustomerDetail, AdminCustomerPage, AdminPointSummary, CustomerTypeFilter } from '@/types/customer'
 import { apiFetch } from './client'
 
 const base = (brandId: number) => `/api/brands/${brandId}/customers`
@@ -24,4 +24,16 @@ export function fetchCustomer(brandId: number, customerId: number): Promise<Admi
 /** 메모 저장. 비우면 지운다 */
 export function saveCustomerMemo(brandId: number, customerId: number, memo: string): Promise<AdminCustomerDetail> {
   return apiFetch<AdminCustomerDetail>(`${base(brandId)}/${customerId}/memo`, { method: 'PUT', body: { memo } })
+}
+
+export function fetchCustomerPoints(brandId: number, customerId: number): Promise<AdminPointSummary> {
+  return apiFetch<AdminPointSummary>(`${base(brandId)}/${customerId}/points`)
+}
+
+/** 관리자 지급(+)·차감(−). 회원만, 사유 필수 */
+export function adjustCustomerPoints(brandId: number, customerId: number, amount: number, reason: string): Promise<AdminPointSummary> {
+  return apiFetch<AdminPointSummary>(`${base(brandId)}/${customerId}/points/adjust`, {
+    method: 'POST',
+    body: { amount, reason },
+  })
 }

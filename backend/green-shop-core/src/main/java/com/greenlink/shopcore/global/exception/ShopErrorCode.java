@@ -116,6 +116,10 @@ public enum ShopErrorCode implements ErrorCode {
     CUSTOMER_PHONE_SAME(400, "SHOP_MEMBER_018", "지금 쓰는 번호예요."),
     CUSTOMER_PHONE_IN_USE(409, "SHOP_MEMBER_019", "이미 다른 계정에서 쓰는 번호예요."),
 
+    POINT_INSUFFICIENT(400, "SHOP_POINT_001", "포인트 잔액이 부족합니다."),
+    POINT_ADJUST_INVALID(400, "SHOP_POINT_002", "금액(0 제외)과 사유(200자 이하)를 확인해주세요."),
+    POINT_MEMBER_ONLY(400, "SHOP_POINT_003", "회원에게만 포인트를 지급·차감할 수 있습니다."),
+
     VENDOR_REGION_INVALID(400, "SHOP_VENDOR_001", "지역을 확인해주세요. (시도 20자, 시군구 30자 이내)"),
 
     SITE_SETTING_FORBIDDEN(403, "SHOP_SITE_001", "사이트 설정을 관리할 권한이 없습니다."),

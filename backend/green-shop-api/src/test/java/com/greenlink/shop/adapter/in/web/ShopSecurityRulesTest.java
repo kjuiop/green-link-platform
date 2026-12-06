@@ -63,6 +63,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
 
@@ -124,6 +125,12 @@ class ShopSecurityRulesTest {
         @Bean ShopOrderUseCase shopOrderUseCase() { return mock(ShopOrderUseCase.class); }
         @Bean ShopOrderManagementUseCase shopOrderManagementUseCase() { return mock(ShopOrderManagementUseCase.class); }
         @Bean ShopCustomerManagementUseCase shopCustomerManagementUseCase() { return mock(ShopCustomerManagementUseCase.class); }
+        @Bean com.greenlink.shopcore.application.point.usecase.CustomerPointUseCase customerPointUseCase() {
+            return mock(com.greenlink.shopcore.application.point.usecase.CustomerPointUseCase.class);
+        }
+        @Bean com.greenlink.shopcore.application.point.usecase.ShopPointManagementUseCase shopPointManagementUseCase() {
+            return mock(com.greenlink.shopcore.application.point.usecase.ShopPointManagementUseCase.class);
+        }
         @Bean com.greenlink.shopcore.application.conversation.usecase.ConversationLogQueryUseCase conversationLogQueryUseCase() {
             return mock(com.greenlink.shopcore.application.conversation.usecase.ConversationLogQueryUseCase.class);
         }
@@ -182,6 +189,8 @@ class ShopSecurityRulesTest {
     @Autowired ShopOrderUseCase orderUseCase;
     @Autowired ShopOrderManagementUseCase orderManagementUseCase;
     @Autowired ShopCustomerManagementUseCase customerUseCase;
+    @Autowired com.greenlink.shopcore.application.point.usecase.CustomerPointUseCase customerPointUseCase;
+    @Autowired com.greenlink.shopcore.application.point.usecase.ShopPointManagementUseCase pointManagementUseCase;
     @Autowired com.greenlink.shopcore.application.conversation.usecase.ConversationLogQueryUseCase conversationQueryUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopDashboardUseCase dashboardUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderHandOffUseCase handOffUseCase;
@@ -1602,5 +1611,49 @@ class ShopSecurityRulesTest {
                 .andExpect(status().isForbidden());
         }
         verifyNoInteractions(siteSettingUseCase);
+    }
+
+    private static com.greenlink.shopcore.application.point.dto.PointSummary pointSummary() {
+        return new com.greenlink.shopcore.application.point.dto.PointSummary(4200, 2500, List.of(
+            com.greenlink.shopcore.domain.point.model.PointTransaction.adjust(1L, 9L, 500, 4200, "배송 지연 보상", 6L,
+                "김관리", LocalDateTime.of(2026, 12, 6, 10, 0))));
+    }
+
+    @Test
+    void 내_포인트는_회원_토큰으로만_보고_처리자_이름은_빠진다() throws Exception {
+        when(customerPointUseCase.myPoints(eq("ai-flower"), argThat(t -> t.customerId() == 9L && t.brandId() == 1L)))
+            .thenReturn(pointSummary());
+
+        mvc.perform(get("/api/shop/brands/ai-flower/customers/me/points").header("Authorization", customer(9L, 1L)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.balance").value(4200))
+            .andExpect(jsonPath("$.pending").value(2500))
+            .andExpect(jsonPath("$.items[0].reason").value("배송 지연 보상"))
+            .andExpect(jsonPath("$.items[0].adminName").doesNotExist());
+        mvc.perform(get("/api/shop/brands/ai-flower/customers/me/points")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/shop/brands/ai-flower/customers/me/points").header("Authorization", superAdmin()))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void 관리자_포인트_조회와_지급_차감은_사유가_필요하고_고객_토큰으로는_못_한다() throws Exception {
+        when(pointManagementUseCase.history(any(), eq(1L), eq(55L))).thenReturn(pointSummary());
+        when(pointManagementUseCase.adjust(any(), eq(1L), eq(55L), eq(-300L), eq("잘못 지급"))).thenReturn(pointSummary());
+
+        mvc.perform(get("/api/brands/1/customers/55/points").header("Authorization", brandAdmin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].adminName").value("김관리"));
+        mvc.perform(post("/api/brands/1/customers/55/points/adjust").header("Authorization", brandAdmin())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"amount\":-300,\"reason\":\"잘못 지급\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.balance").value(4200));
+        mvc.perform(post("/api/brands/1/customers/55/points/adjust").header("Authorization", brandAdmin())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"amount\":500,\"reason\":\" \"}"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/brands/1/customers/55/points/adjust").header("Authorization", customer(9L, 1L))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"amount\":500,\"reason\":\"지급\"}"))
+            .andExpect(status().isForbidden());
+        verify(pointManagementUseCase).adjust(any(), eq(1L), eq(55L), eq(-300L), eq("잘못 지급"));
+        verify(pointManagementUseCase, never()).adjust(any(), anyLong(), anyLong(), eq(500L), any());
     }
 }

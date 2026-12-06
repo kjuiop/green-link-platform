@@ -2,7 +2,9 @@ package com.greenlink.shopcore.application.order;
 
 import com.greenlink.shopcore.application.order.port.OnurimOrderGateway;
 import com.greenlink.shopcore.application.order.port.OnurimOrderGateway.OnurimOrderException;
+import com.greenlink.shopcore.application.order.service.ShopOrderProgressApplier;
 import com.greenlink.shopcore.application.order.service.ShopOrderProgressService;
+import com.greenlink.shopcore.application.point.service.ShopPointLedger;
 import com.greenlink.shopcore.domain.order.model.OnurimProgress;
 import com.greenlink.shopcore.domain.order.model.ShopOrder;
 import com.greenlink.shopcore.domain.order.model.ShopOrderDetails;
@@ -39,9 +41,12 @@ class ShopOrderProgressServiceTest {
 
     @Mock ShopOrderRepository orderRepository;
     @Mock OnurimOrderGateway gateway;
+    @Mock ShopPointLedger pointLedger;
 
     private ShopOrderProgressService service() {
-        return new ShopOrderProgressService(orderRepository, gateway, Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE));
+        Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
+        return new ShopOrderProgressService(orderRepository, gateway,
+            new ShopOrderProgressApplier(orderRepository, pointLedger, clock), clock);
     }
 
     private static ShopOrder ordered() {
@@ -115,5 +120,42 @@ class ShopOrderProgressServiceTest {
 
         assertThat(service().refreshDue()).isEqualTo(2);
         assertThat(b.getProgress().status()).isEqualTo("DELIVERED");
+    }
+
+    @Test
+    void 이번에_배송_완료가_되면_같은_반영에서_포인트를_적립한다() {
+        ShopOrder o = ordered();
+        given(orderRepository.findById(5L)).willReturn(Optional.of(o));
+        given(gateway.status("S-20261205-ABC234")).willReturn(Optional.of(
+            new OnurimOrderGateway.Status("DELIVERED", NOW.minusHours(2), NOW.minusMinutes(1))));
+
+        service().refresh(5L);
+
+        verify(orderRepository).save(o);
+        verify(pointLedger).earnForDelivery(o, NOW);
+    }
+
+    @Test
+    void 배송_완료가_아닌_진행_변경은_적립하지_않는다() {
+        ShopOrder o = ordered();
+        given(orderRepository.findById(5L)).willReturn(Optional.of(o));
+        given(gateway.status("S-20261205-ABC234")).willReturn(Optional.of(
+            new OnurimOrderGateway.Status("ACCEPTED", NOW.minusMinutes(1), null)));
+
+        service().refresh(5L);
+
+        verify(pointLedger, never()).earnForDelivery(any(), any());
+    }
+
+    @Test
+    void 이미_배송_완료였던_주문을_다시_반영해도_적립하지_않는다() {
+        ShopOrder o = ordered();
+        o.applyProgress(new OnurimProgress("DELIVERED", NOW.minusHours(2), NOW.minusHours(1), NOW.minusHours(1)));
+        given(orderRepository.findById(5L)).willReturn(Optional.of(o));
+
+        new ShopOrderProgressApplier(orderRepository, pointLedger, Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE))
+            .apply(5L, new OnurimProgress("DELIVERED", NOW.minusHours(2), NOW.minusHours(1), NOW));
+
+        verify(pointLedger, never()).earnForDelivery(any(), any());
     }
 }

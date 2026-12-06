@@ -125,6 +125,11 @@ public class ShopCustomerJpaEntity {
     @Column(name = "tokens_revoked_at")
     private LocalDateTime tokensRevokedAt;
 
+    /** 포인트 잔액. 엔티티 저장으로는 쓰지 않고 조건부 원자 갱신(ShopPointPersistenceAdapter)으로만 바꾼다. */
+    @Column(name = "point_balance", nullable = false, insertable = false, updatable = false,
+        columnDefinition = "BIGINT NOT NULL DEFAULT 0")
+    private long pointBalance;
+
     protected ShopCustomerJpaEntity() {}
 
     static ShopCustomerJpaEntity from(ShopCustomer c) {
