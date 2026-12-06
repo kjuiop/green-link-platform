@@ -120,12 +120,12 @@ class VendorSearchServiceTest {
     }
 
     @Test
-    void 크기_분류_조건을_저장소에_그대로_넘긴다() {
-        var filter = com.greenlink.core.domain.product.model.ProductSizeFilter.parse("LARGE");
+    void 분류_조건을_저장소에_그대로_넘긴다() {
+        var filter = com.greenlink.core.domain.product.model.ProductFilter.parse(null, "W3", null);
         given(productRepository.findVendorMatches(any(), any(), any(), any())).willReturn(List.of());
 
-        service.search(ProductCategory.INDOOR, filter, null, null, null, null);
+        service.search(ProductCategory.ANNIVERSARY, filter, null, null, null, null);
 
-        org.mockito.Mockito.verify(productRepository).findVendorMatches(ProductCategory.INDOOR, filter, null, null);
+        org.mockito.Mockito.verify(productRepository).findVendorMatches(ProductCategory.ANNIVERSARY, filter, null, null);
     }
 }

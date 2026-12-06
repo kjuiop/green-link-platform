@@ -10,8 +10,10 @@ import { Textarea } from '@/components/ui/textarea'
 import { Pagination } from '@/components/ui/Pagination'
 import { Product } from '@/types/product'
 import { PageResult } from '@/types/page'
-import { PRODUCT_CATEGORIES, categoryLabel, type ProductCategory } from '@/lib/constants/productCategory'
-import { PRODUCT_SIZES, sizeLabel, usesSize, type ProductSize } from '@/lib/constants/productSize'
+import { PRODUCT_CATEGORIES, type ProductCategory } from '@/lib/constants/productCategory'
+import { PRODUCT_SIZES, usesSize, type ProductSize } from '@/lib/constants/productSize'
+import { ProductClassText } from '@/components/common/ProductClassText'
+import { PRICE_CEILINGS, ceilingLabel, priceBandLabel, priceBandOf, usesCeiling, usesPriceBand } from '@/lib/constants/priceBand'
 import { fetchBaseProducts, createBaseProduct, updateBaseProduct, deleteBaseProduct } from '@/lib/api/productApi'
 import { isSuperAdmin as sessionIsSuperAdmin } from '@/lib/session'
 
@@ -149,6 +151,7 @@ export default function ProductsPage() {
         <div>
           <h1 className="text-xl font-bold">기본상품관리</h1>
           <p className="mt-1 text-xs text-gray-500">등록한 기본상품은 모든 수주사의 상품에 자동 추가됩니다. 수주사는 가격과 사용 여부만 조정할 수 있습니다.</p>
+          <p className="mt-0.5 text-xs text-gray-500">가격대·분재 상한은 가격으로 자동 분류됩니다(여기는 기본가 기준, 발주 화면은 수주사 가격 + 수수료 기준).</p>
         </div>
         {role === 'SUPER_ADMIN' && (
           <Button className="bg-green-700 hover:bg-green-800" onClick={openRegister}>
@@ -336,6 +339,7 @@ export default function ProductsPage() {
                 />
                 <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-gray-400">원</span>
               </div>
+              <PriceClassHint category={form.category as ProductCategory} price={form.price} />
             </div>
             <div className="space-y-1.5">
               <Label>메모</Label>
@@ -382,11 +386,24 @@ export default function ProductsPage() {
 
 /** 상품 종류. 관엽은 크기 분류를 함께(미분류는 주황) */
 function CategoryText({ product }: { product: Product }) {
-  if (!usesSize(product.category)) return <>{categoryLabel(product.category)}</>
   return (
-    <>
-      {categoryLabel(product.category)} ·{' '}
-      <span className={product.sizeClass ? '' : 'text-orange-600'}>{sizeLabel(product.sizeClass)}</span>
-    </>
+    <ProductClassText
+      category={product.category}
+      sizeClass={product.sizeClass}
+      priceBand={product.priceBand}
+      priceCeiling={product.priceCeiling}
+    />
   )
+}
+
+/** 가격 입력 아래 자동 분류 미리보기(관엽은 크기를 직접 고르므로 없음) */
+function PriceClassHint({ category, price }: { category: ProductCategory | ''; price: string }) {
+  const value = Number(price.replace(/,/g, ''))
+  if (!category || !price || !Number.isFinite(value)) return null
+  if (usesCeiling(category)) {
+    const ceiling = PRICE_CEILINGS.find((c) => value <= c) ?? null
+    return <p className="text-xs text-gray-500">가격 상한: {ceilingLabel(ceiling)}</p>
+  }
+  if (usesPriceBand(category)) return <p className="text-xs text-gray-500">가격대: {priceBandLabel(priceBandOf(value))}</p>
+  return null
 }

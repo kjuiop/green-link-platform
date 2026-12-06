@@ -7,6 +7,7 @@ import com.greenlink.core.application.product.usecase.ManageBaseProductsUseCase;
 import com.greenlink.core.domain.company.model.CompanyType;
 import com.greenlink.core.domain.company.port.CompanyRepository;
 import com.greenlink.core.domain.product.model.BaseProduct;
+import com.greenlink.core.domain.product.model.ProductClassification;
 import com.greenlink.core.domain.product.model.Product;
 import com.greenlink.core.domain.product.port.BaseProductRepository;
 import com.greenlink.core.domain.product.port.ProductRepository;
@@ -87,6 +88,8 @@ public class BaseProductService implements ManageBaseProductsUseCase {
     private BaseProductResult toResult(BaseProduct p) {
         return new BaseProductResult(p.getId(), p.getName(), p.getPrice(), p.getMemo(), p.getCreatedAt(), p.getSortOrder(),
                 p.getCategory() != null ? p.getCategory().name() : null,
-                p.getSizeClass() != null ? p.getSizeClass().name() : null);
+                p.getSizeClass() != null ? p.getSizeClass().name() : null,
+                ProductClassification.priceBand(p.getCategory(), p.getPrice()),
+                ProductClassification.priceCeiling(p.getCategory(), p.getPrice()));
     }
 }

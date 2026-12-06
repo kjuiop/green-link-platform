@@ -11,7 +11,9 @@ import { Textarea } from '@/components/ui/textarea'
 import { Pagination } from '@/components/ui/Pagination'
 import { VendorProduct } from '@/types/product'
 import { PageResult } from '@/types/page'
-import { PRODUCT_CATEGORIES, categoryLabel, type ProductCategory } from '@/lib/constants/productCategory'
+import { PRODUCT_CATEGORIES, type ProductCategory } from '@/lib/constants/productCategory'
+import { PRODUCT_SIZES, usesSize, type ProductSize } from '@/lib/constants/productSize'
+import { ProductClassText } from '@/components/common/ProductClassText'
 import {
   fetchVendorProducts,
   createVendorProduct,
@@ -24,7 +26,7 @@ import { ProductCompanySelect } from '@/components/product/ProductCompanySelect'
 
 const PAGE_SIZE = 20
 
-const emptyForm = { name: '', price: '', memo: '', sortOrder: '', category: '' }
+const emptyForm = { name: '', price: '', memo: '', sortOrder: '', category: '', sizeClass: '' }
 
 function formatPrice(value: string) {
   const digits = value.replace(/\D/g, '')
@@ -111,6 +113,7 @@ export default function VendorProductsPage() {
       memo: product.memo ?? '',
       sortOrder: String(product.sortOrder),
       category: product.category ?? '',
+      sizeClass: product.sizeClass ?? '',
     })
     setModalError('')
     setOwnModalOpen(true)
@@ -136,6 +139,7 @@ export default function VendorProductsPage() {
       memo: form.memo.trim() || undefined,
       sortOrder: Number(form.sortOrder) || 0,
       category: form.category as ProductCategory,
+      sizeClass: usesSize(form.category as ProductCategory) ? (form.sizeClass as ProductSize) || null : null,
     }
     try {
       if (editTarget) {
@@ -285,7 +289,14 @@ export default function VendorProductsPage() {
                   <TableCell>
                     <Badge variant={isBase(product) ? 'secondary' : 'outline'}>{isBase(product) ? '기본' : '자체'}</Badge>
                   </TableCell>
-                  <TableCell className="text-sm">{categoryLabel(product.category)}</TableCell>
+                  <TableCell className="text-sm">
+                    <ProductClassText
+                      category={product.category}
+                      sizeClass={product.sizeClass}
+                      priceBand={product.priceBand}
+                      priceCeiling={product.priceCeiling}
+                    />
+                  </TableCell>
                   <TableCell className="font-medium">{product.name}</TableCell>
                   <TableCell className="text-right text-sm">
                     {product.price.toLocaleString()}원
@@ -331,7 +342,14 @@ export default function VendorProductsPage() {
                     <Badge variant={isBase(product) ? 'secondary' : 'outline'}>{isBase(product) ? '기본' : '자체'}</Badge>
                     <span className="font-medium">{product.name}</span>
                   </div>
-                  <div className="mt-0.5 text-xs text-gray-500">{categoryLabel(product.category)}</div>
+                  <div className="mt-0.5 text-xs text-gray-500">
+                    <ProductClassText
+                      category={product.category}
+                      sizeClass={product.sizeClass}
+                      priceBand={product.priceBand}
+                      priceCeiling={product.priceCeiling}
+                    />
+                  </div>
                   <div className="mt-1 text-sm font-semibold text-green-700">
                     {product.price.toLocaleString()}원
                     {product.basePrice !== null && product.basePrice !== product.price && (
@@ -368,7 +386,9 @@ export default function VendorProductsPage() {
               <Label>상품 종류 *</Label>
               <select
                 value={form.category}
-                onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, category: e.target.value, sizeClass: usesSize(e.target.value as ProductCategory) ? f.sizeClass : '' }))
+                }
                 className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm focus:outline-none focus:ring-1 focus:ring-green-700"
               >
                 <option value="">선택</option>
@@ -377,6 +397,22 @@ export default function VendorProductsPage() {
                 ))}
               </select>
             </div>
+            {usesSize(form.category as ProductCategory) && (
+              <div className="space-y-1.5">
+                <Label>크기 분류</Label>
+                <select
+                  value={form.sizeClass}
+                  onChange={(e) => setForm((f) => ({ ...f, sizeClass: e.target.value }))}
+                  className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm focus:outline-none focus:ring-1 focus:ring-green-700"
+                >
+                  <option value="">미분류</option>
+                  {PRODUCT_SIZES.map((s) => (
+                    <option key={s.value} value={s.value}>{s.label} ({s.spec})</option>
+                  ))}
+                </select>
+                <p className="text-xs text-gray-500">발주 화면에서 관엽은 크기 분류로 찾습니다. 미분류면 &quot;미분류&quot;로만 찾을 수 있어요.</p>
+              </div>
+            )}
             <div className="grid grid-cols-3 gap-3">
               <div className="col-span-2 space-y-1.5">
                 <Label>상품명 *</Label>

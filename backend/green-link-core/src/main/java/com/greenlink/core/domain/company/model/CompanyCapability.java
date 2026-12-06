@@ -7,5 +7,6 @@ public enum CompanyCapability {
     ORCHID_WEST,  // 서양란
     FLOWER,       // 꽃
     INDOOR,       // 관엽
-    RICE_WREATH   // 쌀화환
+    RICE_WREATH,  // 쌀화환
+    BONSAI        // 분재
 }
