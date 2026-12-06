@@ -396,6 +396,8 @@ const MEMBER_ERRORS: Record<string, string> = {
   SHOP_MEMBER_002: '이미 사용 중인 아이디예요. 다른 아이디를 입력해 주세요.',
   SHOP_MEMBER_003: '이미 가입된 휴대폰 번호예요. 로그인해 주세요.',
   SHOP_PHONE_009: '휴대폰 인증 시간이 지났어요. 인증번호를 다시 받아 주세요.',
+  SHOP_MEMBER_018: '지금 쓰는 번호예요. 다른 번호를 입력해 주세요.',
+  SHOP_MEMBER_019: '이미 다른 계정에서 쓰는 번호예요.',
 }
 
 async function memberApi(method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown): Promise<Response> {
@@ -496,6 +498,20 @@ export async function updateMe(input: ProfileUpdateInput): Promise<Member> {
 export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
   const res = await memberApi('POST', 'customers/me/password', { currentPassword, newPassword })
   if (!res.ok) throw await memberError(res, '비밀번호를 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.')
+}
+
+/**
+ * 휴대폰 번호 변경(새 번호 문자 인증 토큰 + 비밀번호가 있는 회원은 현재 비밀번호).
+ * 같은 번호 비회원 주문은 내 주문으로 합쳐지고, 다른 기기 로그인은 끊긴다(지금 기기 쿠키는 프록시가 교체).
+ */
+export async function changePhone(phone: string, verificationToken: string, password: string | null): Promise<Member> {
+  const res = await memberApi('POST', 'customers/me/phone', {
+    phone: phone.replace(/\D/g, ''),
+    verificationToken,
+    ...(password ? { password } : {}),
+  })
+  if (!res.ok) throw await memberError(res, '휴대폰 번호를 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.')
+  return signedIn(res)
 }
 
 /** 회원 탈퇴. 성공하면 서버(프록시)가 회원 쿠키를 지우고 화면 상태도 비운다. */

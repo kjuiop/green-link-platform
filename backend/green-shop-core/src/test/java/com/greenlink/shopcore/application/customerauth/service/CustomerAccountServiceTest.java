@@ -3,9 +3,11 @@ package com.greenlink.shopcore.application.customerauth.service;
 import com.greenlink.shopcore.application.auth.port.SignupRateLimiter;
 import com.greenlink.shopcore.application.customerauth.dto.CustomerMember;
 import com.greenlink.shopcore.application.customerauth.dto.CustomerProfileUpdate;
+import com.greenlink.shopcore.application.customerauth.dto.CustomerSession;
 import com.greenlink.shopcore.application.customerauth.dto.CustomerToken;
 import com.greenlink.shopcore.application.customerauth.port.CustomerPasswordHasher;
 import com.greenlink.shopcore.application.customerauth.port.CustomerTokenIssuer;
+import com.greenlink.shopcore.application.phoneverification.usecase.PhoneVerificationUseCase;
 import com.greenlink.shopcore.domain.brand.model.ShopBrand;
 import com.greenlink.shopcore.domain.brand.port.ShopBrandRepository;
 import com.greenlink.shopcore.domain.customer.model.MemberAccount;
@@ -14,6 +16,8 @@ import com.greenlink.shopcore.domain.customer.model.MemberProfile;
 import com.greenlink.shopcore.domain.customer.model.ShopCustomer;
 import com.greenlink.shopcore.domain.customer.model.ShopCustomerType;
 import com.greenlink.shopcore.domain.customer.port.ShopCustomerRepository;
+import com.greenlink.shopcore.domain.order.port.ShopOrderRepository;
+import com.greenlink.shopcore.global.exception.ShopBusinessException;
 import com.greenlink.shopcore.global.exception.ShopErrorCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,6 +36,9 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -51,6 +58,8 @@ class CustomerAccountServiceTest {
     @Mock CustomerPasswordHasher passwordHasher;
     @Mock SignupRateLimiter rateLimiter;
     @Mock CustomerTokenIssuer tokenIssuer;
+    @Mock PhoneVerificationUseCase phoneVerification;
+    @Mock ShopOrderRepository orderRepository;
 
     CustomerAccountService service;
     ShopCustomer member;
@@ -59,7 +68,7 @@ class CustomerAccountServiceTest {
     void setUp() {
         Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
         service = new CustomerAccountService(new CustomerTokenResolver(brandRepository, customerRepository, clock),
-            customerRepository, passwordHasher, tokenIssuer, rateLimiter, clock);
+            customerRepository, passwordHasher, tokenIssuer, rateLimiter, phoneVerification, orderRepository, clock);
         given(brandRepository.findBySlug("ai-flower")).willReturn(Optional.of(ShopBrand.of(1L, 7L, "AI flower", "ai-flower", null)));
         given(rateLimiter.tryAcquire(any(), any())).willReturn(true);
         given(passwordHasher.matches("abcd1234", "hash")).willReturn(true);
@@ -224,5 +233,95 @@ class CustomerAccountServiceTest {
 
         assertThatThrownBy(() -> service.withdraw("ai-flower", TOKEN, "abcd1234", "1.1.1.1"))
             .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_RATE_LIMITED);
+    }
+
+    private static final String NEW_PHONE = "01098765432";
+
+    private ShopCustomer guestWithNewPhone(String memo) {
+        ShopCustomer guest = ShopCustomer.restore(40L, 1L, 7L, NEW_PHONE, "김민수", ShopCustomerType.GUEST, memo, 3L, "관리자",
+            JOINED, JOINED, NOW.minusDays(1));
+        given(customerRepository.findByBrandIdAndPhone(1L, NEW_PHONE)).willReturn(Optional.of(guest));
+        return guest;
+    }
+
+    @Test
+    void 새_번호에_기록이_없으면_번호만_바꾸고_지금_기기에_새_토큰을_준다() {
+        CustomerSession session = service.changePhone("ai-flower", TOKEN, "010-9876-5432", "verify", "abcd1234", "1.1.1.1");
+
+        assertThat(member.getPhone()).isEqualTo(NEW_PHONE);
+        assertThat(member.getAccount().getTokensRevokedAt()).isEqualTo(NOW);
+        assertThat(session.accessToken()).isEqualTo("new-token");
+        assertThat(session.member().phone()).isEqualTo(NEW_PHONE);
+        verify(phoneVerification).consume(1L, NEW_PHONE, "verify");
+        verify(customerRepository).savePhone(member);
+        verify(orderRepository, never()).moveToCustomer(anyLong(), anyLong(), anyLong());
+        // 이전 토큰은 끊긴다
+        assertThatThrownBy(() -> service.updateProfile("ai-flower", TOKEN,
+            new CustomerProfileUpdate("김민수", false, null, null, null, null, false)))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_UNAUTHORIZED);
+    }
+
+    @Test
+    void 새_번호의_비회원_기록은_주문을_옮기고_지운_뒤_번호를_바꾼다() {
+        ShopCustomer guest = guestWithNewPhone("전화 선호");
+
+        service.changePhone("ai-flower", TOKEN, NEW_PHONE, "verify", "abcd1234", "1.1.1.1");
+
+        var order = org.mockito.Mockito.inOrder(orderRepository, customerRepository);
+        order.verify(orderRepository).moveToCustomer(1L, 40L, 30L);
+        order.verify(customerRepository).deleteGuest(guest);
+        order.verify(customerRepository).savePhone(member);
+        assertThat(member.getPhone()).isEqualTo(NEW_PHONE);
+        assertThat(member.getMemo()).isEqualTo("전화 선호");
+        assertThat(member.getLastOrderAt()).isEqualTo(NOW.minusDays(1));
+    }
+
+    @Test
+    void 다른_회원이_쓰는_번호나_지금_번호면_거부한다() {
+        ShopCustomer other = ShopCustomer.restore(41L, 1L, 7L, NEW_PHONE, "이영희", ShopCustomerType.MEMBER, null, null, null,
+            null, JOINED, null).withAccount(new MemberAccount("other01", "hash", MemberProfile.EMPTY,
+            new MemberConsent("v1", "v1", JOINED, null, false, null), JOINED, 0, null));
+        given(customerRepository.findByBrandIdAndPhone(1L, NEW_PHONE)).willReturn(Optional.of(other));
+
+        assertThatThrownBy(() -> service.changePhone("ai-flower", TOKEN, NEW_PHONE, "verify", "abcd1234", "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_PHONE_IN_USE);
+        assertThatThrownBy(() -> service.changePhone("ai-flower", TOKEN, PHONE, "verify", "abcd1234", "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_PHONE_SAME);
+        verify(phoneVerification, never()).consume(any(), any(), any());
+        verify(customerRepository, never()).savePhone(any());
+        assertThat(member.getPhone()).isEqualTo(PHONE);
+    }
+
+    @Test
+    void 새_번호_인증이_없으면_가입_여부를_보기_전에_거부한다() {
+        doThrow(new ShopBusinessException(ShopErrorCode.PHONE_VERIFICATION_REQUIRED))
+            .when(phoneVerification).requireValid(1L, NEW_PHONE, "forged");
+
+        assertThatThrownBy(() -> service.changePhone("ai-flower", TOKEN, NEW_PHONE, "forged", "abcd1234", "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.PHONE_VERIFICATION_REQUIRED);
+        verify(customerRepository, never()).findByBrandIdAndPhone(anyLong(), anyString());
+    }
+
+    @Test
+    void 현재_비밀번호가_틀리면_실패_횟수를_남기고_바꾸지_않는다() {
+        guestWithNewPhone(null);
+
+        assertThatThrownBy(() -> service.changePhone("ai-flower", TOKEN, NEW_PHONE, "verify", "wrong", "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_PASSWORD_MISMATCH);
+        assertThat(member.getAccount().getFailedLoginCount()).isEqualTo(1);
+        verify(customerRepository).saveLoginState(member);
+        verify(orderRepository, never()).moveToCustomer(anyLong(), anyLong(), anyLong());
+        verify(phoneVerification, never()).consume(any(), any(), any());
+        assertThat(member.getPhone()).isEqualTo(PHONE);
+    }
+
+    @Test
+    void 카카오_전용_회원은_비밀번호_없이_바꾼다() {
+        kakaoOnly();
+
+        service.changePhone("ai-flower", TOKEN, NEW_PHONE, "verify", null, "1.1.1.1");
+
+        assertThat(member.getPhone()).isEqualTo(NEW_PHONE);
+        verify(customerRepository).savePhone(member);
     }
 }

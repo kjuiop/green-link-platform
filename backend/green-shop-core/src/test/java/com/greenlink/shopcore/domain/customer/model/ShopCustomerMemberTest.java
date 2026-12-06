@@ -78,4 +78,40 @@ class ShopCustomerMemberTest {
         assertThat(a.getLockedUntil()).isNull();
         assertThat(a.recordLoginSuccess()).isFalse();
     }
+
+    private static ShopCustomer withMemo(Long id, ShopCustomerType type, String memo, LocalDateTime lastOrderAt) {
+        return ShopCustomer.restore(id, 1L, 7L, "0101234567" + id, "김민수", type, memo, 3L, "관리자", NOW, NOW, lastOrderAt);
+    }
+
+    @Test
+    void 비회원을_합치면_메모를_이어_붙이고_최근_주문은_늦은_쪽() {
+        ShopCustomer member = withMemo(1L, ShopCustomerType.MEMBER, "VIP", NOW.minusDays(3));
+
+        member.absorbGuest(withMemo(2L, ShopCustomerType.GUEST, "전화 선호", NOW.minusDays(1)));
+
+        assertThat(member.getMemo()).isEqualTo("VIP\n\n" + ShopCustomer.MERGED_MEMO_HEADER + "\n전화 선호");
+        assertThat(member.getLastOrderAt()).isEqualTo(NOW.minusDays(1));
+    }
+
+    @Test
+    void 합친_메모가_최대_길이를_넘으면_자르고_한쪽만_있으면_그대로() {
+        ShopCustomer member = withMemo(1L, ShopCustomerType.MEMBER, "가".repeat(ShopCustomer.MEMO_MAX), NOW);
+        member.absorbGuest(withMemo(2L, ShopCustomerType.GUEST, "전화 선호", null));
+        assertThat(member.getMemo()).hasSize(ShopCustomer.MEMO_MAX);
+        assertThat(member.getLastOrderAt()).isEqualTo(NOW);
+
+        ShopCustomer empty = withMemo(3L, ShopCustomerType.MEMBER, null, null);
+        empty.absorbGuest(withMemo(4L, ShopCustomerType.GUEST, "전화 선호", NOW));
+        assertThat(empty.getMemo()).isEqualTo("전화 선호");
+        assertThat(empty.getMemoUpdatedByName()).isEqualTo("관리자");
+    }
+
+    @Test
+    void 회원끼리는_합치지_않고_비회원은_번호를_바꿀_수_없다() {
+        ShopCustomer member = withMemo(1L, ShopCustomerType.MEMBER, null, null);
+        assertThatThrownBy(() -> member.absorbGuest(withMemo(2L, ShopCustomerType.MEMBER, null, null)))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> withMemo(3L, ShopCustomerType.GUEST, null, null).changePhone("01099998888"))
+            .isInstanceOf(ShopBusinessException.class);
+    }
 }

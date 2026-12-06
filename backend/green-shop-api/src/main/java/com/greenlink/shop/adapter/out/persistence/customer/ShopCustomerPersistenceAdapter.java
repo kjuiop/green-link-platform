@@ -65,6 +65,20 @@ class ShopCustomerPersistenceAdapter implements ShopCustomerRepository {
     }
 
     @Override
+    public void savePhone(ShopCustomer customer) {
+        ShopCustomerJpaEntity entity = jpaRepository.findById(customer.getId()).orElseThrow();
+        entity.applyPhone(customer);
+        // 바로 반영해 번호 유니크 충돌을 여기서 드러낸다
+        jpaRepository.saveAndFlush(entity);
+    }
+
+    @Override
+    public void deleteGuest(ShopCustomer guest) {
+        jpaRepository.deleteById(guest.getId());
+        jpaRepository.flush();
+    }
+
+    @Override
     public void savePassword(ShopCustomer customer) {
         ShopCustomerJpaEntity entity = jpaRepository.findById(customer.getId()).orElseThrow();
         entity.applyPassword(customer);

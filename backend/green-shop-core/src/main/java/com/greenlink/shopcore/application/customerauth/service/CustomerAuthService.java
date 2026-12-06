@@ -45,7 +45,7 @@ public class CustomerAuthService implements CustomerAuthUseCase {
     private static final Pattern LOGIN_ID = Pattern.compile("^[a-z0-9]{4,20}$");
     private static final Pattern LETTER = Pattern.compile("[A-Za-z]");
     private static final Pattern DIGIT = Pattern.compile("\\d");
-    private static final Pattern PHONE = Pattern.compile("^01\\d{8,9}$");
+    static final Pattern PHONE = Pattern.compile("^01\\d{8,9}$");
     private static final Pattern VERSION = Pattern.compile("^[A-Za-z0-9.\\-]{1,20}$");
     private static final Pattern MMDD = Pattern.compile("^\\d{4}$");
     private static final Pattern YEAR = Pattern.compile("^\\d{4}$");

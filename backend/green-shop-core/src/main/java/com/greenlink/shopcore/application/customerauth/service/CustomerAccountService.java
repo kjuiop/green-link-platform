@@ -4,13 +4,16 @@ import com.greenlink.shopcore.application.auth.port.SignupRateLimiter;
 import com.greenlink.shopcore.application.auth.port.SignupRateLimiter.Bucket;
 import com.greenlink.shopcore.application.customerauth.dto.CustomerMember;
 import com.greenlink.shopcore.application.customerauth.dto.CustomerProfileUpdate;
+import com.greenlink.shopcore.application.customerauth.dto.CustomerSession;
 import com.greenlink.shopcore.application.customerauth.dto.CustomerToken;
 import com.greenlink.shopcore.application.customerauth.port.CustomerPasswordHasher;
 import com.greenlink.shopcore.application.customerauth.port.CustomerTokenIssuer;
 import com.greenlink.shopcore.application.customerauth.usecase.CustomerAccountUseCase;
+import com.greenlink.shopcore.application.phoneverification.usecase.PhoneVerificationUseCase;
 import com.greenlink.shopcore.domain.customer.model.MemberAccount;
 import com.greenlink.shopcore.domain.customer.model.ShopCustomer;
 import com.greenlink.shopcore.domain.customer.port.ShopCustomerRepository;
+import com.greenlink.shopcore.domain.order.port.ShopOrderRepository;
 import com.greenlink.shopcore.global.exception.ShopBusinessException;
 import com.greenlink.shopcore.global.exception.ShopErrorCode;
 import org.springframework.stereotype.Service;
@@ -18,8 +21,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.Optional;
 
-/** wreath 내 정보: 이름·선택 정보·광고 수신 수정, 비밀번호 변경, 탈퇴 */
+/** wreath 내 정보: 이름·선택 정보·광고 수신 수정, 비밀번호·휴대폰 번호 변경, 탈퇴 */
 @Service
 public class CustomerAccountService implements CustomerAccountUseCase {
 
@@ -28,13 +32,19 @@ public class CustomerAccountService implements CustomerAccountUseCase {
     private final CustomerPasswordHasher passwordHasher;
     private final CustomerTokenIssuer tokenIssuer;
     private final SignupRateLimiter rateLimiter;
+    private final PhoneVerificationUseCase phoneVerification;
+    private final ShopOrderRepository orderRepository;
     private final Clock clock;
 
+    @SuppressWarnings("java:S107")
     public CustomerAccountService(CustomerTokenResolver tokenResolver, ShopCustomerRepository customerRepository,
                                   CustomerPasswordHasher passwordHasher, CustomerTokenIssuer tokenIssuer,
-                                  SignupRateLimiter rateLimiter, Clock clock) {
+                                  SignupRateLimiter rateLimiter, PhoneVerificationUseCase phoneVerification,
+                                  ShopOrderRepository orderRepository, Clock clock) {
         this.tokenResolver = tokenResolver;
         this.customerRepository = customerRepository;
+        this.phoneVerification = phoneVerification;
+        this.orderRepository = orderRepository;
         this.passwordHasher = passwordHasher;
         this.tokenIssuer = tokenIssuer;
         this.rateLimiter = rateLimiter;
@@ -78,6 +88,45 @@ public class CustomerAccountService implements CustomerAccountUseCase {
         account.revokeTokens(LocalDateTime.now(clock));
         customerRepository.savePassword(member);
         return tokenIssuer.issueCustomer(member.getId(), member.getBrandId());
+    }
+
+    /**
+     * 새 번호 인증을 통과한 뒤에만 그 번호의 가입 여부를 알린다(번호 떠보기 방지).
+     * 현재 비밀번호가 틀리면 실패 횟수를 남기므로 업무 예외로는 되돌리지 않는다(그 전에는 저장한 것이 없다).
+     * 한 트랜잭션: 저장이 실패하면 주문 이동·비회원 삭제·인증 토큰 소진이 모두 되돌아간다.
+     */
+    @Override
+    @Transactional(noRollbackFor = ShopBusinessException.class)
+    public CustomerSession changePhone(String slug, CustomerToken token, String phone, String verificationToken,
+                                       String password, String clientKey) {
+        acquire(clientKey);
+        ShopCustomer member = tokenResolver.resolve(slug, token);
+        String digits = phone == null ? "" : phone.replaceAll("\\D", "");
+        if (!CustomerAuthService.PHONE.matcher(digits).matches()) {
+            throw new ShopBusinessException(ShopErrorCode.PHONE_VERIFICATION_REQUIRED);
+        }
+        if (digits.equals(member.getPhone())) {
+            throw new ShopBusinessException(ShopErrorCode.CUSTOMER_PHONE_SAME);
+        }
+        Long brandId = member.getBrandId();
+        phoneVerification.requireValid(brandId, digits, verificationToken);
+        if (member.getAccount().hasPassword()) {
+            verifyCurrent(member, password);
+        }
+        Optional<ShopCustomer> existing = customerRepository.findByBrandIdAndPhone(brandId, digits);
+        if (existing.isPresent() && existing.get().isMember()) {
+            throw new ShopBusinessException(ShopErrorCode.CUSTOMER_PHONE_IN_USE);
+        }
+        phoneVerification.consume(brandId, digits, verificationToken);
+        existing.ifPresent(guest -> {
+            orderRepository.moveToCustomer(brandId, guest.getId(), member.getId());
+            member.absorbGuest(guest);
+            customerRepository.deleteGuest(guest);
+        });
+        member.changePhone(digits);
+        member.getAccount().revokeTokens(LocalDateTime.now(clock));
+        customerRepository.savePhone(member);
+        return new CustomerSession(tokenIssuer.issueCustomer(member.getId(), brandId), CustomerMember.from(member));
     }
 
     @Override

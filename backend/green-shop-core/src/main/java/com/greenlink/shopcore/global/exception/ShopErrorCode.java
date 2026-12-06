@@ -113,6 +113,8 @@ public enum ShopErrorCode implements ErrorCode {
     CUSTOMER_KAKAO_ONLY(409, "SHOP_MEMBER_015", "카카오로 가입한 계정이에요. 카카오로 로그인해 주세요."),
     CUSTOMER_PROFILE_INVALID(400, "SHOP_MEMBER_016", "입력한 정보를 확인해 주세요."),
     CUSTOMER_PASSWORD_MISMATCH(401, "SHOP_MEMBER_017", "현재 비밀번호가 맞지 않아요."),
+    CUSTOMER_PHONE_SAME(400, "SHOP_MEMBER_018", "지금 쓰는 번호예요."),
+    CUSTOMER_PHONE_IN_USE(409, "SHOP_MEMBER_019", "이미 다른 계정에서 쓰는 번호예요."),
 
     VENDOR_REGION_INVALID(400, "SHOP_VENDOR_001", "지역을 확인해주세요. (시도 20자, 시군구 30자 이내)"),
 

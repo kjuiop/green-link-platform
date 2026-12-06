@@ -11,7 +11,8 @@ import {
   toProfilePayload,
   type OptionalProfile,
 } from '@/components/auth/OptionalProfileFields'
-import { ApiError, changePassword, updateMe, withdrawMember } from '@/lib/api/wreathApi'
+import { PhoneVerifyField } from '@/components/auth/PhoneVerifyField'
+import { ApiError, changePassword, changePhone, updateMe, withdrawMember } from '@/lib/api/wreathApi'
 import { useMember } from '@/lib/auth/authStore'
 import { PASSWORD_RULE, isValidPassword } from '@/lib/auth/credentials'
 import { useHydrated } from '@/lib/draft/draftStore'
@@ -30,7 +31,7 @@ function formatDate(iso: string): string {
   return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일`
 }
 
-/** 내 정보: 이름·선택 정보·광고 수신 수정, 비밀번호 변경, 회원 탈퇴 */
+/** 내 정보: 이름·선택 정보·광고 수신 수정, 휴대폰 번호·비밀번호 변경, 회원 탈퇴 */
 export default function AccountPage() {
   const hydrated = useHydrated()
   const member = useMember()
@@ -71,6 +72,7 @@ export default function AccountPage() {
           <>
             {/* 회원이 바뀌면(다른 계정 로그인) 입력 상태를 새로 만든다 */}
             <ProfileSection key={`profile-${member.id}`} member={member} />
+            <PhoneSection key={`phone-${member.id}`} member={member} />
             {member.hasPassword !== false && <PasswordSection key={`password-${member.id}`} />}
             <WithdrawSection key={`withdraw-${member.id}`} member={member} onDone={() => setWithdrawn(true)} />
           </>
@@ -127,9 +129,6 @@ function ProfileSection({ member }: { member: Member }) {
           <input value={member.nickname} readOnly className={`${inputClass} bg-gray-50`} />
         </Field>
       )}
-      <Field label="휴대폰 번호" hint="휴대폰 번호는 바꿀 수 없어요.">
-        <input value={member.phone ?? ''} readOnly className={`${inputClass} bg-gray-50`} />
-      </Field>
       <Field label="이름" error={!nameValid ? '이름을 입력해 주세요.' : undefined}>
         <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" className={inputClass} />
       </Field>
@@ -184,6 +183,120 @@ function ProfileSection({ member }: { member: Member }) {
         저장
       </button>
     </form>
+  )
+}
+
+function formatPhone(digits: string | null | undefined): string {
+  const m = digits?.match(/^(\d{3})(\d{3,4})(\d{4})$/)
+  return m ? `${m[1]}-${m[2]}-${m[3]}` : (digits ?? '')
+}
+
+function PhoneSection({ member }: { member: Member }) {
+  const [open, setOpen] = useState(false)
+  const [phone, setPhone] = useState('')
+  const [token, setToken] = useState<string | null>(null)
+  const [password, setPassword] = useState('')
+  const [touched, setTouched] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [done, setDone] = useState(false)
+  const needsPassword = member.hasPassword !== false
+
+  function reset() {
+    setPhone('')
+    setToken(null)
+    setPassword('')
+    setTouched(false)
+    setError(null)
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    setTouched(true)
+    if (!token || (needsPassword && !password) || saving) return
+    setSaving(true)
+    setError(null)
+    try {
+      await changePhone(phone, token, needsPassword ? password : null)
+      reset()
+      setOpen(false)
+      setDone(true)
+    } catch (err) {
+      setError(errorMessage(err, '휴대폰 번호를 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <section className="space-y-4 border-t border-gray-100 pt-8">
+      <h2 className="text-base font-semibold text-gray-900">휴대폰 번호</h2>
+      <div className="flex items-center gap-2">
+        <input value={formatPhone(member.phone)} readOnly aria-label="지금 휴대폰 번호" className={`${inputClass} bg-gray-50`} />
+        {!open && (
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(true)
+              setDone(false)
+            }}
+            className="shrink-0 rounded-xl border border-gray-300 px-4 py-3 text-sm font-semibold text-gray-700"
+          >
+            변경
+          </button>
+        )}
+      </div>
+      {done && (
+        <p role="status" className="text-sm text-brand-700">
+          휴대폰 번호를 바꿨어요. 다른 기기에서는 로그아웃돼요.
+        </p>
+      )}
+      {open && (
+        <form onSubmit={submit} className="space-y-4" noValidate>
+          <PhoneVerifyField
+            phone={phone}
+            onPhoneChange={setPhone}
+            token={token}
+            onTokenChange={setToken}
+            touched={touched}
+            hint="새 번호로 인증해 주세요. 이 번호로 한 비회원 주문은 내 주문으로 합쳐져요."
+          />
+          {needsPassword && (
+            <Field label="현재 비밀번호" error={touched && !password ? '현재 비밀번호를 입력해 주세요.' : undefined}>
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="current-password"
+                className={inputClass}
+              />
+            </Field>
+          )}
+          <p className="text-xs text-gray-500">번호를 바꾸면 다른 기기에서는 로그아웃돼요.</p>
+          {error && (
+            <p role="alert" className="text-sm text-red-600">
+              {error}
+            </p>
+          )}
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                reset()
+                setOpen(false)
+              }}
+              className="flex-1 rounded-xl border border-gray-300 py-3.5 text-base font-semibold text-gray-700"
+            >
+              취소
+            </button>
+            <button type="submit" disabled={saving} className={`${primaryButton} flex-1`}>
+              {saving && <Loader2 className="size-5 animate-spin" aria-hidden />}
+              번호 바꾸기
+            </button>
+          </div>
+        </form>
+      )}
+    </section>
   )
 }
 
