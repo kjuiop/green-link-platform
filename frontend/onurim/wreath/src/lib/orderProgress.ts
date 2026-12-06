@@ -84,11 +84,11 @@ const STATUS_SENTENCE: Record<OrderStatus, string> = {
   PAID: PROGRESS_SENTENCE.PAID,
   ORDERED: '꽃집에 전달됐어요',
   ORDER_FAILED: PROGRESS_SENTENCE.CHECKING,
-  RECEIVED: '접수됐어요',
 }
 
 export function progressSentence(order: Order): string {
-  return order.progress ? PROGRESS_SENTENCE[order.progress] : STATUS_SENTENCE[order.status]
+  // 탭에 남은 옛 사본(없어진 상태값)은 결제 대기 문장으로
+  return order.progress ? PROGRESS_SENTENCE[order.progress] : (STATUS_SENTENCE[order.status] ?? STATUS_SENTENCE.PAYMENT_PENDING)
 }
 
 /** 채팅 답 문구: "{장소} {행사} 화환(주문번호)은 {진행 문장}" + 시각 */

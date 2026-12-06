@@ -8,25 +8,31 @@ import { BottomBar } from '@/components/BottomBar'
 import { OrderSummary } from '@/components/OrderSummary'
 import { attachOrderToMember } from '@/lib/api/wreathApi'
 import { useMember } from '@/lib/auth/authStore'
+import { useMyOrdersState } from '@/lib/auth/myOrders'
 import { resetDraft, useHydrated, useOrders } from '@/lib/draft/draftStore'
 import { calcPoints, POINT_RATE } from '@/lib/points'
+import type { Order } from '@/types/wreath'
 
 export default function DonePage({ params }: { params: Promise<{ orderNo: string }> }) {
   const { orderNo } = use(params)
   const hydrated = useHydrated()
-  const order = useOrders().find((o) => o.orderNo === orderNo)
+  const local = useOrders().find((o) => o.orderNo === orderNo)
   const member = useMember()
+  // 이 탭 사본이 없으면(새 탭·다른 기기) 회원은 서버 회원 주문에서 찾는다
+  const mine = useMyOrdersState()
+  const order = local ?? mine.orders.find((o) => o.orderNo === orderNo)
+  const pendingPoints = order ? expectedPoints(order, !!member) : null
 
   // 이 화면에서 로그인하고 돌아오면 방금 한 주문을 회원 주문으로 표시한다(포인트 적립 안내)
   useEffect(() => {
-    if (member && order && order.memberId !== member.id) attachOrderToMember(order.orderNo, member)
-  }, [member, order])
+    if (member && local && local.memberId !== member.id) attachOrderToMember(local.orderNo, member)
+  }, [member, local])
 
   useEffect(() => {
     resetDraft()
   }, [])
 
-  if (!hydrated) {
+  if (!hydrated || (!local && mine.loading)) {
     return (
       <div className="flex flex-1 items-center justify-center py-20 text-gray-400">
         <Loader2 className="size-6 animate-spin" aria-label="불러오는 중" />
@@ -37,8 +43,12 @@ export default function DonePage({ params }: { params: Promise<{ orderNo: string
   if (!order) {
     return (
       <main className="flex flex-1 flex-col items-center justify-center gap-3 px-5 py-20 text-center">
-        <p className="text-sm text-gray-600">주문 내역을 찾을 수 없어요.</p>
-        <Link href="/lookup" className="text-sm font-semibold text-brand-700">
+        <p className="text-sm text-gray-600">
+          이 화면에서는 주문을 찾지 못했어요.
+          <br />
+          주문번호와 휴대폰 번호로 조회해 주세요.
+        </p>
+        <Link href={`/lookup?orderNo=${encodeURIComponent(orderNo)}`} className="text-sm font-semibold text-brand-700">
           주문 조회하기
         </Link>
       </main>
@@ -56,10 +66,10 @@ export default function DonePage({ params }: { params: Promise<{ orderNo: string
           </p>
         </div>
         <OrderSummary order={order} />
-        {order.earnedPoints !== undefined && (
+        {pendingPoints !== null && (
           <p className="flex items-center gap-2 rounded-2xl bg-gray-50 p-4 text-sm text-gray-700 lg:text-base">
             <Coins className="size-4 shrink-0 text-gray-500" aria-hidden />
-            배송이 끝나면 포인트 {order.earnedPoints.toLocaleString('ko-KR')}P가 적립돼요.
+            배송이 끝나면 포인트 {pendingPoints.toLocaleString('ko-KR')}P가 적립돼요.
           </p>
         )}
         {!member && (
@@ -73,7 +83,7 @@ export default function DonePage({ params }: { params: Promise<{ orderNo: string
           </section>
         )}
         <p className="text-xs text-gray-500 lg:text-sm">
-          주문번호와 휴대폰 번호로 언제든 주문 조회에서 확인할 수 있어요. (데모: 이 브라우저 탭에서만 유지돼요)
+          주문번호와 휴대폰 번호로 언제든 주문 조회에서 확인할 수 있어요.
         </p>
       </main>
       <BottomBar className="flex gap-2">
@@ -89,4 +99,13 @@ export default function DonePage({ params }: { params: Promise<{ orderNo: string
       </BottomBar>
     </>
   )
+}
+
+/** 회원 주문이고 아직 적립 전(결제 대기·결제·발주, 배송 완료·확인 중 아님)이면 적립 예정 포인트 */
+function expectedPoints(order: Order, signedIn: boolean): number | null {
+  if (!signedIn) return null
+  if (order.earnedPoints !== undefined) return order.earnedPoints
+  const open = order.status === 'PAYMENT_PENDING' || order.status === 'PAID' || order.status === 'ORDERED'
+  const finished = order.progress === 'DELIVERED' || order.progress === 'CHECKING' || order.progress === 'EXPIRED'
+  return open && !finished ? calcPoints(order.amount) : null
 }

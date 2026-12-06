@@ -8,7 +8,6 @@ const STATUS_LABEL: Record<OrderStatus, string> = {
   PAID: '결제 완료 · 꽃집에 전달 중',
   ORDERED: '꽃집에 전달됐어요',
   ORDER_FAILED: '확인 중이에요 (곧 연락드려요)',
-  RECEIVED: '접수',
 }
 
 /** 진행 단계 문구. 거절·취소·발주 실패는 내부 사정을 드러내지 않고 '확인 중' */
@@ -23,7 +22,7 @@ export const PROGRESS_LABEL: Record<OrderProgress, string> = {
 }
 
 export function orderStatusText(order: Order): string {
-  return order.progress ? PROGRESS_LABEL[order.progress] : STATUS_LABEL[order.status]
+  return order.progress ? PROGRESS_LABEL[order.progress] : (STATUS_LABEL[order.status] ?? STATUS_LABEL.PAYMENT_PENDING)
 }
 
 function Row({ label, value }: { label: string; value: string }) {
