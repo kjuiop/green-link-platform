@@ -12,6 +12,7 @@ import { businessNoExists, login, signup } from '@/lib/api/authApi'
 import { getSession, setSession } from '@/lib/session'
 import { markTokenFresh } from '@/lib/useTokenRefresh'
 import type { Session } from '@/types/auth'
+import { formatPhoneInput } from '@/lib/phone'
 
 type Lookup = 'idle' | 'checking' | 'new' | 'existing'
 type JoinRole = 'PARTNER_ADMIN' | 'BRAND_ADMIN'
@@ -166,8 +167,8 @@ export default function SignupPage() {
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="phone">연락처</Label>
-              <Input id="phone" type="tel" placeholder="010-0000-0000" autoComplete="tel" value={phone}
-                onChange={(e) => { setPhone(e.target.value); clearError() }} />
+              <Input id="phone" type="tel" inputMode="numeric" placeholder="010-0000-0000" autoComplete="tel" value={phone}
+                onChange={(e) => { setPhone(formatPhoneInput(e.target.value)); clearError() }} />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="email">이메일 (선택)</Label>
