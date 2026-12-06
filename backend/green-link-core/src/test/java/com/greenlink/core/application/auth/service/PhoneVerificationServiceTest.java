@@ -109,4 +109,47 @@ class PhoneVerificationServiceTest {
 
         verify(smsMessageRepository).save(any());
     }
+
+    @Test
+    void shop_인증_문자는_브랜드_이름으로_보내고_본인인증_이력을_남긴다() {
+        given(smsClient.send(any(), any(), any(), any(), any(), any(), any()))
+                .willReturn(new SmsResult(true, "msg-2", null));
+
+        service.sendShopVerification("AI flower", "01012345678", "123456");
+
+        ArgumentCaptor<String> text = ArgumentCaptor.forClass(String.class);
+        verify(smsClient).send(org.mockito.ArgumentMatchers.eq("01012345678"), text.capture(), any(), any(), any(), any(), any());
+        assertThat(text.getValue()).isEqualTo("[AI flower] 인증번호: 123456 (3분 이내 입력)");
+        assertThat(savedHistory().getType()).isEqualTo(SmsMessageType.PHONE_VERIFICATION);
+        org.mockito.Mockito.verifyNoInteractions(verificationRepository);
+    }
+
+    @Test
+    void shop_인증_문자는_브랜드_이름의_대괄호와_줄바꿈을_지운다() {
+        given(smsClient.send(any(), any(), any(), any(), any(), any(), any()))
+                .willReturn(new SmsResult(true, "msg-3", null));
+
+        service.sendShopVerification("[AI]\nflower", "01012345678", "123456");
+
+        ArgumentCaptor<String> text = ArgumentCaptor.forClass(String.class);
+        verify(smsClient).send(any(), text.capture(), any(), any(), any(), any(), any());
+        assertThat(text.getValue()).startsWith("[AIflower] 인증번호");
+    }
+
+    @Test
+    void shop_인증_문자는_형식이_틀리면_보내지_않는다() {
+        org.mockito.Mockito.reset(smsSettingsRepository, settings, smsClientFactory);
+
+        for (String[] bad : new String[][] {
+                {"", "01012345678", "123456"},
+                {"아주긴브랜드이름아주긴브랜드이름아주긴브랜드", "01012345678", "123456"},
+                {"AI flower", "0101234", "123456"},
+                {"AI flower", "01012345678", "12345a"},
+                {"AI flower", "01012345678", "아무 문구"}}) {
+            assertThatThrownBy(() -> service.sendShopVerification(bad[0], bad[1], bad[2]))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode").isEqualTo(AuthErrorCode.SHOP_VERIFICATION_SMS_INVALID);
+        }
+        org.mockito.Mockito.verifyNoInteractions(smsClient, smsMessageRepository);
+    }
 }

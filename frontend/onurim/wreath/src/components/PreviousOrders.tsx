@@ -4,7 +4,8 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ChevronRight } from 'lucide-react'
 import { getVendorProduct } from '@/lib/api/wreathApi'
-import { useMember, useMyOrders } from '@/lib/auth/authStore'
+import { useMember } from '@/lib/auth/authStore'
+import { useMyOrders } from '@/lib/auth/myOrders'
 import { setDraft } from '@/lib/draft/draftStore'
 import { emptyEvent } from '@/lib/event'
 import { formatPrice } from '@/lib/format'
@@ -29,7 +30,7 @@ export function PreviousOrders() {
     setPendingNo(order.orderNo)
     setFailedNo(null)
     try {
-      const found = await getVendorProduct(order.vendorId, order.productId)
+      const found = await getVendorProduct(order.vendorId, order.productId, order.event.sido, order.event.sigungu)
       if (!found) {
         setFailedNo(order.orderNo)
         return

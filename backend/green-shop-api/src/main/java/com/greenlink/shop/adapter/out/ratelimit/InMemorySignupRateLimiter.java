@@ -17,7 +17,23 @@ import java.util.function.LongSupplier;
 public class InMemorySignupRateLimiter implements SignupRateLimiter {
 
     private static final Duration WINDOW = Duration.ofHours(1);
-    private static final Map<Bucket, Integer> LIMITS = new EnumMap<>(Map.of(Bucket.SIGNUP, 5, Bucket.LOOKUP, 30, Bucket.PASSWORD_SETUP, 10));
+    private static final Map<Bucket, Integer> LIMITS = new EnumMap<>(Map.ofEntries(
+        Map.entry(Bucket.SIGNUP, 5), Map.entry(Bucket.LOOKUP, 30), Map.entry(Bucket.PASSWORD_SETUP, 10),
+        Map.entry(Bucket.ORDER_CREATE, 10), Map.entry(Bucket.ORDER_LOOKUP, 30),
+        // 공유 IP(통신사·장례식장 와이파이)를 고려해 넉넉히. 사람 단위 한도는 InMemoryAiUsageLimiter(AI 호출만).
+        Map.entry(Bucket.AI_READ, 300),
+        Map.entry(Bucket.AI_INTERPRET, 600),
+        // 대화 기록 저장(wreath 메시지 묶음). 한 주문 대화가 수십 번 보내도 넉넉하게.
+        Map.entry(Bucket.CONVERSATION_LOG, 1200),
+        // 장소 검색(카카오 로컬). 한 주문에 몇 번이면 충분
+        Map.entry(Bucket.PLACE_SEARCH, 300),
+        // 휴대폰 인증 문자(비용 발생). 번호별 한도(1분 간격·하루 10회)는 서비스에서 따로 본다
+        Map.entry(Bucket.PHONE_VERIFY_SEND, 20),
+        Map.entry(Bucket.PHONE_VERIFY_CONFIRM, 60),
+        // wreath 회원 가입·로그인(카카오 포함)·비밀번호 재설정
+        Map.entry(Bucket.CUSTOMER_SIGNUP, 10),
+        Map.entry(Bucket.CUSTOMER_LOGIN, 30),
+        Map.entry(Bucket.CUSTOMER_PASSWORD_RESET, 10)));
 
     private final ConcurrentHashMap<String, Deque<Long>> hits = new ConcurrentHashMap<>();
     private final LongSupplier nowMillis;

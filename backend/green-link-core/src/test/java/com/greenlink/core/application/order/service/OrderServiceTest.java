@@ -4,6 +4,7 @@ import com.greenlink.core.application.order.dto.CreateOrderCommand;
 import com.greenlink.core.application.order.dto.OrderAmountPreview;
 import com.greenlink.core.application.order.dto.OrderItemCommand;
 import com.greenlink.core.application.order.dto.OrderResult;
+import com.greenlink.core.application.order.dto.OrderSource;
 import com.greenlink.core.application.order.dto.PreviewOrderAmountCommand;
 import com.greenlink.core.application.order.dto.UpdateOrderCommand;
 import com.greenlink.core.application.orderhistory.usecase.RecordOrderHistoryUseCase;
@@ -159,6 +160,57 @@ class OrderServiceTest {
         assertThat(result.amount()).isEqualTo(190000L);
         assertThat(result.totalAmount()).isEqualTo(190000L);
         verify(orderItemRepository).replaceAll(any(), argThat(list -> list.size() == 2));
+    }
+
+    @Test
+    void createOrder_withSource_storesCustomerOrderIdAndCoupangOrderId() {
+        List<OrderItemCommand> items = List.of(new OrderItemCommand(null, "장미꽃다발", 50000L, 1));
+        CreateOrderCommand cmd = new CreateOrderCommand(
+                1L, null, null, null, 0, 0L, items,
+                null,
+                "2026-10-23", "FIXED", "14", "00", null,
+                "서울시 강남구", "101호", "생일", "그랜드볼룸", "A홀", null,
+                "축하합니다", "홍길동", null, "홍길동", "010-1234-5678",
+                "김영희", "010-9876-5432", true, true,
+                "SCHEDULED", "13", "00", null, null
+        );
+        stubPricer(0L, 50000L);
+        given(orderRepository.save(any(Order.class))).willAnswer(inv -> withId(inv.getArgument(0), 1L));
+        given(adminRepository.findById(anyLong())).willReturn(Optional.empty());
+        given(smsMessageRepository.findAllByOrderId(any())).willReturn(List.of());
+        given(referencePhotoRepository.countByOrderIds(any())).willReturn(Map.of());
+        given(receiptConfirmationRepository.findByOrderId(any())).willReturn(Optional.empty());
+        given(orderItemRepository.findAllByOrderId(any())).willReturn(List.of());
+
+        service.createOrder(cmd, new OrderSource(77L, 123456789L));
+
+        verify(orderRepository).save(argThat(o -> Long.valueOf(77L).equals(o.getCustomerOrderId())
+                && Long.valueOf(123456789L).equals(o.getCoupangOrderId())));
+    }
+
+    @Test
+    void createOrder_withoutSource_leavesSourceEmpty() {
+        List<OrderItemCommand> items = List.of(new OrderItemCommand(null, "장미꽃다발", 50000L, 1));
+        CreateOrderCommand cmd = new CreateOrderCommand(
+                1L, null, null, null, 0, 0L, items,
+                null,
+                "2026-10-23", "FIXED", "14", "00", null,
+                "서울시 강남구", "101호", "생일", "그랜드볼룸", "A홀", null,
+                "축하합니다", "홍길동", null, "홍길동", "010-1234-5678",
+                "김영희", "010-9876-5432", true, true,
+                "SCHEDULED", "13", "00", null, null
+        );
+        stubPricer(0L, 50000L);
+        given(orderRepository.save(any(Order.class))).willAnswer(inv -> withId(inv.getArgument(0), 1L));
+        given(adminRepository.findById(anyLong())).willReturn(Optional.empty());
+        given(smsMessageRepository.findAllByOrderId(any())).willReturn(List.of());
+        given(referencePhotoRepository.countByOrderIds(any())).willReturn(Map.of());
+        given(receiptConfirmationRepository.findByOrderId(any())).willReturn(Optional.empty());
+        given(orderItemRepository.findAllByOrderId(any())).willReturn(List.of());
+
+        service.createOrder(cmd);
+
+        verify(orderRepository).save(argThat(o -> o.getCustomerOrderId() == null && o.getCoupangOrderId() == null));
     }
 
     @Test

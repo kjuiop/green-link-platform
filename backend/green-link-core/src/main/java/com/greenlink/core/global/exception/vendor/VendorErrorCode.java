@@ -10,7 +10,8 @@ public enum VendorErrorCode implements ErrorCode {
     VENDOR_ALREADY_DELETED(400, "VENDOR_004", "이미 삭제된 업체입니다."),
     DOCUMENT_REQUIRED(400, "VENDOR_005", "사업자 사본과 통장 사본을 모두 첨부해주세요."),
     DOCUMENT_INVALID_TYPE(400, "VENDOR_006", "이미지(JPG, PNG, WEBP, GIF, HEIC) 또는 PDF 파일만 첨부할 수 있습니다."),
-    DOCUMENT_TOO_LARGE(400, "VENDOR_007", "서류 파일은 10MB 이하만 첨부할 수 있습니다.");
+    DOCUMENT_TOO_LARGE(400, "VENDOR_007", "서류 파일은 10MB 이하만 첨부할 수 있습니다."),
+    DOCUMENT_TYPE_UNSUPPORTED(400, "VENDOR_008", "지원하지 않는 서류 종류입니다.");
 
     private final int status;
     private final String code;

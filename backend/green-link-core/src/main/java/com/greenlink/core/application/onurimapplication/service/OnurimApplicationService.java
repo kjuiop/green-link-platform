@@ -10,6 +10,8 @@ import com.greenlink.core.domain.company.model.Company;
 import com.greenlink.core.domain.company.model.CompanyRegion;
 import com.greenlink.core.domain.company.model.CompanyType;
 import com.greenlink.core.domain.company.port.CompanyRepository;
+import com.greenlink.core.domain.companyfeature.model.CompanyFeature;
+import com.greenlink.core.domain.companyfeature.port.CompanyFeatureRepository;
 import com.greenlink.core.domain.onurimapplication.model.OnurimApplication;
 import com.greenlink.core.domain.onurimapplication.model.OnurimApplicationInfo;
 import com.greenlink.core.domain.onurimapplication.model.OnurimApplicationStatus;
@@ -38,13 +40,16 @@ public class OnurimApplicationService implements ApplyOnurimUseCase, ManageOnuri
     private final OnurimApplicationRepository applicationRepository;
     private final CompanyRepository companyRepository;
     private final AdminRepository adminRepository;
+    private final CompanyFeatureRepository featureRepository;
 
     public OnurimApplicationService(OnurimApplicationRepository applicationRepository,
                                     CompanyRepository companyRepository,
-                                    AdminRepository adminRepository) {
+                                    AdminRepository adminRepository,
+                                    CompanyFeatureRepository featureRepository) {
         this.applicationRepository = applicationRepository;
         this.companyRepository = companyRepository;
         this.adminRepository = adminRepository;
+        this.featureRepository = featureRepository;
     }
 
     @Override
@@ -182,6 +187,12 @@ public class OnurimApplicationService implements ApplyOnurimUseCase, ManageOnuri
             companyRepository.saveRegions(company.getId(), info.regions().stream()
                 .map(r -> CompanyRegion.of(company.getId(), r.sido(), r.sigungu()))
                 .toList());
+        }
+
+        // 온우림 이용 신청은 shop-admin 에서만 들어온다(shop 회사). 발주사·수발주사로 승인하면 shop 대리 발주를 함께 켠다
+        // — 따로 켜지 않으면 shop 주문이 온우림 발주에서 막힌다. 슈퍼관리자는 기능 관리에서 끌 수 있다.
+        if (CompanyFeature.SHOP_ORDER.isAllowedFor(type)) {
+            featureRepository.upsert(company.getId(), CompanyFeature.SHOP_ORDER, true);
         }
 
         applicant.enableOnurim();

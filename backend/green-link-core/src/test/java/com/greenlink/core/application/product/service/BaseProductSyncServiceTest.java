@@ -12,6 +12,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -28,7 +29,7 @@ class BaseProductSyncServiceTest {
     @InjectMocks BaseProductSyncService service;
 
     private BaseProduct base(long id) {
-        return BaseProduct.of(id, "상품" + id, 1000L * id, null, null, (int) id, ProductCategory.MEMORIAL);
+        return BaseProduct.of(id, "상품" + id, 1000L * id, null, null, (int) id, ProductCategory.MEMORIAL, false, null);
     }
 
     @Test
@@ -43,6 +44,28 @@ class BaseProductSyncServiceTest {
         verify(productRepository).saveAll(captor.capture());
         assertThat(captor.getValue()).extracting(Product::getBaseProductId).containsExactly(1L, 3L);
         assertThat(captor.getValue()).allSatisfy(p -> assertThat(p.getCompanyId()).isEqualTo(10L));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void 삭제된_복사본은_새로_만들지_않고_값을_유지한_채_복구한다() {
+        given(baseProductRepository.findAll()).willReturn(List.of(base(1), base(2)));
+        given(productRepository.findBaseProductIdsByCompanyId(10L)).willReturn(List.of(2L));
+        Product deleted = Product.of(100L, 10L, 1L, "수주사가 바꾼 이름", 77000, "메모", null, 0, false,
+                ProductCategory.MEMORIAL, true, LocalDateTime.of(2026, 12, 1, 9, 0));
+        given(productRepository.findDeletedBaseCopiesByCompanyId(10L)).willReturn(List.of(deleted));
+
+        service.syncBaseProducts(10L);
+
+        ArgumentCaptor<List<Product>> captor = ArgumentCaptor.forClass(List.class);
+        verify(productRepository).saveAll(captor.capture());
+        assertThat(captor.getValue()).hasSize(1);
+        Product restored = captor.getValue().get(0);
+        assertThat(restored.getId()).isEqualTo(100L);
+        assertThat(restored.isDeleted()).isFalse();
+        assertThat(restored.getDeletedAt()).isNull();
+        assertThat(restored.getName()).isEqualTo("수주사가 바꾼 이름");
+        assertThat(restored.getPrice()).isEqualTo(77000);
     }
 
     @Test

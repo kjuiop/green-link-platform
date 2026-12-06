@@ -1,13 +1,15 @@
 'use client'
 
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { Loader2, SearchX } from 'lucide-react'
 import { StepHeader } from '@/components/Header'
 import { Field, inputClass } from '@/components/Field'
 import { MyOrderList } from '@/components/MyOrderList'
 import { OrderSummary } from '@/components/OrderSummary'
 import { lookupOrder } from '@/lib/api/wreathApi'
-import { useMember } from '@/lib/auth/authStore'
+import { useMyOrders } from '@/lib/auth/myOrders'
+import { rememberOrder } from '@/lib/orderProgress'
 import { formatPhoneInput, isValidPhone } from '@/lib/format'
 import type { Order } from '@/types/wreath'
 
@@ -19,8 +21,18 @@ type Result =
   | { status: 'found'; order: Order }
 
 export default function LookupPage() {
-  const member = useMember()
-  const [orderNo, setOrderNo] = useState('')
+  return (
+    <Suspense>
+      <LookupView />
+    </Suspense>
+  )
+}
+
+/** 주문 완료 화면에서 넘어오면 주문번호를 미리 채운다(?orderNo=) */
+function LookupView() {
+  const initialOrderNo = (useSearchParams().get('orderNo') ?? '').slice(0, 30)
+  const myOrderCount = useMyOrders().length
+  const [orderNo, setOrderNo] = useState(initialOrderNo)
   const [phone, setPhone] = useState('')
   const [result, setResult] = useState<Result>({ status: 'idle' })
 
@@ -31,6 +43,7 @@ export default function LookupPage() {
     setResult({ status: 'loading' })
     try {
       const order = await lookupOrder(orderNo, phone)
+      if (order) rememberOrder(order.orderNo, phone, order)
       setResult(order ? { status: 'found', order } : { status: 'notFound' })
     } catch {
       setResult({ status: 'error' })
@@ -41,15 +54,15 @@ export default function LookupPage() {
     <>
       <StepHeader title="주문 조회" backHref="/" />
       <main className="flex-1 space-y-5 px-5 py-6 lg:space-y-6 lg:py-8">
-        <MyOrderList />
+        <MyOrderList fresh={result.status === 'found' ? result.order : null} />
         <p className="text-sm text-gray-500 lg:text-base">
-          {member ? '다른 주문은 ' : ''}주문할 때 입력한 휴대폰 번호와 주문번호로 확인할 수 있어요.
+          {myOrderCount > 0 ? '다른 주문은 ' : ''}주문할 때 입력한 휴대폰 번호와 주문번호로 확인할 수 있어요.
         </p>
         <Field label="주문번호">
           <input
             value={orderNo}
             onChange={(e) => setOrderNo(e.target.value)}
-            placeholder="예) W2611290001"
+            placeholder="예) S-20261204-ABC234"
             autoCapitalize="characters"
             className={inputClass}
           />

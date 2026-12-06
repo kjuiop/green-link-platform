@@ -7,6 +7,7 @@ import com.greenlink.core.application.product.usecase.ManageBaseProductsUseCase;
 import com.greenlink.core.domain.company.model.CompanyType;
 import com.greenlink.core.domain.company.port.CompanyRepository;
 import com.greenlink.core.domain.product.model.BaseProduct;
+import com.greenlink.core.domain.product.model.ProductClassification;
 import com.greenlink.core.domain.product.model.Product;
 import com.greenlink.core.domain.product.port.BaseProductRepository;
 import com.greenlink.core.domain.product.port.ProductRepository;
@@ -16,6 +17,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
@@ -48,7 +50,7 @@ public class BaseProductService implements ManageBaseProductsUseCase {
     @Transactional
     public BaseProductResult createBaseProduct(ProductCommand cmd) {
         BaseProduct saved = baseProductRepository.save(
-                BaseProduct.create(cmd.name(), cmd.price(), cmd.memo(), cmd.sortOrder(), cmd.category()));
+                BaseProduct.create(cmd.name(), cmd.price(), cmd.memo(), cmd.sortOrder(), cmd.category(), cmd.sizeClass()));
         List<Product> copies = companyRepository.findAllByTypeIn(List.of(CompanyType.VENDOR, CompanyType.BOTH))
                 .stream()
                 .map(c -> Product.copyOf(c.getId(), saved))
@@ -62,7 +64,7 @@ public class BaseProductService implements ManageBaseProductsUseCase {
     public BaseProductResult updateBaseProduct(Long id, ProductCommand cmd) {
         BaseProduct base = baseProductRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(ProductErrorCode.BASE_PRODUCT_NOT_FOUND));
-        base.update(cmd.name(), cmd.price(), cmd.memo(), cmd.sortOrder(), cmd.category());
+        base.update(cmd.name(), cmd.price(), cmd.memo(), cmd.sortOrder(), cmd.category(), cmd.sizeClass());
         BaseProduct saved = baseProductRepository.save(base);
         List<Product> copies = productRepository.findAllByBaseProductId(id);
         copies.forEach(c -> c.applyBaseUpdate(saved));
@@ -73,15 +75,21 @@ public class BaseProductService implements ManageBaseProductsUseCase {
     @Override
     @Transactional
     public void deleteBaseProduct(Long id) {
-        if (baseProductRepository.findById(id).isEmpty()) {
-            throw new BusinessException(ProductErrorCode.BASE_PRODUCT_NOT_FOUND);
-        }
-        productRepository.deleteAllByBaseProductId(id);
-        baseProductRepository.delete(id);
+        BaseProduct base = baseProductRepository.findById(id)
+                .orElseThrow(() -> new BusinessException(ProductErrorCode.BASE_PRODUCT_NOT_FOUND));
+        LocalDateTime now = LocalDateTime.now();
+        List<Product> copies = productRepository.findAllByBaseProductId(id);
+        copies.forEach(c -> c.softDelete(now));
+        productRepository.saveAll(copies);
+        base.softDelete(now);
+        baseProductRepository.save(base);
     }
 
     private BaseProductResult toResult(BaseProduct p) {
         return new BaseProductResult(p.getId(), p.getName(), p.getPrice(), p.getMemo(), p.getCreatedAt(), p.getSortOrder(),
-                p.getCategory() != null ? p.getCategory().name() : null);
+                p.getCategory() != null ? p.getCategory().name() : null,
+                p.getSizeClass() != null ? p.getSizeClass().name() : null,
+                ProductClassification.priceBand(p.getCategory(), p.getPrice()),
+                ProductClassification.priceCeiling(p.getCategory(), p.getPrice()));
     }
 }

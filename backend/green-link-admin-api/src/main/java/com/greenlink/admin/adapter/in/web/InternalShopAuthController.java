@@ -11,6 +11,7 @@ import com.greenlink.admin.adapter.in.web.dto.ShopPasswordSetupRequest;
 import com.greenlink.admin.adapter.in.web.dto.ShopRoleChangeRequest;
 import com.greenlink.admin.adapter.in.web.dto.ShopSignupRequest;
 import com.greenlink.admin.adapter.in.web.dto.VerifyShopAccountRequest;
+import com.greenlink.admin.security.InternalSecretVerifier;
 import com.greenlink.core.application.auth.dto.AccountSummary;
 import com.greenlink.core.application.auth.dto.CompanySummary;
 import com.greenlink.core.application.auth.dto.ShopSignupResult;
@@ -24,10 +25,7 @@ import com.greenlink.core.application.vendor.dto.SignupDocument;
 import com.greenlink.core.application.auth.usecase.ShopManagedAccountUseCase;
 import com.greenlink.core.application.auth.usecase.ShopSignupUseCase;
 import com.greenlink.core.application.auth.usecase.VerifyAdminAccountUseCase;
-import com.greenlink.core.global.exception.BusinessException;
-import com.greenlink.core.global.exception.auth.AuthErrorCode;
 import jakarta.validation.Valid;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -35,8 +33,6 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.List;
 import java.util.Map;
 
@@ -52,7 +48,7 @@ public class InternalShopAuthController {
     private final ShopManagedAccountUseCase managedAccountUseCase;
     private final ApplyOnurimUseCase onurimApplicationUseCase;
     private final ApplyOnurimWithDocumentsUseCase onurimWithDocumentsUseCase;
-    private final byte[] internalSecret;
+    private final InternalSecretVerifier secretVerifier;
 
     public InternalShopAuthController(VerifyAdminAccountUseCase useCase,
                                       ShopSignupUseCase signupUseCase,
@@ -60,14 +56,14 @@ public class InternalShopAuthController {
                                       ShopManagedAccountUseCase managedAccountUseCase,
                                       ApplyOnurimUseCase onurimApplicationUseCase,
                                       ApplyOnurimWithDocumentsUseCase onurimWithDocumentsUseCase,
-                                      @Value("${shop.internal.secret:}") String internalSecret) {
+                                      InternalSecretVerifier secretVerifier) {
         this.useCase = useCase;
         this.signupUseCase = signupUseCase;
         this.accessUseCase = accessUseCase;
         this.managedAccountUseCase = managedAccountUseCase;
         this.onurimApplicationUseCase = onurimApplicationUseCase;
         this.onurimWithDocumentsUseCase = onurimWithDocumentsUseCase;
-        this.internalSecret = internalSecret.getBytes(StandardCharsets.UTF_8);
+        this.secretVerifier = secretVerifier;
     }
 
     @PostMapping("/verify")
@@ -196,9 +192,6 @@ public class InternalShopAuthController {
     }
 
     private void requireSecret(String provided) {
-        if (internalSecret.length == 0 || provided == null
-                || !MessageDigest.isEqual(internalSecret, provided.getBytes(StandardCharsets.UTF_8))) {
-            throw new BusinessException(AuthErrorCode.INTERNAL_ACCESS_DENIED);
-        }
+        secretVerifier.require(provided);
     }
 }

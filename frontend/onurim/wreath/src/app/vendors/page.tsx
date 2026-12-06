@@ -15,11 +15,13 @@ import { defaultCategory } from '@/lib/categories'
 import { draftStore, patchDraft, useDraft } from '@/lib/draft/draftStore'
 import { formatPrice } from '@/lib/format'
 import { applyIntent } from '@/lib/preferenceParser'
+import { logMessages } from '@/lib/conversationLog'
 import {
   GUIDE_TEXT,
   NO_ALTERNATIVE_TEXT,
   NO_MORE_TEXT,
   NO_RECOMMENDATION_TEXT,
+  anyStats,
   copula,
   euro,
   findChosenVendor,
@@ -108,6 +110,15 @@ function VendorChatView({ draft }: { draft: ReadyDraft }) {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
   }, [messageCount, busy])
 
+  // 대화 기록: 저장된 대화(sessionStorage)를 다시 열면 이미 보낸 것으로 보고, 새로 붙은 메시지만 보낸다
+  const loggedRef = useRef(messageCount)
+  useEffect(() => {
+    const messages = chat?.messages ?? []
+    if (messages.length <= loggedRef.current) return
+    logMessages('VENDOR', messages.slice(loggedRef.current).map(toLogged))
+    loggedRef.current = messages.length
+  }, [chat])
+
   function select(vendor: Vendor, product: Product) {
     patchDraft({ vendor: { id: vendor.id, name: vendor.name, phone: vendor.phone }, product })
   }
@@ -192,11 +203,12 @@ function VendorChatView({ draft }: { draft: ReadyDraft }) {
   const canNext = !!selectedVendor && !!selectedProduct
   const preference = chat?.preference
   const lastRecommendationId = chat?.messages.findLast((m) => m.topId)?.id
+  const withStats = anyStats(vendors ?? [])
 
   return (
     <>
       <StepHeader title="꽃집 추천" backHref={event.source === 'REGION' ? '/region' : '/confirm'} step={2} />
-      {preference && <ConditionBar event={event} preference={preference} />}
+      {preference && <ConditionBar event={event} preference={preference} withStats={withStats} />}
 
       <main className="flex-1 space-y-4 px-5 py-5 lg:space-y-6 lg:py-8">
         {(loading || (vendors && !chat)) && <ThinkingBubble />}
@@ -241,7 +253,7 @@ function VendorChatView({ draft }: { draft: ReadyDraft }) {
 
       <div className="sticky bottom-0 border-t border-gray-100 bg-white p-4 lg:border-t-0 lg:px-5 lg:pb-6">
         <div className="lg:rounded-3xl lg:border lg:border-gray-200 lg:p-4 lg:shadow-md">
-          {preference && <SuggestionChips chips={suggestionChips(preference, !!lastRecommendationId)} disabled={busy} onSend={(text) => void send(text)} />}
+          {preference && <SuggestionChips chips={suggestionChips(preference, !!lastRecommendationId, withStats)} disabled={busy} onSend={(text) => void send(text)} />}
           <form onSubmit={submit} className="flex items-center gap-2">
             <input
               value={input}
@@ -282,4 +294,10 @@ function VendorChatView({ draft }: { draft: ReadyDraft }) {
 
 export default function VendorsPage() {
   return <DraftGate need="region">{(draft) => <VendorChatView draft={draft} />}</DraftGate>
+}
+
+/** 추천 근거·다른 선택지까지 한 줄 기록으로 남긴다(무엇을 보여 줬는지 되짚기 위해). */
+function toLogged(m: VendorChatMessage): { role: 'ai' | 'user'; text: string } {
+  const extra = [...(m.lines ?? []), ...(m.notes ?? []), ...(m.alternatives ?? []).map((a) => `[${a.tag}] ${a.line}`)]
+  return { role: m.role, text: [m.text, ...extra].join('\n') }
 }

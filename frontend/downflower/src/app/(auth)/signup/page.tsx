@@ -17,6 +17,7 @@ const CAPABILITY_OPTIONS = [
   { value: 'FLOWER',      label: '꽃' },
   { value: 'INDOOR',      label: '관엽' },
   { value: 'RICE_WREATH', label: '쌀화환' },
+  { value: 'BONSAI',      label: '분재' },
 ]
 
 const TERMS_VENDOR = `제1조 (목적)

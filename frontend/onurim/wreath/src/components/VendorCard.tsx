@@ -5,7 +5,7 @@ import { Flower2, Phone, TriangleAlert } from 'lucide-react'
 import { PhotoTile } from '@/components/PhotoTile'
 import { VendorPhotoGallery } from '@/components/VendorPhotoGallery'
 import { formatPrice } from '@/lib/format'
-import { URGENT_LEAD_HOURS, isRated } from '@/lib/vendorRecommend'
+import { URGENT_LEAD_HOURS, hasVendorStats, isRated } from '@/lib/vendorRecommend'
 import type { Product, Vendor } from '@/types/wreath'
 
 const THUMB_COUNT = 4
@@ -21,8 +21,10 @@ interface VendorCardProps {
 
 const badge = 'rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700'
 
+/** 배송 기록이 아직 없는 꽃집(지금 실제 데이터 전부)은 배지를 그리지 않는다. */
 function StatBadges({ vendor }: { vendor: Vendor }) {
   const { totalDeliveries, onTimeRate, avgAcceptMinutes, accuracyRate, minLeadHours } = vendor.stats
+  if (!hasVendorStats(vendor)) return null
   return (
     <ul className="mt-3 flex flex-wrap gap-1.5">
       {isRated(vendor) ? (
@@ -37,9 +39,11 @@ function StatBadges({ vendor }: { vendor: Vendor }) {
           평가 부족 · 신규 꽃집
         </li>
       )}
-      <li className={minLeadHours <= URGENT_LEAD_HOURS ? 'rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-800' : badge}>
-        {minLeadHours <= URGENT_LEAD_HOURS ? '긴급 가능 · ' : ''}최소 {minLeadHours}시간 전 주문
-      </li>
+      {minLeadHours !== null && (
+        <li className={minLeadHours <= URGENT_LEAD_HOURS ? 'rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-800' : badge}>
+          {minLeadHours <= URGENT_LEAD_HOURS ? '긴급 가능 · ' : ''}최소 {minLeadHours}시간 전 주문
+        </li>
+      )}
     </ul>
   )
 }
@@ -47,9 +51,7 @@ function StatBadges({ vendor }: { vendor: Vendor }) {
 function RecentPhotos({ vendor }: { vendor: Vendor }) {
   const [openIndex, setOpenIndex] = useState<number | null>(null)
   const photos = vendor.recentPhotos
-  if (photos.length === 0) {
-    return <p className="mt-3 text-xs text-gray-400">아직 배송 사진이 없어요.</p>
-  }
+  if (photos.length === 0) return null
   const shown = photos.slice(0, THUMB_COUNT)
   const rest = photos.length - THUMB_COUNT
 
@@ -99,10 +101,12 @@ export function VendorCard({ vendor, products, selectedProductId, onSelect, tag,
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-base font-bold">{vendor.name}</h2>
-          <p className="mt-0.5 flex items-center gap-1 text-xs text-gray-500">
-            <Phone className="size-3" aria-hidden />
-            {vendor.phone}
-          </p>
+          {vendor.phone && (
+            <p className="mt-0.5 flex items-center gap-1 text-xs text-gray-500">
+              <Phone className="size-3" aria-hidden />
+              {vendor.phone}
+            </p>
+          )}
         </div>
         <p className="shrink-0 text-sm text-gray-500">
           <span className="font-semibold text-gray-900">{formatPrice(vendor.minPrice)}</span>부터
@@ -114,9 +118,13 @@ export function VendorCard({ vendor, products, selectedProductId, onSelect, tag,
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
           <span>
             일정이 촉박해요. 이 꽃집은 최소 {vendor.stats.minLeadHours}시간 전 주문이 필요해요.{' '}
-            <a href={`tel:${vendor.phone}`} className="font-semibold underline">
-              전화로 확인해 주세요
-            </a>
+            {vendor.phone ? (
+              <a href={`tel:${vendor.phone}`} className="font-semibold underline">
+                전화로 확인해 주세요
+              </a>
+            ) : (
+              '주문 전에 꽃집에 확인해 주세요.'
+            )}
           </span>
         </p>
       )}

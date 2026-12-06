@@ -30,7 +30,10 @@ public class ShopJwtAuthenticationFilter extends OncePerRequestFilter {
                                     FilterChain filterChain) throws ServletException, IOException {
         String header = request.getHeader("Authorization");
         if (header != null && header.startsWith(BEARER)) {
-            jwtProvider.parse(header.substring(BEARER.length())).ifPresent(principal -> {
+            String token = header.substring(BEARER.length());
+            jwtProvider.parseCustomer(token).ifPresent(customer -> SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(customer, null, List.of(new SimpleGrantedAuthority("SCOPE_CUSTOMER")))));
+            jwtProvider.parse(token).ifPresent(principal -> {
                 List<GrantedAuthority> authorities = new ArrayList<>();
                 authorities.add(new SimpleGrantedAuthority(
                     principal.scope() == TokenScope.FULL ? "SCOPE_FULL" : "SCOPE_LIMITED"));

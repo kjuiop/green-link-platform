@@ -1,14 +1,17 @@
 'use client'
 
-import { useState } from 'react'
-import { CalendarDays, Loader2, Send } from 'lucide-react'
+import Link from 'next/link'
+import { useEffect, useState } from 'react'
+import { CalendarDays, Loader2, MapPin, Send } from 'lucide-react'
 import { KakaoLoginButton } from '@/components/auth/KakaoLoginButton'
+import { PrivacyLink } from '@/components/layout/LegalFooter'
 import { Chips, inputClass } from '@/components/Field'
 import { RegionPicker } from '@/components/RegionPicker'
-import { interpretAnswer } from '@/lib/api/wreathApi'
+import { interpretAnswer, searchPlaces } from '@/lib/api/wreathApi'
 import { EVENT_KINDS } from '@/lib/event'
+import { NOTICE_ACK_LABEL } from '@/lib/privacyNotice'
 import { formatPhoneInput, formatScheduledAt, isValidPhone } from '@/lib/format'
-import type { EventKind, Member, ScheduleCandidate } from '@/types/wreath'
+import type { EventKind, PlaceOption, ScheduleCandidate } from '@/types/wreath'
 
 const primaryButton =
   'flex size-11 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white disabled:bg-gray-300'
@@ -62,16 +65,40 @@ export function TextAnswer({
   )
 }
 
-export function LoginAnswer({ onLoggedIn, onGuest }: { onLoggedIn: (member: Member) => void; onGuest: () => void }) {
+/** 로그인하면 채팅으로 돌아오고, 채팅이 회원 정보로 보내는 분을 채운다 */
+export function LoginAnswer({ onGuest }: { onGuest: () => void }) {
   return (
     <div className="space-y-2">
-      <KakaoLoginButton onLoggedIn={onLoggedIn} label="카카오로 로그인" className="w-full" />
+      <KakaoLoginButton returnTo="/chat" label="카카오로 간편 로그인" className="w-full" />
+      <Link
+        href="/login?returnTo=%2Fchat"
+        className="flex w-full items-center justify-center rounded-xl border border-gray-300 py-3 text-sm font-medium text-gray-700"
+      >
+        아이디로 로그인
+      </Link>
       <button
         type="button"
         onClick={onGuest}
         className="w-full rounded-xl border border-gray-300 py-3 text-sm font-medium text-gray-700"
       >
         아니요, 직접 입력할게요
+      </button>
+    </div>
+  )
+}
+
+export function NoticeAnswer({ onAck }: { onAck: () => void }) {
+  return (
+    <div className="space-y-2">
+      <p className="text-right text-xs">
+        <PrivacyLink />
+      </p>
+      <button
+        type="button"
+        onClick={onAck}
+        className="w-full rounded-xl bg-gray-900 py-3 text-sm font-semibold text-white"
+      >
+        {NOTICE_ACK_LABEL}
       </button>
     </div>
   )
@@ -105,6 +132,64 @@ export function PhoneAnswer({ onSubmit }: { onSubmit: (phone: string) => void })
   )
 }
 
+/**
+ * 장소 이름으로 찾은 주소 후보를 보여 주고, 고르면 주소·지역을 채운다.
+ * 검색을 기다리지 않도록 지역 선택은 처음부터 함께 보여 준다(후보가 없거나 틀리면 그대로 고르면 된다).
+ */
+export function PlaceAnswer({
+  venueName,
+  onPick,
+  onRegion,
+}: {
+  venueName: string
+  onPick: (place: PlaceOption) => void
+  onRegion: (sido: string, sigungu: string) => void
+}) {
+  const [places, setPlaces] = useState<PlaceOption[] | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    searchPlaces(venueName).then((found) => {
+      if (alive) setPlaces(found)
+    })
+    return () => {
+      alive = false
+    }
+  }, [venueName])
+
+  return (
+    <div className="space-y-3">
+      {places === null && (
+        <p className="flex items-center gap-1.5 text-xs text-gray-500">
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          장소를 찾고 있어요
+        </p>
+      )}
+      {places && places.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-xs font-medium text-gray-600">이 장소인가요?</p>
+          {places.map((place) => (
+            <button
+              key={`${place.name}-${place.address}`}
+              type="button"
+              onClick={() => onPick(place)}
+              className="flex w-full items-start gap-2 rounded-xl border border-gray-200 bg-white p-3 text-left hover:border-brand-500"
+            >
+              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-gray-900">{place.name}</span>
+                <span className="block text-xs text-gray-500">{place.roadAddress || place.address}</span>
+              </span>
+            </button>
+          ))}
+          <p className="pt-1 text-xs text-gray-500">목록에 없으면 지역을 직접 골라 주세요.</p>
+        </div>
+      )}
+      <RegionAnswer onSubmit={onRegion} />
+    </div>
+  )
+}
+
 export function RegionAnswer({ onSubmit }: { onSubmit: (sido: string, sigungu: string) => void }) {
   const [region, setRegion] = useState({ sido: '', sigungu: '' })
   const ready = !!region.sido && !!region.sigungu
@@ -129,12 +214,13 @@ export function RegionAnswer({ onSubmit }: { onSubmit: (sido: string, sigungu: s
 }
 
 interface ScheduleAnswerProps {
+  eventKind: EventKind
   candidates: ScheduleCandidate[]
   onPickCandidate: (candidate: ScheduleCandidate) => void
   onSubmit: (value: string, typed: string, interpreted: boolean) => void
 }
 
-export function ScheduleAnswer({ candidates, onPickCandidate, onSubmit }: ScheduleAnswerProps) {
+export function ScheduleAnswer({ eventKind, candidates, onPickCandidate, onSubmit }: ScheduleAnswerProps) {
   const [mode, setMode] = useState<'sentence' | 'calendar'>('sentence')
   const [sentence, setSentence] = useState('')
   const [picked, setPicked] = useState('')
@@ -147,7 +233,7 @@ export function ScheduleAnswer({ candidates, onPickCandidate, onSubmit }: Schedu
     setPending(true)
     setFailed(false)
     try {
-      const value = await interpretAnswer('scheduledAt', text)
+      const value = await interpretAnswer('scheduledAt', text, { eventKind, candidates })
       if (value) onSubmit(value, text, true)
       else setFailed(true)
     } finally {

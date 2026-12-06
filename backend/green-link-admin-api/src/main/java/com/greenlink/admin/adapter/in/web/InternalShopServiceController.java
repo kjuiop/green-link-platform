@@ -1,0 +1,102 @@
+package com.greenlink.admin.adapter.in.web;
+
+import com.greenlink.admin.adapter.in.web.dto.ShopServiceOrderRequest;
+import com.greenlink.admin.security.InternalSecretVerifier;
+import com.greenlink.core.application.shopservice.dto.ShopCatalogProductPage;
+import com.greenlink.core.application.shopservice.dto.ShopCatalogVendorResult;
+import com.greenlink.core.application.shopservice.dto.ShopOrderResult;
+import com.greenlink.core.application.shopservice.dto.ShopOrderStatusResult;
+import com.greenlink.core.application.shopservice.dto.ShopProductResult;
+import com.greenlink.core.application.shopservice.dto.ShopVendorResult;
+import com.greenlink.core.application.shopservice.usecase.GetShopCatalogSnapshotUseCase;
+import com.greenlink.core.application.shopservice.usecase.GetShopCatalogUseCase;
+import com.greenlink.core.application.shopservice.usecase.GetShopOrderStatusUseCase;
+import com.greenlink.core.application.shopservice.usecase.PlaceShopOrderUseCase;
+import com.greenlink.core.application.shopservice.usecase.SendShopVerificationSmsUseCase;
+import com.greenlink.admin.adapter.in.web.dto.ShopVerificationSmsRequest;
+import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+/** shop(green-shop-api)이 서버 간 호출로 쓰는 카탈로그·발주·상태 조회 API. */
+@RestController
+@RequestMapping("/internal/shop")
+public class InternalShopServiceController {
+
+    private static final String SECRET_HEADER = "X-Internal-Secret";
+
+    private final InternalSecretVerifier secretVerifier;
+    private final GetShopCatalogUseCase catalogUseCase;
+    private final GetShopCatalogSnapshotUseCase snapshotUseCase;
+    private final PlaceShopOrderUseCase placeOrderUseCase;
+    private final GetShopOrderStatusUseCase statusUseCase;
+    private final SendShopVerificationSmsUseCase verificationSmsUseCase;
+
+    public InternalShopServiceController(InternalSecretVerifier secretVerifier,
+                                         GetShopCatalogUseCase catalogUseCase,
+                                         GetShopCatalogSnapshotUseCase snapshotUseCase,
+                                         PlaceShopOrderUseCase placeOrderUseCase,
+                                         GetShopOrderStatusUseCase statusUseCase,
+                                         SendShopVerificationSmsUseCase verificationSmsUseCase) {
+        this.secretVerifier = secretVerifier;
+        this.catalogUseCase = catalogUseCase;
+        this.snapshotUseCase = snapshotUseCase;
+        this.placeOrderUseCase = placeOrderUseCase;
+        this.statusUseCase = statusUseCase;
+        this.verificationSmsUseCase = verificationSmsUseCase;
+    }
+
+    @GetMapping("/vendors")
+    public List<ShopVendorResult> vendors(@RequestHeader(value = SECRET_HEADER, required = false) String secret,
+                                          @RequestParam(required = false) String sido,
+                                          @RequestParam(required = false) String sigungu) {
+        secretVerifier.require(secret);
+        return catalogUseCase.getVendors(sido, sigungu);
+    }
+
+    @GetMapping("/vendors/{companyId}/products")
+    public List<ShopProductResult> products(@RequestHeader(value = SECRET_HEADER, required = false) String secret,
+                                            @PathVariable Long companyId) {
+        secretVerifier.require(secret);
+        return catalogUseCase.getProducts(companyId);
+    }
+
+    @GetMapping("/catalog/vendors")
+    public List<ShopCatalogVendorResult> catalogVendors(
+            @RequestHeader(value = SECRET_HEADER, required = false) String secret) {
+        secretVerifier.require(secret);
+        return snapshotUseCase.getVendors();
+    }
+
+    @GetMapping("/catalog/products")
+    public ShopCatalogProductPage catalogProducts(
+            @RequestHeader(value = SECRET_HEADER, required = false) String secret,
+            @RequestParam(defaultValue = "0") long afterId,
+            @RequestParam(defaultValue = "200") int size) {
+        secretVerifier.require(secret);
+        return snapshotUseCase.getProducts(afterId, size);
+    }
+
+    @PostMapping("/orders")
+    public ShopOrderResult placeOrder(@RequestHeader(value = SECRET_HEADER, required = false) String secret,
+                                      @RequestBody @Valid ShopServiceOrderRequest req) {
+        secretVerifier.require(secret);
+        return placeOrderUseCase.place(req.toCommand());
+    }
+
+    @GetMapping("/orders/{externalRef}")
+    public ShopOrderStatusResult orderStatus(@RequestHeader(value = SECRET_HEADER, required = false) String secret,
+                                             @PathVariable String externalRef) {
+        secretVerifier.require(secret);
+        return statusUseCase.getStatus(externalRef);
+    }
+
+    /** shop 고객 휴대폰 인증 문자 발송(정해진 문구만). */
+    @PostMapping("/verification-sms")
+    public void sendVerificationSms(@RequestHeader(value = SECRET_HEADER, required = false) String secret,
+                                    @RequestBody ShopVerificationSmsRequest req) {
+        secretVerifier.require(secret);
+        verificationSmsUseCase.sendShopVerification(req.brandName(), req.phone(), req.code());
+    }
+}

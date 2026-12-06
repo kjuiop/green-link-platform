@@ -1,6 +1,7 @@
 package com.greenlink.admin.adapter.in.web;
 
 import com.greenlink.admin.global.exception.GlobalExceptionHandler;
+import com.greenlink.admin.security.InternalSecretVerifier;
 import com.greenlink.core.application.auth.dto.AccountSummary;
 import com.greenlink.core.application.auth.dto.CompanySummary;
 import com.greenlink.core.application.auth.dto.ShopSignupCommand;
@@ -68,7 +69,7 @@ class InternalShopAuthControllerTest {
     private final ApplyOnurimWithDocumentsUseCase onurimWithDocsUseCase = mock(ApplyOnurimWithDocumentsUseCase.class);
 
     private MockMvc mvc(String secret) {
-        return MockMvcBuilders.standaloneSetup(new InternalShopAuthController(useCase, signupUseCase, accessUseCase, managedUseCase, onurimUseCase, onurimWithDocsUseCase, secret))
+        return MockMvcBuilders.standaloneSetup(new InternalShopAuthController(useCase, signupUseCase, accessUseCase, managedUseCase, onurimUseCase, onurimWithDocsUseCase, new InternalSecretVerifier(secret)))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }

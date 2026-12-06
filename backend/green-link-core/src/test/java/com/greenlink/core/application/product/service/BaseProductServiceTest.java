@@ -46,7 +46,7 @@ class BaseProductServiceTest {
     @SuppressWarnings("unchecked")
     void 기본_상품_생성_시_수주_가능_회사마다_복사본이_생긴다() {
         given(baseProductRepository.save(any(BaseProduct.class)))
-                .willReturn(BaseProduct.of(5L, "근조화환", 50000, null, null, 1, ProductCategory.MEMORIAL));
+                .willReturn(BaseProduct.of(5L, "근조화환", 50000, null, null, 1, ProductCategory.MEMORIAL, false, null));
         given(companyRepository.findAllByTypeIn(List.of(CompanyType.VENDOR, CompanyType.BOTH)))
                 .willReturn(List.of(company(1L, CompanyType.VENDOR), company(2L, CompanyType.BOTH)));
 
@@ -63,10 +63,27 @@ class BaseProductServiceTest {
     }
 
     @Test
+    void 관엽_기본_상품은_크기_분류를_저장하고_결과에_담는다() {
+        given(baseProductRepository.save(any(BaseProduct.class))).willAnswer(inv -> inv.getArgument(0));
+        given(companyRepository.findAllByTypeIn(List.of(CompanyType.VENDOR, CompanyType.BOTH))).willReturn(List.of());
+
+        var created = service.createBaseProduct(new ProductCommand("뱅갈고무나무(150~160CM)", 80000, null, 1,
+                ProductCategory.INDOOR, com.greenlink.core.domain.product.model.ProductSize.LARGE));
+        assertThat(created.sizeClass()).isEqualTo("LARGE");
+
+        BaseProduct base = BaseProduct.of(5L, "고무나무", 50000, null, null, 1, ProductCategory.INDOOR, false, null);
+        given(baseProductRepository.findById(5L)).willReturn(Optional.of(base));
+        given(productRepository.findAllByBaseProductId(5L)).willReturn(List.of());
+        var updated = service.updateBaseProduct(5L, new ProductCommand("고무나무", 50000, null, 1,
+                ProductCategory.INDOOR, com.greenlink.core.domain.product.model.ProductSize.MEDIUM));
+        assertThat(updated.sizeClass()).isEqualTo("MEDIUM");
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void 기본_상품_수정은_복사본에_가격을_전파하지_않는다() {
-        BaseProduct base = BaseProduct.of(5L, "근조화환", 50000, null, null, 1, ProductCategory.MEMORIAL);
-        Product copy = Product.of(100L, 1L, 5L, "근조화환", 50000, null, null, 1, true, ProductCategory.MEMORIAL);
+        BaseProduct base = BaseProduct.of(5L, "근조화환", 50000, null, null, 1, ProductCategory.MEMORIAL, false, null);
+        Product copy = Product.of(100L, 1L, 5L, "근조화환", 50000, null, null, 1, true, ProductCategory.MEMORIAL, false, null);
         given(baseProductRepository.findById(5L)).willReturn(Optional.of(base));
         given(baseProductRepository.save(any(BaseProduct.class)))
                 .willAnswer(inv -> inv.getArgument(0));
@@ -83,14 +100,25 @@ class BaseProductServiceTest {
     }
 
     @Test
-    void 기본_상품_삭제_시_복사본을_먼저_삭제한다() {
+    @SuppressWarnings("unchecked")
+    void 기본_상품_삭제_시_복사본까지_소프트_삭제한다() {
         given(baseProductRepository.findById(5L))
-                .willReturn(Optional.of(BaseProduct.of(5L, "근조화환", 50000, null, null, 1, ProductCategory.MEMORIAL)));
+                .willReturn(Optional.of(BaseProduct.of(5L, "근조화환", 50000, null, null, 1, ProductCategory.MEMORIAL, false, null)));
+        Product copy = Product.of(100L, 1L, 5L, "근조화환", 50000, null, null, 1, true, ProductCategory.MEMORIAL, false, null);
+        given(productRepository.findAllByBaseProductId(5L)).willReturn(List.of(copy));
 
         service.deleteBaseProduct(5L);
 
-        verify(productRepository).deleteAllByBaseProductId(5L);
-        verify(baseProductRepository).delete(5L);
+        ArgumentCaptor<List<Product>> copies = ArgumentCaptor.forClass(List.class);
+        verify(productRepository).saveAll(copies.capture());
+        assertThat(copies.getValue()).allSatisfy(p -> {
+            assertThat(p.isDeleted()).isTrue();
+            assertThat(p.getDeletedAt()).isNotNull();
+        });
+        ArgumentCaptor<BaseProduct> base = ArgumentCaptor.forClass(BaseProduct.class);
+        verify(baseProductRepository).save(base.capture());
+        assertThat(base.getValue().isDeleted()).isTrue();
+        assertThat(base.getValue().getDeletedAt()).isNotNull();
     }
 
     @Test
@@ -100,6 +128,7 @@ class BaseProductServiceTest {
         assertThatThrownBy(() -> service.deleteBaseProduct(9L))
                 .isInstanceOfSatisfying(BusinessException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo(ProductErrorCode.BASE_PRODUCT_NOT_FOUND));
-        verify(productRepository, never()).deleteAllByBaseProductId(any());
+        verify(baseProductRepository, never()).save(any());
+        verify(productRepository, never()).saveAll(any());
     }
 }

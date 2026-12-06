@@ -4,6 +4,7 @@ import java.util.List;
 
 public record VendorResult(
     Long id,
+    Long companyId,
     String companyName,
     String businessNo,
     String faxNumber,

@@ -1,5 +1,7 @@
 import { Product, ProductRequest, VendorProduct, VendorSearchParams, VendorSearchResult } from '@/types/product'
 import type { ProductCategory } from '@/lib/constants/productCategory'
+import type { ProductSize } from '@/lib/constants/productSize'
+import type { PriceBand } from '@/lib/constants/priceBand'
 import { PageResult } from '@/types/page'
 import { authHeaders, fetchWithAuth } from './fetchWithAuth'
 
@@ -11,6 +13,9 @@ type BackendProduct = {
   createdAt: string
   sortOrder: number
   category: ProductCategory | null
+  sizeClass?: ProductSize | null
+  priceBand?: PriceBand | null
+  priceCeiling?: number | null
 }
 
 type BackendVendorProduct = BackendProduct & {
@@ -28,6 +33,9 @@ function toFrontend(p: BackendProduct): Product {
     createdAt: p.createdAt ?? '',
     sortOrder: p.sortOrder ?? 0,
     category: p.category ?? null,
+    sizeClass: p.sizeClass ?? null,
+    priceBand: p.priceBand ?? null,
+    priceCeiling: p.priceCeiling ?? null,
   }
 }
 
@@ -43,6 +51,9 @@ function toVendorProduct(p: BackendVendorProduct): VendorProduct {
     basePrice: p.basePrice ?? null,
     createdAt: p.createdAt ?? '',
     category: p.category ?? null,
+    sizeClass: p.sizeClass ?? null,
+    priceBand: p.priceBand ?? null,
+    priceCeiling: p.priceCeiling ?? null,
   }
 }
 
@@ -52,7 +63,14 @@ async function errorMessage(res: Response, fallback: string): Promise<string> {
 }
 
 function body(req: ProductRequest): string {
-  return JSON.stringify({ name: req.name, price: req.price, memo: req.memo, sortOrder: req.sortOrder, category: req.category })
+  return JSON.stringify({
+    name: req.name,
+    price: req.price,
+    memo: req.memo,
+    sortOrder: req.sortOrder,
+    category: req.category,
+    sizeClass: req.sizeClass ?? null,
+  })
 }
 
 // 발주 폼용 전체 목록 (기본상품)
@@ -67,6 +85,9 @@ export async function fetchAllProducts(): Promise<Product[]> {
 export async function searchVendorsByProduct(params: VendorSearchParams): Promise<VendorSearchResult[]> {
   const qs = new URLSearchParams()
   if (params.category) qs.set('category', params.category)
+  if (params.sizeClass) qs.set('sizeClass', params.sizeClass)
+  if (params.priceBand) qs.set('priceBand', params.priceBand)
+  if (params.priceCeiling) qs.set('priceCeiling', String(params.priceCeiling))
   if (params.baseProductId) qs.set('baseProductId', params.baseProductId)
   if (params.keyword?.trim()) qs.set('keyword', params.keyword.trim())
   if (params.sido) qs.set('sido', params.sido)
