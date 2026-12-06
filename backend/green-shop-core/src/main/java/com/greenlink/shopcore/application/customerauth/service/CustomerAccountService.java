@@ -2,6 +2,7 @@ package com.greenlink.shopcore.application.customerauth.service;
 
 import com.greenlink.shopcore.application.auth.port.SignupRateLimiter;
 import com.greenlink.shopcore.application.auth.port.SignupRateLimiter.Bucket;
+import com.greenlink.shopcore.application.point.service.ShopPointLedger;
 import com.greenlink.shopcore.application.customerauth.dto.CustomerMember;
 import com.greenlink.shopcore.application.customerauth.dto.CustomerProfileUpdate;
 import com.greenlink.shopcore.application.customerauth.dto.CustomerSession;
@@ -27,6 +28,8 @@ import java.util.Optional;
 @Service
 public class CustomerAccountService implements CustomerAccountUseCase {
 
+    static final String WITHDRAW_REASON = "회원 탈퇴";
+
     private final CustomerTokenResolver tokenResolver;
     private final ShopCustomerRepository customerRepository;
     private final CustomerPasswordHasher passwordHasher;
@@ -34,17 +37,19 @@ public class CustomerAccountService implements CustomerAccountUseCase {
     private final SignupRateLimiter rateLimiter;
     private final PhoneVerificationUseCase phoneVerification;
     private final ShopOrderRepository orderRepository;
+    private final ShopPointLedger pointLedger;
     private final Clock clock;
 
     @SuppressWarnings("java:S107")
     public CustomerAccountService(CustomerTokenResolver tokenResolver, ShopCustomerRepository customerRepository,
                                   CustomerPasswordHasher passwordHasher, CustomerTokenIssuer tokenIssuer,
                                   SignupRateLimiter rateLimiter, PhoneVerificationUseCase phoneVerification,
-                                  ShopOrderRepository orderRepository, Clock clock) {
+                                  ShopOrderRepository orderRepository, ShopPointLedger pointLedger, Clock clock) {
         this.tokenResolver = tokenResolver;
         this.customerRepository = customerRepository;
         this.phoneVerification = phoneVerification;
         this.orderRepository = orderRepository;
+        this.pointLedger = pointLedger;
         this.passwordHasher = passwordHasher;
         this.tokenIssuer = tokenIssuer;
         this.rateLimiter = rateLimiter;
@@ -120,6 +125,7 @@ public class CustomerAccountService implements CustomerAccountUseCase {
         phoneVerification.consume(brandId, digits, verificationToken);
         existing.ifPresent(guest -> {
             orderRepository.moveToCustomer(brandId, guest.getId(), member.getId());
+            pointLedger.mergeGuest(brandId, guest.getId(), member.getId());
             member.absorbGuest(guest);
             customerRepository.deleteGuest(guest);
         });
@@ -137,7 +143,9 @@ public class CustomerAccountService implements CustomerAccountUseCase {
         if (member.getAccount().hasPassword()) {
             verifyCurrent(member, password);
         }
-        member.withdraw(LocalDateTime.now(clock));
+        LocalDateTime now = LocalDateTime.now(clock);
+        pointLedger.expireAll(member, WITHDRAW_REASON, now);
+        member.withdraw(now);
         customerRepository.saveWithdrawal(member);
     }
 

@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { CustomerConversations } from '@/components/customers/CustomerConversations'
+import { CustomerPoints } from '@/components/customers/CustomerPoints'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -418,6 +419,15 @@ function CustomersView() {
                   )}
                   {detail.withdrawnAt && <InfoRow label="탈퇴 이력">{dateTime(detail.withdrawnAt)}</InfoRow>}
                 </dl>
+
+                {brandId !== null && (
+                  <CustomerPoints
+                    key={`points-${detail.id}`}
+                    brandId={brandId}
+                    customerId={detail.id}
+                    member={detail.type === 'MEMBER'}
+                  />
+                )}
 
                 <section className="space-y-2">
                   <label htmlFor="customer-memo" className="text-sm font-medium">메모</label>

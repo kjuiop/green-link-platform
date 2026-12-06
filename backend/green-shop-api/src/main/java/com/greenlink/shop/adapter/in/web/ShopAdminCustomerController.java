@@ -1,5 +1,8 @@
 package com.greenlink.shop.adapter.in.web;
 
+import com.greenlink.shop.adapter.in.web.dto.AdjustPointRequest;
+import com.greenlink.shop.adapter.in.web.dto.PointSummaryResponse;
+import com.greenlink.shopcore.application.point.usecase.ShopPointManagementUseCase;
 import com.greenlink.shop.adapter.in.web.dto.AdminCustomerDetailResponse;
 import com.greenlink.shop.adapter.in.web.dto.AdminCustomerListResponse;
 import com.greenlink.shop.adapter.in.web.dto.UpdateCustomerMemoRequest;
@@ -10,6 +13,7 @@ import jakarta.validation.Valid;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -25,10 +29,13 @@ import java.time.LocalDateTime;
 public class ShopAdminCustomerController {
 
     private final ShopCustomerManagementUseCase customerUseCase;
+    private final ShopPointManagementUseCase pointUseCase;
     private final Clock clock;
 
-    public ShopAdminCustomerController(ShopCustomerManagementUseCase customerUseCase, Clock clock) {
+    public ShopAdminCustomerController(ShopCustomerManagementUseCase customerUseCase,
+                                       ShopPointManagementUseCase pointUseCase, Clock clock) {
         this.customerUseCase = customerUseCase;
+        this.pointUseCase = pointUseCase;
         this.clock = clock;
     }
 
@@ -57,5 +64,20 @@ public class ShopAdminCustomerController {
         return AdminCustomerDetailResponse.from(
             customerUseCase.updateMemo(principal.toActor(), brandId, customerId, request.memo()),
             LocalDateTime.now(clock));
+    }
+
+    @GetMapping("/{customerId}/points")
+    public PointSummaryResponse points(@PathVariable Long brandId, @PathVariable Long customerId,
+                                       @AuthenticationPrincipal ShopPrincipal principal) {
+        return PointSummaryResponse.forAdmin(pointUseCase.history(principal.toActor(), brandId, customerId));
+    }
+
+    /** 지급(+)·차감(−), 사유 필수, 회원만 */
+    @PostMapping("/{customerId}/points/adjust")
+    public PointSummaryResponse adjustPoints(@PathVariable Long brandId, @PathVariable Long customerId,
+                                             @Valid @RequestBody AdjustPointRequest request,
+                                             @AuthenticationPrincipal ShopPrincipal principal) {
+        return PointSummaryResponse.forAdmin(
+            pointUseCase.adjust(principal.toActor(), brandId, customerId, request.amount(), request.reason()));
     }
 }

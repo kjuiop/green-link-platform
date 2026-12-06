@@ -416,7 +416,7 @@ function WithdrawSection({ member, onDone }: { member: Member; onDone: () => voi
       <h2 className="text-base font-semibold text-gray-900">회원 탈퇴</h2>
       <ul className="list-disc space-y-1 rounded-xl bg-gray-50 p-4 pl-8 text-sm text-gray-700">
         <li>아이디·비밀번호, 동의 기록, 선택 정보를 바로 지워요.</li>
-        <li>적립 예정 포인트는 사라지고 되살릴 수 없어요.</li>
+        <li>남은 포인트와 적립 예정 포인트는 사라지고 되살릴 수 없어요.</li>
         <li>주문 기록은 전자상거래법에 따라 정해진 기간 동안 보관하고, 주문번호와 휴대폰 번호로 조회할 수 있어요.</li>
         <li>같은 휴대폰 번호로 다시 가입하면 이전 주문을 다시 볼 수 있어요.</li>
       </ul>

@@ -33,11 +33,14 @@ public class ShopOrderProgressService implements ShopOrderProgressUseCase {
 
     private final ShopOrderRepository orderRepository;
     private final OnurimOrderGateway gateway;
+    private final ShopOrderProgressApplier applier;
     private final Clock clock;
 
-    public ShopOrderProgressService(ShopOrderRepository orderRepository, OnurimOrderGateway gateway, Clock clock) {
+    public ShopOrderProgressService(ShopOrderRepository orderRepository, OnurimOrderGateway gateway,
+                                    ShopOrderProgressApplier applier, Clock clock) {
         this.orderRepository = orderRepository;
         this.gateway = gateway;
+        this.applier = applier;
         this.clock = clock;
     }
 
@@ -82,9 +85,7 @@ public class ShopOrderProgressService implements ShopOrderProgressUseCase {
         }
         OnurimOrderGateway.Status s = found.get();
         OnurimProgress latest = new OnurimProgress(s.status(), s.acceptedAt(), s.completedAt(), now());
-        orderRepository.findById(order.getId())
-            .filter(o -> o.applyProgress(latest))
-            .ifPresent(orderRepository::save);
+        applier.apply(order.getId(), latest);
     }
 
     private LocalDateTime now() {

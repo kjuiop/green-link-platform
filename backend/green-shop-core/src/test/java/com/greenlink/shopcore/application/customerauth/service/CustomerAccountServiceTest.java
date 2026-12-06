@@ -1,5 +1,6 @@
 package com.greenlink.shopcore.application.customerauth.service;
 
+import com.greenlink.shopcore.application.point.service.ShopPointLedger;
 import com.greenlink.shopcore.application.auth.port.SignupRateLimiter;
 import com.greenlink.shopcore.application.customerauth.dto.CustomerMember;
 import com.greenlink.shopcore.application.customerauth.dto.CustomerProfileUpdate;
@@ -60,6 +61,7 @@ class CustomerAccountServiceTest {
     @Mock CustomerTokenIssuer tokenIssuer;
     @Mock PhoneVerificationUseCase phoneVerification;
     @Mock ShopOrderRepository orderRepository;
+    @Mock ShopPointLedger pointLedger;
 
     CustomerAccountService service;
     ShopCustomer member;
@@ -68,7 +70,7 @@ class CustomerAccountServiceTest {
     void setUp() {
         Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
         service = new CustomerAccountService(new CustomerTokenResolver(brandRepository, customerRepository, clock),
-            customerRepository, passwordHasher, tokenIssuer, rateLimiter, phoneVerification, orderRepository, clock);
+            customerRepository, passwordHasher, tokenIssuer, rateLimiter, phoneVerification, orderRepository, pointLedger, clock);
         given(brandRepository.findBySlug("ai-flower")).willReturn(Optional.of(ShopBrand.of(1L, 7L, "AI flower", "ai-flower", null)));
         given(rateLimiter.tryAcquire(any(), any())).willReturn(true);
         given(passwordHasher.matches("abcd1234", "hash")).willReturn(true);
@@ -200,6 +202,9 @@ class CustomerAccountServiceTest {
         assertThat(saved.getValue().getAccount()).isNull();
         assertThat(saved.getValue().getWithdrawnAt()).isEqualTo(NOW);
         assertThat(saved.getValue().getPhone()).isEqualTo(PHONE);
+        var inOrder = org.mockito.Mockito.inOrder(pointLedger, customerRepository);
+        inOrder.verify(pointLedger).expireAll(member, CustomerAccountService.WITHDRAW_REASON, NOW);
+        inOrder.verify(customerRepository).saveWithdrawal(member);
     }
 
     @Test
@@ -207,6 +212,7 @@ class CustomerAccountServiceTest {
         assertThatThrownBy(() -> service.withdraw("ai-flower", TOKEN, null, "1.1.1.1"))
             .extracting("errorCode").isEqualTo(ShopErrorCode.CUSTOMER_PASSWORD_MISMATCH);
         verify(customerRepository, never()).saveWithdrawal(any());
+        verify(pointLedger, never()).expireAll(any(), any(), any());
     }
 
     @Test
@@ -270,6 +276,7 @@ class CustomerAccountServiceTest {
         var order = org.mockito.Mockito.inOrder(orderRepository, customerRepository);
         order.verify(orderRepository).moveToCustomer(1L, 40L, 30L);
         order.verify(customerRepository).deleteGuest(guest);
+        verify(pointLedger).mergeGuest(1L, 40L, 30L);
         order.verify(customerRepository).savePhone(member);
         assertThat(member.getPhone()).isEqualTo(NEW_PHONE);
         assertThat(member.getMemo()).isEqualTo("전화 선호");

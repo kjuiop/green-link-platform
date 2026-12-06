@@ -18,6 +18,8 @@ import com.greenlink.shopcore.application.customerauth.usecase.CustomerKakaoAuth
 import com.greenlink.shop.adapter.in.web.dto.KakaoLoginRequest;
 import org.springframework.web.bind.annotation.RequestParam;
 import java.util.Map;
+import com.greenlink.shop.adapter.in.web.dto.PointSummaryResponse;
+import com.greenlink.shopcore.application.point.usecase.CustomerPointUseCase;
 import com.greenlink.shopcore.global.exception.ShopBusinessException;
 import com.greenlink.shopcore.global.exception.ShopErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
@@ -42,13 +44,16 @@ public class ShopCustomerAuthController {
     private final CustomerAuthUseCase useCase;
     private final CustomerKakaoAuthUseCase kakaoUseCase;
     private final CustomerAccountUseCase accountUseCase;
+    private final CustomerPointUseCase pointUseCase;
     private final ClientIpResolver clientIp;
 
     public ShopCustomerAuthController(CustomerAuthUseCase useCase, CustomerKakaoAuthUseCase kakaoUseCase,
-                                      CustomerAccountUseCase accountUseCase, ClientIpResolver clientIp) {
+                                      CustomerAccountUseCase accountUseCase, CustomerPointUseCase pointUseCase,
+                                      ClientIpResolver clientIp) {
         this.useCase = useCase;
         this.kakaoUseCase = kakaoUseCase;
         this.accountUseCase = accountUseCase;
+        this.pointUseCase = pointUseCase;
         this.clientIp = clientIp;
     }
 
@@ -129,6 +134,13 @@ public class ShopCustomerAuthController {
     public List<MemberOrderResponse> myOrders(@PathVariable String slug,
                                         @AuthenticationPrincipal ShopCustomerPrincipal principal) {
         return useCase.myOrders(slug, require(principal).toToken()).stream().map(MemberOrderResponse::from).toList();
+    }
+
+    /** 내 포인트: 잔액·적립 예정(배송 전 회원 주문)·지금 계정 가입 이후 내역 */
+    @GetMapping("/api/shop/brands/{slug}/customers/me/points")
+    public PointSummaryResponse myPoints(@PathVariable String slug,
+                                         @AuthenticationPrincipal ShopCustomerPrincipal principal) {
+        return PointSummaryResponse.forMember(pointUseCase.myPoints(slug, require(principal).toToken()));
     }
 
     private static ShopCustomerPrincipal require(ShopCustomerPrincipal principal) {

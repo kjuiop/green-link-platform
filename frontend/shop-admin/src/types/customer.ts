@@ -74,3 +74,34 @@ export interface AdminCustomerDetail {
   /** 최근 주문 20건(결제 전·만료 포함) */
   orders: AdminOrderRow[]
 }
+
+export type PointTransactionType = 'EARN' | 'USE' | 'USE_CANCEL' | 'EXPIRE' | 'ADJUST'
+
+export const POINT_TYPE_LABEL: Record<PointTransactionType, string> = {
+  EARN: '배송 완료 적립',
+  USE: '주문에 사용',
+  USE_CANCEL: '사용 취소',
+  EXPIRE: '소멸',
+  ADJUST: '관리자 조정',
+}
+
+export interface AdminPointItem {
+  id: number
+  type: PointTransactionType
+  amount: number
+  balanceAfter: number
+  orderNo: string | null
+  reason: string | null
+  adminName: string | null
+  createdAt: string
+}
+
+export interface AdminPointSummary {
+  balance: number
+  /** 결제됐고 배송 전인 회원 주문의 적립 예정 합(원장 밖 계산) */
+  pending: number
+  /** 최근 100건 */
+  items: AdminPointItem[]
+}
+
+export const POINT_REASON_MAX = 200

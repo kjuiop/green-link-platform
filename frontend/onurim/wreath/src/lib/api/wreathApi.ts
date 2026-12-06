@@ -12,6 +12,7 @@ import { emptyEvent } from '@/lib/event'
 import { REGION_TABLE } from '@/lib/regionTable'
 import { formatPhoneInput } from '@/lib/format'
 import type { OrderProgress,
+  PointSummary,
   PlaceOption,
   CreateOrderInput,
   EventKind,
@@ -527,6 +528,14 @@ export async function fetchMe(): Promise<Member | null> {
   if (res.status === 401 || res.status === 403) return null
   if (!res.ok) throw await memberError(res, '회원 정보를 불러오지 못했어요.')
   return toMember((await res.json()) as MemberResponse)
+}
+
+/** 내 포인트(잔액·적립 예정·최근 50건). 로그인하지 않았으면 null. */
+export async function fetchMyPoints(): Promise<PointSummary | null> {
+  const res = await memberApi('GET', 'customers/me/points')
+  if (res.status === 401 || res.status === 403) return null
+  if (!res.ok) throw await memberError(res, '포인트를 불러오지 못했어요.')
+  return (await res.json()) as PointSummary
 }
 
 /** 회원 주문(최근 50건). 로그인하지 않았으면 빈 목록. */

@@ -205,7 +205,27 @@ export interface Order {
   acceptedAt?: string | null
   completedAt?: string | null
   memberId?: string
+  /** 배송이 끝나면 적립될 예정 포인트(화면 계산, 실제 적립은 서버가 배송 완료 때) */
   earnedPoints?: number
+}
+
+export type PointTransactionType = 'EARN' | 'USE' | 'USE_CANCEL' | 'EXPIRE' | 'ADJUST'
+
+export interface PointItem {
+  id: number
+  type: PointTransactionType
+  amount: number
+  balanceAfter: number
+  orderNo: string | null
+  reason: string | null
+  createdAt: string
+}
+
+export interface PointSummary {
+  balance: number
+  /** 결제됐고 배송 전인 주문의 적립 예정 합 */
+  pending: number
+  items: PointItem[]
 }
 
 export interface CreateOrderInput {

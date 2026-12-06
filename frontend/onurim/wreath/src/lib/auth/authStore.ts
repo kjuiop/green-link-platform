@@ -1,8 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { createSessionStore } from '@/lib/sessionStore'
-import { useOrders } from '@/lib/draft/draftStore'
-import { MOCK_POINT_BALANCE } from '@/mocks/member'
-import type { Member, Order } from '@/types/wreath'
+import type { Member } from '@/types/wreath'
 
 export const authStore = createSessionStore<Member | null>('wreath.auth.v1', null)
 
@@ -19,14 +17,4 @@ export function logout() {
 export function updateMember(patch: Partial<Member>) {
   const current = authStore.getSnapshot()
   if (current) authStore.set({ ...current, ...patch })
-}
-
-export function sumEarned(member: Member, sessionOrders: Order[]): number {
-  return MOCK_POINT_BALANCE + sessionOrders.filter((o) => o.memberId === member.id).reduce((sum, o) => sum + (o.earnedPoints ?? 0), 0)
-}
-
-export function usePointBalance(): number {
-  const member = useMember()
-  const orders = useOrders()
-  return member ? sumEarned(member, orders) : 0
 }
