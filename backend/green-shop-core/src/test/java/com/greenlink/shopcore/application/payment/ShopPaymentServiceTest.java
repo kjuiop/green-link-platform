@@ -62,11 +62,22 @@ class ShopPaymentServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ShopPaymentService(brandRepository, orderRepository, new ShopPaymentRecorder(orderRepository),
-            gateway, siteSettings, rateLimiter, Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE));
+        service = service(true);
+        keys("test_gck_a", "test_gsk_b");
         given(rateLimiter.tryAcquire(any(), anyString())).willReturn(true);
         given(brandRepository.findBySlug("ai-flower")).willReturn(Optional.of(ShopBrand.of(1L, 7L, "AI flower", "ai-flower", null)));
         given(orderRepository.save(any())).willAnswer(inv -> inv.getArgument(0));
+    }
+
+    /** testKeysAllowed: 개발 서버 true, 운영 서버 false */
+    private ShopPaymentService service(boolean testKeysAllowed) {
+        return new ShopPaymentService(brandRepository, orderRepository, new ShopPaymentRecorder(orderRepository),
+            gateway, siteSettings, rateLimiter, Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE), testKeysAllowed);
+    }
+
+    private void keys(String clientKey, String secretKey) {
+        given(siteSettings.value(SiteSettingKey.TOSS_CLIENT_KEY)).willReturn(Optional.ofNullable(clientKey));
+        given(siteSettings.value(SiteSettingKey.TOSS_SECRET_KEY)).willReturn(Optional.ofNullable(secretKey));
     }
 
     /** 총액 120,000원, 10분 전 접수(기한 30분) */
@@ -217,6 +228,41 @@ class ShopPaymentServiceTest {
         given(siteSettings.value(SiteSettingKey.TOSS_SECRET_KEY)).willReturn(Optional.empty());
         assertThatThrownBy(() -> service.config("ai-flower"))
             .extracting("errorCode").isEqualTo(ShopErrorCode.PAYMENT_NOT_CONFIGURED);
+    }
+
+    @Test
+    void 운영_서버는_테스트_키면_결제창을_열지_않고_승인도_토스를_부르지_않고_거부() {
+        ShopPaymentService prod = service(false);
+        stored(pending(NOW.minusMinutes(10)), pending(NOW.minusMinutes(10)));
+        approves("pk_1", 120000);
+
+        assertThatThrownBy(() -> prod.config("ai-flower"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.PAYMENT_NOT_CONFIGURED);
+        assertThatThrownBy(() -> prod.confirm("ai-flower", ORDER_NO, "pk_1", 120000, "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.PAYMENT_NOT_CONFIGURED);
+        verify(gateway, never()).confirm(anyString(), anyString(), anyLong());
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
+    void 운영_서버도_live_키면_결제창이_열리고_결제_완료된다() {
+        ShopPaymentService prod = service(false);
+        keys("live_gck_a", "live_gsk_b");
+        stored(pending(NOW.minusMinutes(10)), pending(NOW.minusMinutes(10)));
+        approves("pk_1", 120000);
+
+        assertThat(prod.config("ai-flower").clientKey()).isEqualTo("live_gck_a");
+        assertThat(prod.confirm("ai-flower", ORDER_NO, "pk_1", 120000, "1.1.1.1").getStatus())
+            .isEqualTo(ShopOrderStatus.PAID);
+    }
+
+    @Test
+    void 키가_없으면_승인_요청도_토스를_부르지_않고_거부() {
+        keys("test_gck_a", null);
+        stored(pending(NOW.minusMinutes(10)), pending(NOW.minusMinutes(10)));
+        assertThatThrownBy(() -> service.confirm("ai-flower", ORDER_NO, "pk_1", 120000, "1.1.1.1"))
+            .extracting("errorCode").isEqualTo(ShopErrorCode.PAYMENT_NOT_CONFIGURED);
+        verify(gateway, never()).confirm(anyString(), anyString(), anyLong());
     }
 
     @Test
