@@ -138,4 +138,40 @@ class ShopJwtProviderTest {
         ShopJwtProvider other = new ShopJwtProvider("other-secret-other-secret-other-secret-01", 60_000);
         assertThat(provider.parseCustomer(other.issueCustomer(9L, 1L))).isEmpty();
     }
+
+    @Test
+    void 카카오_가입_대기표는_왕복되고_관리자_회원_토큰으로_읽히지_않는다() {
+        var user = new com.greenlink.shopcore.application.customerauth.dto.KakaoUser(
+            "k-123", "김민수", "+82 10-1234-5678", "male", "30~39", "0101", "1990");
+        String ticket = provider.issueTicket(1L, user);
+
+        var parsed = provider.parseTicket(ticket).orElseThrow();
+        assertThat(parsed.brandId()).isEqualTo(1L);
+        assertThat(parsed.user().id()).isEqualTo("k-123");
+        assertThat(parsed.user().name()).isEqualTo("김민수");
+        assertThat(parsed.user().ageRange()).isEqualTo("30~39");
+        assertThat(parsed.user().phone()).isNull();
+
+        assertThat(provider.parse(ticket)).isEmpty();
+        assertThat(provider.parseCustomer(ticket)).isEmpty();
+    }
+
+    @Test
+    void 회원_토큰과_위조된_값은_가입_대기표로_읽히지_않는다() {
+        assertThat(provider.parseTicket(provider.issueCustomer(30L, 1L))).isEmpty();
+        assertThat(provider.parseTicket("not-a-token")).isEmpty();
+        String foreign = Jwts.builder().subject("k-1").claim("scope", "KAKAO_SIGNUP").claim("bid", 1L)
+            .signWith(Keys.hmacShaKeyFor("other-secret-other-secret-other-secret-9".getBytes(StandardCharsets.UTF_8)))
+            .compact();
+        assertThat(provider.parseTicket(foreign)).isEmpty();
+    }
+
+    @Test
+    void 만료된_가입_대기표는_읽히지_않는다() {
+        String expired = Jwts.builder().subject("k-1").claim("scope", "KAKAO_SIGNUP").claim("bid", 1L)
+            .expiration(new Date(System.currentTimeMillis() - 1000))
+            .signWith(Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8)))
+            .compact();
+        assertThat(provider.parseTicket(expired)).isEmpty();
+    }
 }

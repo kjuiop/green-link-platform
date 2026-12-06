@@ -115,6 +115,8 @@ public enum ShopErrorCode implements ErrorCode {
     CUSTOMER_PASSWORD_MISMATCH(401, "SHOP_MEMBER_017", "현재 비밀번호가 맞지 않아요."),
     CUSTOMER_PHONE_SAME(400, "SHOP_MEMBER_018", "지금 쓰는 번호예요."),
     CUSTOMER_PHONE_IN_USE(409, "SHOP_MEMBER_019", "이미 다른 계정에서 쓰는 번호예요."),
+    KAKAO_SIGNUP_EXPIRED(400, "SHOP_MEMBER_020", "카카오 가입 시간이 지났어요. 카카오 로그인을 다시 해 주세요."),
+    CUSTOMER_PHONE_INVALID(400, "SHOP_MEMBER_021", "휴대폰 번호를 확인해 주세요."),
 
     POINT_INSUFFICIENT(400, "SHOP_POINT_001", "포인트 잔액이 부족합니다."),
     POINT_ADJUST_INVALID(400, "SHOP_POINT_002", "금액(0 제외)과 사유(200자 이하)를 확인해주세요."),

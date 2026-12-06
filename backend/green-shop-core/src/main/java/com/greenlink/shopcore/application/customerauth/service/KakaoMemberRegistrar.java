@@ -23,6 +23,11 @@ public class KakaoMemberRegistrar {
         this.customerRepository = customerRepository;
     }
 
+    /** 이 브랜드에서 카카오 id 로 이미 연결된 회원 */
+    public java.util.Optional<ShopCustomer> findLinked(ShopBrand brand, String kakaoId) {
+        return customerRepository.findByBrandIdAndKakaoId(brand.getId(), kakaoId);
+    }
+
     /**
      * 카카오 id 로 연결된 회원 → 그대로, 같은 번호 비회원 → 회원 전환, 같은 번호 일반 회원 → 카카오 연결, 없으면 새 회원.
      */

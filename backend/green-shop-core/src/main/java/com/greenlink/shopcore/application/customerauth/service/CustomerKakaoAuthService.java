@@ -4,9 +4,12 @@ import com.greenlink.shopcore.application.auth.port.SignupRateLimiter;
 import com.greenlink.shopcore.application.auth.port.SignupRateLimiter.Bucket;
 import com.greenlink.shopcore.application.customerauth.dto.CustomerMember;
 import com.greenlink.shopcore.application.customerauth.dto.CustomerSession;
+import com.greenlink.shopcore.application.customerauth.dto.KakaoLoginResult;
 import com.greenlink.shopcore.application.customerauth.dto.KakaoUser;
 import com.greenlink.shopcore.application.customerauth.port.CustomerTokenIssuer;
 import com.greenlink.shopcore.application.customerauth.port.KakaoOAuthClient;
+import com.greenlink.shopcore.application.customerauth.port.KakaoSignupTicketCodec;
+import com.greenlink.shopcore.application.phoneverification.usecase.PhoneVerificationUseCase;
 import com.greenlink.shopcore.application.customerauth.usecase.CustomerKakaoAuthUseCase;
 import com.greenlink.shopcore.application.sitesetting.usecase.SiteSettingQuery;
 import com.greenlink.shopcore.domain.brand.model.ShopBrand;
@@ -27,6 +30,7 @@ import org.springframework.stereotype.Service;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Locale;
+import java.util.Optional;
 
 /**
  * wreath 카카오 간편로그인. 우리 가입 화면 없이 카카오 동의만으로 가입된다.
@@ -44,6 +48,8 @@ public class CustomerKakaoAuthService implements CustomerKakaoAuthUseCase {
     private final KakaoMemberRegistrar registrar;
     private final CustomerTokenIssuer tokenIssuer;
     private final SignupRateLimiter rateLimiter;
+    private final KakaoSignupTicketCodec ticketCodec;
+    private final PhoneVerificationUseCase phoneVerification;
     private final Clock clock;
     private final String termsVersion;
     private final String privacyVersion;
@@ -51,7 +57,9 @@ public class CustomerKakaoAuthService implements CustomerKakaoAuthUseCase {
     @SuppressWarnings("java:S107")
     public CustomerKakaoAuthService(ShopBrandRepository brandRepository, SiteSettingQuery siteSettings,
                                     KakaoOAuthClient kakao, KakaoMemberRegistrar registrar,
-                                    CustomerTokenIssuer tokenIssuer, SignupRateLimiter rateLimiter, Clock clock,
+                                    CustomerTokenIssuer tokenIssuer, SignupRateLimiter rateLimiter,
+                                    KakaoSignupTicketCodec ticketCodec, PhoneVerificationUseCase phoneVerification,
+                                    Clock clock,
                                     @Value("${shop.customer.terms-version:v1}") String termsVersion,
                                     @Value("${shop.customer.privacy-version:v1}") String privacyVersion) {
         this.brandRepository = brandRepository;
@@ -60,6 +68,8 @@ public class CustomerKakaoAuthService implements CustomerKakaoAuthUseCase {
         this.registrar = registrar;
         this.tokenIssuer = tokenIssuer;
         this.rateLimiter = rateLimiter;
+        this.ticketCodec = ticketCodec;
+        this.phoneVerification = phoneVerification;
         this.clock = clock;
         this.termsVersion = termsVersion;
         this.privacyVersion = privacyVersion;
@@ -75,7 +85,7 @@ public class CustomerKakaoAuthService implements CustomerKakaoAuthUseCase {
     }
 
     @Override
-    public CustomerSession login(String slug, String code, String redirectUri, String clientKey) {
+    public KakaoLoginResult login(String slug, String code, String redirectUri, String clientKey) {
         if (!rateLimiter.tryAcquire(Bucket.CUSTOMER_LOGIN, clientKey)) {
             throw new ShopBusinessException(ShopErrorCode.CUSTOMER_RATE_LIMITED);
         }
@@ -97,11 +107,47 @@ public class CustomerKakaoAuthService implements CustomerKakaoAuthUseCase {
         if (user == null || user.id() == null || user.id().isBlank()) {
             throw new ShopBusinessException(ShopErrorCode.KAKAO_LOGIN_FAILED);
         }
+        // 이미 이 카카오로 가입한 회원은 번호 없이 로그인(번호를 문자 인증으로 받아 가입한 회원 포함)
+        var linked = registrar.findLinked(brand, user.id());
+        if (linked.isPresent()) {
+            return KakaoLoginResult.signedIn(session(linked.get(), brand));
+        }
         String phone = KakaoUserMapper.phone(user.phone());
         if (phone == null) {
-            throw new ShopBusinessException(ShopErrorCode.KAKAO_PHONE_REQUIRED);
+            // 카카오가 번호를 주지 않았다(전화번호 동의 항목 미승인·미동의) → 문자 인증으로 이어서 가입
+            return KakaoLoginResult.phoneRequired(ticketCodec.issueTicket(brand.getId(), user));
         }
+        return KakaoLoginResult.signedIn(register(brand, user, phone));
+    }
 
+    @Override
+    public CustomerSession completeSignup(String slug, String signupTicket, String phone, String verificationToken,
+                                          String clientKey) {
+        if (!rateLimiter.tryAcquire(Bucket.CUSTOMER_LOGIN, clientKey)) {
+            throw new ShopBusinessException(ShopErrorCode.CUSTOMER_RATE_LIMITED);
+        }
+        ShopBrand brand = findBrand(slug);
+        KakaoUser user = (signupTicket == null || signupTicket.isBlank() ? Optional.<KakaoSignupTicketCodec.KakaoSignupTicket>empty()
+                : ticketCodec.parseTicket(signupTicket))
+            .filter(t -> brand.getId().equals(t.brandId()))
+            .map(KakaoSignupTicketCodec.KakaoSignupTicket::user)
+            .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.KAKAO_SIGNUP_EXPIRED));
+        String digits = KakaoUserMapper.phone(phone);
+        if (digits == null) {
+            throw new ShopBusinessException(ShopErrorCode.CUSTOMER_PHONE_INVALID);
+        }
+        phoneVerification.requireValid(brand.getId(), digits, verificationToken);
+        // 대기표를 받은 사이에 같은 카카오로 가입이 끝났으면 그 회원으로 로그인(인증은 쓰지 않음)
+        var linked = registrar.findLinked(brand, user.id());
+        if (linked.isPresent()) {
+            return session(linked.get(), brand);
+        }
+        phoneVerification.consume(brand.getId(), digits, verificationToken);
+        return register(brand, user, digits);
+    }
+
+    /** 카카오 값으로 회원 찾기/만들기. 필수 약관은 버튼 아래 고지로 동의, 선택 정보는 카카오에서 동의한 값만 */
+    private CustomerSession register(ShopBrand brand, KakaoUser user, String phone) {
         LocalDateTime now = LocalDateTime.now(clock);
         MemberProfile profile = KakaoUserMapper.profile(user, now.toLocalDate());
         boolean optional = KakaoUserMapper.hasAny(profile);
@@ -116,6 +162,10 @@ public class CustomerKakaoAuthService implements CustomerKakaoAuthUseCase {
             // 같은 카카오 계정·같은 번호 동시 첫 로그인: 먼저 만들어진 회원을 찾는다
             member = registrar.register(brand, phone, name, account, now);
         }
+        return session(member, brand);
+    }
+
+    private CustomerSession session(ShopCustomer member, ShopBrand brand) {
         return new CustomerSession(tokenIssuer.issueCustomer(member.getId(), brand.getId()), CustomerMember.from(member));
     }
 
