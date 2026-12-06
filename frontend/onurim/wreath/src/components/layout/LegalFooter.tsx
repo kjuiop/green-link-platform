@@ -14,8 +14,8 @@ export function LegalFooter() {
           개인정보처리방침
         </Link>
       </div>
-      {/* 항목 단위로만 줄바꿈: 넓으면 2~3줄, 모바일은 자연스럽게 더 나뉜다 */}
-      <p className="mt-2 flex flex-wrap justify-center gap-x-2">
+      {/* 항목 단위로만 줄바꿈: PC 는 · 로 이어 2줄, 모바일은 줄 앞에 · 가 오지 않게 간격만 */}
+      <p className="mt-2 flex flex-wrap justify-center gap-x-3 lg:gap-x-2">
         {[
           BUSINESS.companyName,
           `대표 ${BUSINESS.ceoName}`,
@@ -25,16 +25,16 @@ export function LegalFooter() {
           .filter(Boolean)
           .map((item, i) => (
             <span key={i} className="whitespace-nowrap">
-              {i > 0 && <span className="mr-2 text-gray-300">·</span>}
+              {i > 0 && <span className="mr-2 hidden text-gray-300 lg:inline">·</span>}
               {item}
             </span>
           ))}
       </p>
-      <p className="flex flex-wrap justify-center gap-x-2">
+      <p className="flex flex-wrap justify-center gap-x-3 lg:gap-x-2">
         <span>{BUSINESS.address}</span>
         {contact && (
           <span className="whitespace-nowrap">
-            <span className="mr-2 text-gray-300">·</span>문의 {contact}
+            <span className="mr-2 hidden text-gray-300 lg:inline">·</span>문의 {contact}
           </span>
         )}
       </p>
