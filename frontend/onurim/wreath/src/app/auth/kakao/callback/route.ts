@@ -38,6 +38,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
   let token: string | null = null
   let signupTicket: string | null = null
+  let need = ''
   try {
     const res = await fetch(`${BACKEND_URL}/api/shop/brands/${BRAND_SLUG}/customers/kakao/login`, {
       method: 'POST',
@@ -48,16 +49,24 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       const body = (await res.json().catch(() => null)) as { code?: string } | null
       return fail((body?.code && ERROR_BY_CODE[body.code]) || 'kakao')
     }
-    const data = (await res.json()) as { accessToken?: string; phoneRequired?: boolean; signupTicket?: string }
+    const data = (await res.json()) as {
+      accessToken?: string
+      signupRequired?: boolean
+      phoneRequired?: boolean
+      nameRequired?: boolean
+      signupTicket?: string
+    }
     token = data.accessToken ?? null
-    signupTicket = data.phoneRequired ? (data.signupTicket ?? null) : null
+    signupTicket = data.signupRequired ? (data.signupTicket ?? null) : null
+    need = [data.nameRequired && 'name', data.phoneRequired && 'phone'].filter(Boolean).join(',')
   } catch {
     return fail('kakao')
   }
 
-  // 신규인데 카카오가 휴대폰 번호를 주지 않음 → 번호 입력·문자 인증 화면으로 이어서 가입
+  // 신규인데 카카오가 이름·휴대폰 번호를 주지 않음 → 없는 값만 입력하는 화면으로 이어서 가입
   if (!token && signupTicket) {
     const url = new URL(KAKAO_PHONE_PATH, request.nextUrl.origin)
+    if (need) url.searchParams.set('need', need)
     if (returnTo !== '/') url.searchParams.set('returnTo', returnTo)
     const response = NextResponse.redirect(url)
     response.cookies.set(KAKAO_SIGNUP_COOKIE, signupTicket, { ...memberCookieOptions, maxAge: KAKAO_SIGNUP_MAX_AGE })

@@ -377,7 +377,8 @@ interface MemberResponse {
 function toMember(m: MemberResponse): Member {
   return {
     id: String(m.id),
-    nickname: m.loginId ?? m.name,
+    // 카카오가 이름을 주지 않아 이름 없이 가입된 회원(#1038 이전)은 '회원'으로 부른다
+    nickname: m.loginId ?? (m.name?.trim() || '회원'),
     name: m.name,
     phone: formatPhoneInput(m.phone),
     ribbonLeft: '',
@@ -400,6 +401,7 @@ const MEMBER_ERRORS: Record<string, string> = {
   SHOP_MEMBER_018: '지금 쓰는 번호예요. 다른 번호를 입력해 주세요.',
   SHOP_MEMBER_019: '이미 다른 계정에서 쓰는 번호예요.',
   SHOP_MEMBER_012: '이 휴대폰 번호는 다른 카카오 계정과 연결되어 있어요. 아이디로 로그인해 주세요.',
+  SHOP_MEMBER_022: '이름을 1~50자로 입력해 주세요.',
   SHOP_MEMBER_020: '카카오 가입 시간이 지났어요. 카카오 로그인을 다시 해 주세요.',
 }
 
@@ -459,14 +461,18 @@ export async function signup(input: SignupInput): Promise<Member> {
   return signedIn(res)
 }
 
-/** 카카오 가입 마치기: 카카오가 번호를 주지 않아 문자 인증한 번호로 가입한다(가입 대기표는 서버 쿠키) */
-export async function completeKakaoSignup(phone: string, verificationToken: string): Promise<Member> {
+/** 카카오 가입 마치기: 카카오가 주지 않은 이름·번호(문자 인증)를 받아 가입한다(가입 대기표는 서버 쿠키) */
+export async function completeKakaoSignup(input: {
+  name?: string
+  phone?: string
+  verificationToken?: string
+}): Promise<Member> {
   let res: Response
   try {
     res = await fetch('/api/auth/kakao/complete', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone, verificationToken }),
+      body: JSON.stringify(input),
     })
   } catch {
     throw new ApiError(0, null, '네트워크 연결을 확인해 주세요.')
