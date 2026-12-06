@@ -25,6 +25,7 @@ import {
   CUSTOMER_MEMO_MAX,
   CUSTOMER_TYPE_LABEL,
   CUSTOMER_TYPE_OPTIONS,
+  LOGIN_METHOD_LABEL,
   type AdminCustomerDetail,
   type AdminCustomerPage,
   type CustomerTypeFilter,
@@ -64,6 +65,13 @@ function Badge({ map, value }: { map: Record<string, { label: string; className:
       {s?.label ?? value}
     </span>
   )
+}
+
+/** 유형 배지 옆 보조 표시: 회원은 가입 방식, 탈퇴한 적 있는 비회원은 "탈퇴" */
+function TypeNote({ loginMethod, withdrawn }: { loginMethod: AdminCustomerDetail['loginMethod']; withdrawn: boolean }) {
+  if (loginMethod) return <span className="ml-1.5 whitespace-nowrap text-xs text-gray-500">{LOGIN_METHOD_LABEL[loginMethod]}</span>
+  if (withdrawn) return <span className="ml-1.5 whitespace-nowrap text-xs text-gray-400">탈퇴</span>
+  return null
 }
 
 function InfoRow({ label, children }: { label: string; children: React.ReactNode }) {
@@ -288,7 +296,7 @@ function CustomersView() {
                 </Button>
               </div>
               <p className="text-xs text-gray-400">
-                주문서의 보내는 분 휴대폰으로 고객을 묶어요. 가입 전 고객은 비회원이고, 카카오 로그인이 붙으면 같은 번호의 비회원이 회원으로 바뀌어요.
+                주문서의 보내는 분 휴대폰으로 고객을 묶어요. 가입 전 고객은 비회원이고, 회원가입하거나 카카오로 로그인하면 같은 번호의 비회원이 회원으로 바뀌어요. 탈퇴하면 주문 기록은 남고 비회원으로 돌아가요.
               </p>
             </CardContent>
           </Card>
@@ -330,7 +338,10 @@ function CustomersView() {
                           onClick={() => openDetail(c.id)}
                           onKeyDown={(e) => e.key === 'Enter' && openDetail(c.id)}
                         >
-                          <TableCell><Badge map={CUSTOMER_TYPE_LABEL} value={c.type} /></TableCell>
+                          <TableCell className="whitespace-nowrap">
+                            <Badge map={CUSTOMER_TYPE_LABEL} value={c.type} />
+                            <TypeNote loginMethod={c.loginMethod} withdrawn={!!c.withdrawnAt} />
+                          </TableCell>
                           <TableCell className="whitespace-nowrap font-medium">{c.name}</TableCell>
                           <TableCell className="whitespace-nowrap">{phone(c.phone)}</TableCell>
                           <TableCell className="whitespace-nowrap text-right">{c.orderCount.toLocaleString('ko-KR')}건</TableCell>
@@ -395,6 +406,17 @@ function CustomersView() {
                   </InfoRow>
                   <InfoRow label="첫 주문">{dateTime(detail.createdAt)}</InfoRow>
                   <InfoRow label="최근 주문">{dateTime(detail.lastOrderAt)}</InfoRow>
+                  {detail.loginMethod && (
+                    <>
+                      <InfoRow label="가입 방식">{LOGIN_METHOD_LABEL[detail.loginMethod]}</InfoRow>
+                      {detail.loginId && <InfoRow label="아이디">{detail.loginId}</InfoRow>}
+                      <InfoRow label="가입일">{dateTime(detail.joinedAt)}</InfoRow>
+                      <InfoRow label="광고 수신">
+                        {detail.marketingAgreed ? `동의 · ${date(detail.marketingAgreedAt)}` : '미동의'}
+                      </InfoRow>
+                    </>
+                  )}
+                  {detail.withdrawnAt && <InfoRow label="탈퇴 이력">{dateTime(detail.withdrawnAt)}</InfoRow>}
                 </dl>
 
                 <section className="space-y-2">

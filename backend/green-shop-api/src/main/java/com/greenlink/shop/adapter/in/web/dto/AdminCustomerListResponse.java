@@ -11,13 +11,18 @@ public record AdminCustomerListResponse(List<Row> items, long total, int page, i
 
     private static final int MEMO_PREVIEW = 40;
 
-    /** orderCount·paidAmount: 결제 완료 이후 주문만. phone: 숫자만(관리자 모두 전체 번호) */
+    /**
+     * orderCount·paidAmount: 결제 완료 이후 주문만. phone: 숫자만(관리자 모두 전체 번호).
+     * loginMethod: 회원 가입 방식(비회원 null), withdrawnAt: 마지막 탈퇴 시각(재가입해도 남음)
+     */
     public record Row(Long id, String type, String name, String phone, long orderCount, long paidAmount,
-                      LocalDateTime lastOrderAt, LocalDateTime createdAt, String memoPreview) {
+                      LocalDateTime lastOrderAt, LocalDateTime createdAt, String memoPreview, String loginMethod,
+                      LocalDateTime withdrawnAt) {
         static Row from(CustomerSummary s) {
             ShopCustomer c = s.customer();
             return new Row(c.getId(), c.getType().name(), c.getName(), c.getPhone(), s.stats().orderCount(),
-                s.stats().paidAmount(), c.getLastOrderAt(), c.getCreatedAt(), preview(c.getMemo()));
+                s.stats().paidAmount(), c.getLastOrderAt(), c.getCreatedAt(), preview(c.getMemo()),
+                AdminCustomerMemberInfo.loginMethod(c.getAccount()), c.getWithdrawnAt());
         }
     }
 

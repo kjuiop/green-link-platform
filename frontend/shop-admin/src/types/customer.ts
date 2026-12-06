@@ -14,6 +14,15 @@ export const CUSTOMER_TYPE_LABEL: Record<string, { label: string; className: str
   MEMBER: { label: '회원', className: 'bg-emerald-100 text-emerald-700' },
 }
 
+/** 회원 가입 방식(비회원은 null) */
+export type LoginMethod = 'ID' | 'KAKAO' | 'ID_KAKAO'
+
+export const LOGIN_METHOD_LABEL: Record<LoginMethod, string> = {
+  ID: '아이디',
+  KAKAO: '카카오',
+  ID_KAKAO: '아이디·카카오',
+}
+
 /** 메모 최대 길이(서버와 같음) */
 export const CUSTOMER_MEMO_MAX = 1000
 
@@ -30,6 +39,9 @@ export interface AdminCustomerRow {
   createdAt: string
   /** 메모 첫 줄(없으면 null) */
   memoPreview: string | null
+  loginMethod: LoginMethod | null
+  /** 마지막 탈퇴 시각(재가입해도 남음) */
+  withdrawnAt: string | null
 }
 
 export interface AdminCustomerPage {
@@ -51,6 +63,14 @@ export interface AdminCustomerDetail {
   memo: string | null
   memoUpdatedByName: string | null
   memoUpdatedAt: string | null
+  /** 회원 정보(비회원이면 null·false). 선택 정보(성별·연령대·생일)는 받지 않는다 */
+  loginMethod: LoginMethod | null
+  loginId: string | null
+  joinedAt: string | null
+  marketingAgreed: boolean
+  marketingAgreedAt: string | null
+  /** 마지막 탈퇴 시각(재가입해도 남음) */
+  withdrawnAt: string | null
   /** 최근 주문 20건(결제 전·만료 포함) */
   orders: AdminOrderRow[]
 }
