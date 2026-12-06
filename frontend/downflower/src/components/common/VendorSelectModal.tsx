@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, ArrowLeft, X } from 'lucide-react'
 import { SIDO_LIST } from '@/data/regions'
 import { PRODUCT_CATEGORIES, categoryLabel, type ProductCategory } from '@/lib/constants/productCategory'
@@ -87,12 +87,6 @@ function VendorSelectModalBody({ onSelect, onClose }: Omit<Props, 'open'>) {
   }, [selectedVendorId])
 
   const sizeApplies = usesSize(category)
-  // 기본상품이 분류에 맞는지(UNCLASSIFIED: 관엽인데 분류 없음)
-  const matchesSize = useCallback(
-    (p: Product | undefined) =>
-      !!p && usesSize(p.category) && (sizeClass === UNCLASSIFIED ? !p.sizeClass : p.sizeClass === sizeClass),
-    [sizeClass],
-  )
   const baseProductOptions = useMemo(() => {
     const ofCategory = category ? baseProducts.filter((p) => p.category === category) : baseProducts
     if (!sizeApplies || !sizeClass) return ofCategory
@@ -103,7 +97,6 @@ function VendorSelectModalBody({ onSelect, onClose }: Omit<Props, 'open'>) {
     () => baseProducts.some((p) => usesSize(p.category) && !p.sizeClass),
     [baseProducts],
   )
-  const baseById = useMemo(() => new Map(baseProducts.map((p) => [p.id, p])), [baseProducts])
   const sidoGuides = useMemo(() => regionGuides.filter((g) => g.sido === sido), [regionGuides, sido])
   const sigunguList = useMemo(() => SIDO_LIST.find((s) => s.name === sido)?.sigunguList ?? [], [sido])
 
@@ -136,12 +129,13 @@ function VendorSelectModalBody({ onSelect, onClose }: Omit<Props, 'open'>) {
     return detail.products.filter((p) => {
       if (category && p.category !== category) return false
       // 크기 분류는 기본상품 기준(수주사 자체 상품은 분류가 없어 빠진다)
-      if (sizeApplies && sizeClass && !matchesSize(p.baseProductId ? baseById.get(p.baseProductId) : undefined)) return false
+      // 수주사 상품의 크기(자체상품은 자기 값, 복사본은 서버가 기본상품 값으로 채움)
+      if (sizeApplies && sizeClass && !(usesSize(p.category) && (sizeClass === UNCLASSIFIED ? !p.sizeClass : p.sizeClass === sizeClass))) return false
       if (baseProductId && p.baseProductId !== baseProductId) return false
       if (keyword && !p.name.toLowerCase().includes(keyword.toLowerCase())) return false
       return true
     })
-  }, [detail, showAllProducts, category, sizeApplies, sizeClass, matchesSize, baseById, baseProductId, keyword])
+  }, [detail, showAllProducts, category, sizeApplies, sizeClass, baseProductId, keyword])
 
   const vendors = search?.vendors ?? []
   const isClosed = selectedVendor?.businessStatus === 'CLOSED'
