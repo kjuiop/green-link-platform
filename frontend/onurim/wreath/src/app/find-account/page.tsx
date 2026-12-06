@@ -63,6 +63,7 @@ function FindAccountForm() {
           <p className="text-sm text-gray-600">
             아이디 <strong className="text-gray-900">{doneLoginId}</strong>
             <br />새 비밀번호로 로그인해 주세요.
+            <br />다른 기기의 로그인도 끊겼어요.
           </p>
           <Link
             href={loginHref}

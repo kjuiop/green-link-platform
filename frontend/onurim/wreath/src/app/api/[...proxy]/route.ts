@@ -28,8 +28,8 @@ const ALLOWED_ROUTES: { method: string; path: RegExp }[] = [
 
 // authorization 은 브라우저가 보낸 값을 버리고 회원 쿠키로만 만든다
 const SKIP_REQUEST_HEADERS = ['host', 'connection', 'origin', 'cookie', 'authorization', 'x-shop-client-ip', 'x-shop-proxy-secret', 'x-shop-client-session']
-// 로그인·가입 응답의 accessToken 을 쿠키로 옮기는 경로
-const ISSUES_MEMBER_TOKEN = /^shop\/brands\/[a-z0-9-]+\/customers\/(signup|login)$/
+// 로그인·가입·비밀번호 변경(지금 기기용 새 토큰) 응답의 accessToken 을 쿠키로 옮기는 경로
+const ISSUES_MEMBER_TOKEN = /^shop\/brands\/[a-z0-9-]+\/customers\/(signup|login|me\/password)$/
 const MEMBER_ONLY = /^shop\/brands\/[a-z0-9-]+\/customers\/me(\/(orders|password|withdraw))?$/
 // 탈퇴에 성공하면 회원 쿠키를 지운다
 const WITHDRAW = /^shop\/brands\/[a-z0-9-]+\/customers\/me\/withdraw$/

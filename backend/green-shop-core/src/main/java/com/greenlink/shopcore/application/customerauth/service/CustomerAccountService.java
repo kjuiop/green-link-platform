@@ -6,6 +6,7 @@ import com.greenlink.shopcore.application.customerauth.dto.CustomerMember;
 import com.greenlink.shopcore.application.customerauth.dto.CustomerProfileUpdate;
 import com.greenlink.shopcore.application.customerauth.dto.CustomerToken;
 import com.greenlink.shopcore.application.customerauth.port.CustomerPasswordHasher;
+import com.greenlink.shopcore.application.customerauth.port.CustomerTokenIssuer;
 import com.greenlink.shopcore.application.customerauth.usecase.CustomerAccountUseCase;
 import com.greenlink.shopcore.domain.customer.model.MemberAccount;
 import com.greenlink.shopcore.domain.customer.model.ShopCustomer;
@@ -25,14 +26,17 @@ public class CustomerAccountService implements CustomerAccountUseCase {
     private final CustomerTokenResolver tokenResolver;
     private final ShopCustomerRepository customerRepository;
     private final CustomerPasswordHasher passwordHasher;
+    private final CustomerTokenIssuer tokenIssuer;
     private final SignupRateLimiter rateLimiter;
     private final Clock clock;
 
     public CustomerAccountService(CustomerTokenResolver tokenResolver, ShopCustomerRepository customerRepository,
-                                  CustomerPasswordHasher passwordHasher, SignupRateLimiter rateLimiter, Clock clock) {
+                                  CustomerPasswordHasher passwordHasher, CustomerTokenIssuer tokenIssuer,
+                                  SignupRateLimiter rateLimiter, Clock clock) {
         this.tokenResolver = tokenResolver;
         this.customerRepository = customerRepository;
         this.passwordHasher = passwordHasher;
+        this.tokenIssuer = tokenIssuer;
         this.rateLimiter = rateLimiter;
         this.clock = clock;
     }
@@ -52,10 +56,13 @@ public class CustomerAccountService implements CustomerAccountUseCase {
         return CustomerMember.from(customerRepository.saveMember(member));
     }
 
-    /** 현재 비밀번호가 틀리면 로그인 실패와 같이 횟수를 남기므로 업무 예외로는 되돌리지 않는다 */
+    /**
+     * 현재 비밀번호가 틀리면 로그인 실패와 같이 횟수를 남기므로 업무 예외로는 되돌리지 않는다.
+     * 바꾸면 이전 토큰을 모두 끊고(다른 기기 로그아웃) 지금 기기에는 새 토큰을 준다.
+     */
     @Override
     @Transactional(noRollbackFor = ShopBusinessException.class)
-    public void changePassword(String slug, CustomerToken token, String currentPassword, String newPassword,
+    public String changePassword(String slug, CustomerToken token, String currentPassword, String newPassword,
                                String clientKey) {
         acquire(clientKey);
         ShopCustomer member = tokenResolver.resolve(slug, token);
@@ -68,7 +75,9 @@ public class CustomerAccountService implements CustomerAccountUseCase {
         }
         verifyCurrent(member, currentPassword);
         account.resetPassword(passwordHasher.hash(newPassword));
+        account.revokeTokens(LocalDateTime.now(clock));
         customerRepository.savePassword(member);
+        return tokenIssuer.issueCustomer(member.getId(), member.getBrandId());
     }
 
     @Override

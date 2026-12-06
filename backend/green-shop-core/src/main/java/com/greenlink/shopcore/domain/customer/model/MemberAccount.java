@@ -21,6 +21,8 @@ public class MemberAccount {
     private final LocalDateTime joinedAt;
     private int failedLoginCount;
     private LocalDateTime lockedUntil;
+    /** 이 시각(초 단위) 이전에 발급된 토큰은 무효(비밀번호 변경·재설정 때 다른 기기 로그인을 끊는다) */
+    private LocalDateTime tokensRevokedAt;
 
     public MemberAccount(String loginId, String passwordHash, MemberProfile profile, MemberConsent consent,
                          LocalDateTime joinedAt, int failedLoginCount, LocalDateTime lockedUntil) {
@@ -96,9 +98,30 @@ public class MemberAccount {
         return true;
     }
 
-    /** 이 계정으로 가입한 뒤 발급된 토큰인지(탈퇴 전 토큰이 재가입 후 되살아나지 않게). JWT iat 는 초 단위. */
+    /** 저장된 값 복원용 */
+    public MemberAccount withTokensRevokedAt(LocalDateTime tokensRevokedAt) {
+        this.tokensRevokedAt = tokensRevokedAt;
+        return this;
+    }
+
+    /** 지금까지 발급된 토큰을 모두 무효로 한다(이후 새로 발급한 토큰만 통과) */
+    public void revokeTokens(LocalDateTime now) {
+        this.tokensRevokedAt = now;
+    }
+
+    /**
+     * 받을 수 있는 토큰인지: 이 계정으로 가입한 뒤(탈퇴 전 토큰이 재가입 후 되살아나지 않게),
+     * 마지막 토큰 무효화 뒤에 발급된 토큰. JWT iat 는 초 단위라 기준 시각도 초로 내려 비교한다.
+     */
     public boolean acceptsTokenIssuedAt(LocalDateTime issuedAt) {
-        return joinedAt == null || issuedAt == null || !issuedAt.isBefore(joinedAt.truncatedTo(ChronoUnit.SECONDS));
+        if (issuedAt == null) {
+            return true;
+        }
+        return notBefore(issuedAt, joinedAt) && notBefore(issuedAt, tokensRevokedAt);
+    }
+
+    private static boolean notBefore(LocalDateTime issuedAt, LocalDateTime from) {
+        return from == null || !issuedAt.isBefore(from.truncatedTo(ChronoUnit.SECONDS));
     }
 
     public boolean isLocked(LocalDateTime now) {
@@ -130,4 +153,5 @@ public class MemberAccount {
     public LocalDateTime getJoinedAt() { return joinedAt; }
     public int getFailedLoginCount() { return failedLoginCount; }
     public LocalDateTime getLockedUntil() { return lockedUntil; }
+    public LocalDateTime getTokensRevokedAt() { return tokensRevokedAt; }
 }

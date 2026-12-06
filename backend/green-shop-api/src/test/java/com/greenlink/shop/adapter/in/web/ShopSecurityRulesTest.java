@@ -1440,9 +1440,12 @@ class ShopSecurityRulesTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.hasPassword").value(true));
         verify(accountUseCase).updateProfile(eq("ai-flower"), any(), argThat(c -> c.marketingAgreed() && !c.optionalAgreed()));
+        when(accountUseCase.changePassword(eq("ai-flower"), any(), eq("abcd1234"), eq("efgh5678"), anyString()))
+            .thenReturn("new-token");
         mvc.perform(post("/api/shop/brands/ai-flower/customers/me/password").header("Authorization", customer(9L, 1L))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"currentPassword\":\"abcd1234\",\"newPassword\":\"efgh5678\"}"))
-            .andExpect(status().isNoContent());
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.accessToken").value("new-token"));
         mvc.perform(post("/api/shop/brands/ai-flower/customers/me/withdraw").header("Authorization", customer(9L, 1L))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"abcd1234\"}"))
             .andExpect(status().isNoContent());
