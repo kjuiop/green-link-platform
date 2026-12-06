@@ -1,6 +1,8 @@
 shop:
   order:
     test-payment-enabled: true
+  payment:
+    test-keys-allowed: true
 
 spring:
   jpa:

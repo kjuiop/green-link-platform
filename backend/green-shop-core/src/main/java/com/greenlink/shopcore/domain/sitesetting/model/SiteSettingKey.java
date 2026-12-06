@@ -11,7 +11,7 @@ public enum SiteSettingKey {
     KAKAO_REST_API_KEY("카카오", "REST API 키", "wreath 장소 검색(장소 이름 → 주소)·카카오 로그인", true, true),
     KAKAO_CLIENT_SECRET("카카오", "Client Secret", "wreath 카카오 로그인(카카오 콘솔 > 보안)", true, false),
     TOSS_CLIENT_KEY("토스페이먼츠", "클라이언트 키",
-        "wreath 결제창(결제위젯). 개발자센터 > API 키의 결제위젯 연동 키(test_gck_… / live_gck_…)", false, false,
+        "wreath 결제창(결제위젯). 개발자센터 > API 키의 결제위젯 연동 키(test_gck_… / live_gck_…). 운영 서버는 live 키일 때만 결제창이 열려요", false, false,
         "^(test|live)_[a-z]*ck_[A-Za-z0-9_]+$"),
     TOSS_SECRET_KEY("토스페이먼츠", "시크릿 키",
         "결제 승인·취소. 클라이언트 키와 같은 세트(test_gsk_… / live_gsk_…), 테스트·운영 키를 섞지 마세요", true, true,

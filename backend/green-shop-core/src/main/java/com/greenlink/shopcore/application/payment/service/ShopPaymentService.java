@@ -19,6 +19,7 @@ import com.greenlink.shopcore.global.exception.ShopBusinessException;
 import com.greenlink.shopcore.global.exception.ShopErrorCode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -43,10 +44,12 @@ public class ShopPaymentService implements ShopPaymentUseCase {
     private final SiteSettingQuery siteSettings;
     private final SignupRateLimiter rateLimiter;
     private final Clock clock;
+    private final boolean testKeysAllowed;
 
     public ShopPaymentService(ShopBrandRepository brandRepository, ShopOrderRepository orderRepository,
                               ShopPaymentRecorder recorder, PaymentGateway gateway, SiteSettingQuery siteSettings,
-                              SignupRateLimiter rateLimiter, Clock clock) {
+                              SignupRateLimiter rateLimiter, Clock clock,
+                              @Value("${shop.payment.test-keys-allowed:false}") boolean testKeysAllowed) {
         this.brandRepository = brandRepository;
         this.orderRepository = orderRepository;
         this.recorder = recorder;
@@ -54,17 +57,30 @@ public class ShopPaymentService implements ShopPaymentUseCase {
         this.siteSettings = siteSettings;
         this.rateLimiter = rateLimiter;
         this.clock = clock;
+        this.testKeysAllowed = testKeysAllowed;
     }
 
     @Override
     public PaymentConfig config(String slug) {
         findBrand(slug);
+        return new PaymentConfig(requireUsableKeys());
+    }
+
+    /**
+     * 결제를 받을 수 있는 키 세트인지 확인하고 클라이언트 키를 돌려준다.
+     * 테스트 키 결제는 돈이 나가지 않는데 결제 완료 → 실제 꽃집 발주로 이어지므로,
+     * shop.payment.test-keys-allowed 가 아닌 서버(운영)는 live 키일 때만 결제를 받는다.
+     */
+    private String requireUsableKeys() {
         String clientKey = siteSettings.value(SiteSettingKey.TOSS_CLIENT_KEY).orElse("");
         String secretKey = siteSettings.value(SiteSettingKey.TOSS_SECRET_KEY).orElse("");
         if (clientKey.isBlank() || secretKey.isBlank() || mode(clientKey) != mode(secretKey)) {
             throw new ShopBusinessException(ShopErrorCode.PAYMENT_NOT_CONFIGURED);
         }
-        return new PaymentConfig(clientKey);
+        if (!mode(clientKey) && !testKeysAllowed) {
+            throw new ShopBusinessException(ShopErrorCode.PAYMENT_NOT_CONFIGURED);
+        }
+        return clientKey;
     }
 
     /** 테스트 키(test_)·운영 키(live_)를 섞으면 토스가 거절한다 → 설정 단계에서 막는다 */
@@ -87,6 +103,7 @@ public class ShopPaymentService implements ShopPaymentUseCase {
         if (order.isPaidWith(paymentKey)) {
             return order;
         }
+        requireUsableKeys();
         if (order.getStatus() != ShopOrderStatus.PAYMENT_PENDING) {
             throw new ShopBusinessException(ShopErrorCode.PAYMENT_ORDER_NOT_PAYABLE);
         }
