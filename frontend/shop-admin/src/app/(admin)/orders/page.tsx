@@ -468,7 +468,17 @@ function OrdersView() {
                 <dl className="divide-y divide-gray-100">
                   <InfoRow label="접수일시">{dateTime(detail.createdAt)}</InfoRow>
                   {detail.paidAt ? (
-                    <InfoRow label="결제일시">{dateTime(detail.paidAt)}</InfoRow>
+                    <>
+                      <InfoRow label="결제일시">{dateTime(detail.paidAt)}</InfoRow>
+                      <InfoRow label="결제">
+                        {detail.payment
+                          ? `토스 · ${detail.payment.method ?? '결제수단 미확인'} · ${detail.payment.amount.toLocaleString('ko-KR')}원`
+                          : '테스트 결제(실제 결제 없음)'}
+                        {detail.payment?.paymentKeyHint && (
+                          <span className="ml-2 text-xs text-gray-400">결제 키 {detail.payment.paymentKeyHint}</span>
+                        )}
+                      </InfoRow>
+                    </>
                   ) : (
                     <InfoRow label="결제 만료">{dateTime(detail.expiresAt)}</InfoRow>
                   )}

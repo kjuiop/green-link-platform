@@ -36,4 +36,7 @@ public interface ShopOrderRepository {
     /** 브랜드 안 한 고객의 주문을 모두 다른 고객으로 옮긴다(휴대폰 번호 변경으로 고객을 합칠 때). 옮긴 건수. */
     int moveToCustomer(Long brandId, Long fromCustomerId, Long toCustomerId);
     List<ShopOrder> findProgressDue(LocalDateTime from, LocalDateTime to, LocalDateTime checkedBefore, int limit);
+
+    /** 행 잠금(SELECT … FOR UPDATE)으로 읽는다. 호출한 쪽 트랜잭션이 끝날 때까지 같은 주문의 다른 결제 기록이 기다린다. */
+    Optional<ShopOrder> findByIdForUpdate(Long id);
 }

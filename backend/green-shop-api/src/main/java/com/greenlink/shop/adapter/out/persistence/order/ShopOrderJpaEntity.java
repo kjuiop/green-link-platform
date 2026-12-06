@@ -1,6 +1,7 @@
 package com.greenlink.shop.adapter.out.persistence.order;
 
 import com.greenlink.shopcore.domain.order.model.ShopOrder;
+import com.greenlink.shopcore.domain.order.model.ShopOrderPayment;
 import com.greenlink.shopcore.domain.order.model.OnurimHandOff;
 import com.greenlink.shopcore.domain.order.model.OnurimProgress;
 import com.greenlink.shopcore.domain.order.model.ShopOrderDetails;
@@ -27,7 +28,10 @@ import java.util.List;
 
 @Entity
 @Table(name = "shop_orders",
-    uniqueConstraints = @UniqueConstraint(name = "uk_shop_orders_brand_order_no", columnNames = {"brand_id", "order_no"}),
+    uniqueConstraints = {
+        @UniqueConstraint(name = "uk_shop_orders_brand_order_no", columnNames = {"brand_id", "order_no"}),
+        @UniqueConstraint(name = "uk_shop_orders_payment_key", columnNames = "payment_key")
+    },
     indexes = {
         @Index(name = "idx_shop_orders_status_expires", columnList = "status, expires_at"),
         @Index(name = "idx_shop_orders_status_next_attempt", columnList = "status, next_attempt_at"),
@@ -107,6 +111,21 @@ public class ShopOrderJpaEntity {
 
     @Column(name = "paid_at")
     private LocalDateTime paidAt;
+
+    @Column(name = "payment_provider", length = 20)
+    private String paymentProvider;
+
+    @Column(name = "payment_key", length = 200)
+    private String paymentKey;
+
+    @Column(name = "payment_method", length = 30)
+    private String paymentMethod;
+
+    @Column(name = "paid_amount")
+    private Long paidAmount;
+
+    @Column(name = "payment_approved_at")
+    private LocalDateTime paymentApprovedAt;
 
     @Column(name = "onurim_order_id")
     private Long onurimOrderId;
@@ -193,6 +212,14 @@ public class ShopOrderJpaEntity {
         this.orderAttempts = h.attempts();
         this.nextAttemptAt = h.nextAttemptAt();
         this.orderFailReason = h.failReason();
+        ShopOrderPayment pay = o.getPayment();
+        if (pay != null) {
+            this.paymentProvider = pay.provider();
+            this.paymentKey = pay.paymentKey();
+            this.paymentMethod = pay.method();
+            this.paidAmount = pay.amount();
+            this.paymentApprovedAt = pay.approvedAt();
+        }
         OnurimProgress p = o.getProgress();
         this.onurimStatus = p.status();
         this.onurimAcceptedAt = p.acceptedAt();
@@ -214,6 +241,8 @@ public class ShopOrderJpaEntity {
             .withHandOff(new OnurimHandOff(paidAt, onurimOrderId, onurimOrderNumber, orderAttempts, nextAttemptAt,
                 orderFailReason))
             .withProgress(new OnurimProgress(onurimStatus, onurimAcceptedAt, onurimCompletedAt, onurimCheckedAt))
-            .withCustomer(customerId);
+            .withCustomer(customerId)
+            .withPayment(paymentKey == null ? null : new ShopOrderPayment(paymentProvider, paymentKey, paymentMethod,
+                paidAmount == null ? totalAmount : paidAmount, paymentApprovedAt));
     }
 }

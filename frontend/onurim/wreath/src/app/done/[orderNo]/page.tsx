@@ -22,6 +22,8 @@ export default function DonePage({ params }: { params: Promise<{ orderNo: string
   const mine = useMyOrdersState()
   const order = local ?? mine.orders.find((o) => o.orderNo === orderNo)
   const pendingPoints = order ? expectedPoints(order, !!member) : null
+  // 결제 기한은 결제 화면에서 보여 주고 확인한다
+  const awaitingPayment = order?.status === 'PAYMENT_PENDING'
 
   // 이 화면에서 로그인하고 돌아오면 방금 한 주문을 회원 주문으로 표시한다(포인트 적립 안내)
   useEffect(() => {
@@ -60,12 +62,22 @@ export default function DonePage({ params }: { params: Promise<{ orderNo: string
       <main className="flex-1 space-y-5 px-5 py-8 lg:space-y-8 lg:py-14">
         <div className="flex flex-col items-center gap-2 text-center">
           <CircleCheck className="size-12 text-brand-600 lg:size-16" aria-hidden />
-          <h1 className="text-xl font-bold lg:text-3xl">주문서가 저장됐어요</h1>
+          <h1 className="text-xl font-bold lg:text-3xl">{awaitingPayment ? '결제를 기다리고 있어요' : '결제가 완료됐어요'}</h1>
           <p className="text-sm text-gray-500 lg:text-base">
-            결제 연동 후 꽃집에 전달돼요. 배송이 끝나면 보내는 분 휴대폰으로 사진을 보내드려요.
+            {awaitingPayment
+              ? '결제하면 꽃집에 바로 전달돼요. 결제 기한이 지나면 주문이 취소돼요.'
+              : '꽃집에 주문을 전달하고 있어요. 배송이 끝나면 보내는 분 휴대폰으로 사진을 보내드려요.'}
           </p>
         </div>
         <OrderSummary order={order} />
+        {awaitingPayment && (
+          <Link
+            href={`/pay/${encodeURIComponent(order.orderNo)}`}
+            className="flex w-full items-center justify-center rounded-xl bg-brand-600 py-3.5 text-base font-semibold text-white"
+          >
+            결제하기
+          </Link>
+        )}
         {pendingPoints !== null && (
           <p className="flex items-center gap-2 rounded-2xl bg-gray-50 p-4 text-sm text-gray-700 lg:text-base">
             <Coins className="size-4 shrink-0 text-gray-500" aria-hidden />

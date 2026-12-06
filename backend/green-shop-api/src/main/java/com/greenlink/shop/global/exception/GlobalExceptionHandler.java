@@ -28,7 +28,7 @@ public class GlobalExceptionHandler {
         var errorCode = e.getErrorCode();
         return ResponseEntity
             .status(HttpStatus.valueOf(errorCode.getStatus()))
-            .body(new ErrorResponse(errorCode.getCode(), errorCode.getMessage()));
+            .body(new ErrorResponse(errorCode.getCode(), e.getMessage()));
     }
 
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)

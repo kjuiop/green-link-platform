@@ -23,6 +23,8 @@ const ALLOWED_ROUTES: { method: string; path: RegExp }[] = [
   { method: 'GET', path: /^shop\/brands\/[a-z0-9-]+\/regions$/ },
   { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/orders$/ },
   { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/orders\/lookup$/ },
+  { method: 'GET', path: /^shop\/brands\/[a-z0-9-]+\/payment-config$/ },
+  { method: 'POST', path: /^shop\/brands\/[a-z0-9-]+\/orders\/[A-Za-z0-9-]{1,40}\/payment\/confirm$/ },
   { method: 'GET', path: /^shop\/brands\/[a-z0-9-]+\/vendors$/ },
 ]
 
