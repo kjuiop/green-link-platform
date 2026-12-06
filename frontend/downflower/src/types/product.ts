@@ -1,4 +1,5 @@
 import type { ProductCategory } from '@/lib/constants/productCategory'
+import type { ProductSize, ProductSizeFilter } from '@/lib/constants/productSize'
 
 export interface Product {
   id: string
@@ -8,6 +9,8 @@ export interface Product {
   createdAt: string
   sortOrder: number
   category: ProductCategory | null
+  /** 관엽 크기 분류(기본상품만, 관엽이 아니거나 미분류면 null) */
+  sizeClass: ProductSize | null
 }
 
 export interface ProductRequest {
@@ -16,6 +19,8 @@ export interface ProductRequest {
   memo?: string
   sortOrder: number
   category: ProductCategory
+  /** 기본상품 관엽만 */
+  sizeClass?: ProductSize | null
 }
 
 export interface VendorProduct {
@@ -44,6 +49,7 @@ export interface VendorSearchResult {
 
 export interface VendorSearchParams {
   category?: ProductCategory
+  sizeClass?: ProductSizeFilter
   baseProductId?: string
   keyword?: string
   sido?: string

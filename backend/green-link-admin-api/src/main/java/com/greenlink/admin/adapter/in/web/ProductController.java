@@ -8,6 +8,7 @@ import com.greenlink.core.application.product.usecase.ManageBaseProductsUseCase;
 import com.greenlink.core.application.product.usecase.SearchAvailableProductsUseCase;
 import com.greenlink.core.application.product.usecase.SearchVendorsByProductUseCase;
 import com.greenlink.core.domain.product.model.ProductCategory;
+import com.greenlink.core.domain.product.model.ProductSizeFilter;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
@@ -35,11 +36,14 @@ public class ProductController {
     @GetMapping("/vendors")
     public ResponseEntity<List<VendorSearchResult>> searchVendors(
             @RequestParam(required = false) ProductCategory category,
+            @RequestParam(required = false) String sizeClass,
             @RequestParam(required = false) Long baseProductId,
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String sido,
             @RequestParam(required = false) String sigungu) {
-        return ResponseEntity.ok(searchVendorsByProductUseCase.search(category, baseProductId, keyword, sido, sigungu));
+        // sizeClass: 관엽 크기 분류 이름 또는 UNCLASSIFIED(미분류)
+        return ResponseEntity.ok(searchVendorsByProductUseCase.search(category, ProductSizeFilter.parse(sizeClass),
+                baseProductId, keyword, sido, sigungu));
     }
 
     @GetMapping("/all")

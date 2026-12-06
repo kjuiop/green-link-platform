@@ -11,12 +11,13 @@ import { Pagination } from '@/components/ui/Pagination'
 import { Product } from '@/types/product'
 import { PageResult } from '@/types/page'
 import { PRODUCT_CATEGORIES, categoryLabel, type ProductCategory } from '@/lib/constants/productCategory'
+import { PRODUCT_SIZES, sizeLabel, usesSize, type ProductSize } from '@/lib/constants/productSize'
 import { fetchBaseProducts, createBaseProduct, updateBaseProduct, deleteBaseProduct } from '@/lib/api/productApi'
 import { isSuperAdmin as sessionIsSuperAdmin } from '@/lib/session'
 
 const PAGE_SIZE = 20
 
-const emptyForm = { name: '', price: '', memo: '', sortOrder: '', category: '' }
+const emptyForm = { name: '', price: '', memo: '', sortOrder: '', category: '', sizeClass: '' }
 
 const subscribeNoop = () => () => {}
 
@@ -81,6 +82,7 @@ export default function ProductsPage() {
       memo: product.memo ?? '',
       sortOrder: String(product.sortOrder),
       category: product.category ?? '',
+      sizeClass: product.sizeClass ?? '',
     })
     setModalError('')
     setModalOpen(true)
@@ -102,6 +104,7 @@ export default function ProductsPage() {
           memo: form.memo.trim() || undefined,
           sortOrder: Number(form.sortOrder) || 0,
           category: form.category as ProductCategory,
+          sizeClass: usesSize(form.category as ProductCategory) ? (form.sizeClass as ProductSize) || null : null,
         })
       } else {
         await createBaseProduct({
@@ -110,6 +113,7 @@ export default function ProductsPage() {
           memo: form.memo.trim() || undefined,
           sortOrder: Number(form.sortOrder) || 0,
           category: form.category as ProductCategory,
+          sizeClass: usesSize(form.category as ProductCategory) ? (form.sizeClass as ProductSize) || null : null,
         })
       }
       if (editTarget) refresh(page)
@@ -188,7 +192,7 @@ export default function ProductsPage() {
               products.map((product) => (
                 <TableRow key={product.id}>
                   <TableCell className="text-right text-sm text-gray-400">{product.sortOrder}</TableCell>
-                  <TableCell className="text-sm">{categoryLabel(product.category)}</TableCell>
+                  <TableCell className="text-sm"><CategoryText product={product} /></TableCell>
                   <TableCell>
                     {role === 'SUPER_ADMIN' ? (
                       <button onClick={() => openEdit(product)} className="font-medium text-blue-700 hover:underline">
@@ -238,7 +242,7 @@ export default function ProductsPage() {
             <div key={product.id} className="rounded-lg border bg-white p-4">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <div className="mb-0.5 text-xs text-gray-500">{categoryLabel(product.category)}</div>
+                  <div className="mb-0.5 text-xs text-gray-500"><CategoryText product={product} /></div>
                   {role === 'SUPER_ADMIN' ? (
                     <button onClick={() => openEdit(product)} className="font-medium text-blue-700 hover:underline">{product.name}</button>
                   ) : (
@@ -280,7 +284,7 @@ export default function ProductsPage() {
               <Label>상품 종류 *</Label>
               <select
                 value={form.category}
-                onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
+                onChange={(e) => setForm((f) => ({ ...f, category: e.target.value, sizeClass: usesSize(e.target.value as ProductCategory) ? f.sizeClass : '' }))}
                 className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm focus:outline-none focus:ring-1 focus:ring-green-700"
               >
                 <option value="">선택</option>
@@ -289,6 +293,22 @@ export default function ProductsPage() {
                 ))}
               </select>
             </div>
+            {usesSize(form.category as ProductCategory) && (
+              <div className="space-y-1.5">
+                <Label>크기 분류</Label>
+                <select
+                  value={form.sizeClass}
+                  onChange={(e) => setForm((f) => ({ ...f, sizeClass: e.target.value }))}
+                  className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm focus:outline-none focus:ring-1 focus:ring-green-700"
+                >
+                  <option value="">미분류</option>
+                  {PRODUCT_SIZES.map((s) => (
+                    <option key={s.value} value={s.value}>{s.label} ({s.spec})</option>
+                  ))}
+                </select>
+                <p className="text-xs text-gray-500">신규 발주에서 관엽을 고르면 크기 분류로 먼저 거릅니다.</p>
+              </div>
+            )}
             <div className="grid grid-cols-3 gap-3">
               <div className="col-span-2 space-y-1.5">
                 <Label>상품명 *</Label>
@@ -357,5 +377,16 @@ export default function ProductsPage() {
         </DialogContent>
       </Dialog>
     </div>
+  )
+}
+
+/** 상품 종류. 관엽은 크기 분류를 함께(미분류는 주황) */
+function CategoryText({ product }: { product: Product }) {
+  if (!usesSize(product.category)) return <>{categoryLabel(product.category)}</>
+  return (
+    <>
+      {categoryLabel(product.category)} ·{' '}
+      <span className={product.sizeClass ? '' : 'text-orange-600'}>{sizeLabel(product.sizeClass)}</span>
+    </>
   )
 }

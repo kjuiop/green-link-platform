@@ -3,6 +3,7 @@ package com.greenlink.admin.adapter.out.persistence.product;
 import com.greenlink.admin.adapter.out.persistence.BaseJpaEntity;
 import com.greenlink.core.domain.product.model.BaseProduct;
 import com.greenlink.core.domain.product.model.ProductCategory;
+import com.greenlink.core.domain.product.model.ProductSize;
 import jakarta.persistence.*;
 
 import java.time.LocalDateTime;
@@ -31,6 +32,11 @@ public class BaseProductJpaEntity extends BaseJpaEntity {
     @Column(length = 20)
     private ProductCategory category;
 
+    /** 관엽 크기 분류(관엽만, 미분류면 null) */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "size_class", length = 20)
+    private ProductSize sizeClass;
+
     @Column(name = "is_deleted", nullable = false, columnDefinition = "TINYINT(1) DEFAULT 0")
     private boolean isDeleted;
 
@@ -47,6 +53,7 @@ public class BaseProductJpaEntity extends BaseJpaEntity {
         e.memo = product.getMemo();
         e.sortOrder = product.getSortOrder();
         e.category = product.getCategory();
+        e.sizeClass = product.getSizeClass();
         e.isDeleted = product.isDeleted();
         e.deletedAt = product.getDeletedAt();
         return e;
@@ -55,6 +62,6 @@ public class BaseProductJpaEntity extends BaseJpaEntity {
     public BaseProduct toDomain() {
         return BaseProduct.of(id, name, price, memo,
                 getCreatedAt() != null ? getCreatedAt().toString() : null, sortOrder, category,
-                isDeleted, deletedAt);
+                isDeleted, deletedAt).withSizeClass(sizeClass);
     }
 }
