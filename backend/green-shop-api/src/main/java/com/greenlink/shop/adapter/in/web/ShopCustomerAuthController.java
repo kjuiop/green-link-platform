@@ -16,6 +16,8 @@ import com.greenlink.shopcore.application.customerauth.dto.CustomerSession;
 import com.greenlink.shopcore.application.customerauth.usecase.CustomerAuthUseCase;
 import com.greenlink.shopcore.application.customerauth.usecase.CustomerKakaoAuthUseCase;
 import com.greenlink.shop.adapter.in.web.dto.KakaoLoginRequest;
+import com.greenlink.shop.adapter.in.web.dto.KakaoSignupCompleteRequest;
+import com.greenlink.shopcore.application.customerauth.dto.KakaoLoginResult;
 import org.springframework.web.bind.annotation.RequestParam;
 import java.util.Map;
 import com.greenlink.shop.adapter.in.web.dto.PointSummaryResponse;
@@ -64,11 +66,20 @@ public class ShopCustomerAuthController {
         return Map.of("url", kakaoUseCase.authorizeUrl(slug, redirectUri, state));
     }
 
-    /** 카카오 인가 코드로 로그인(처음이면 가입) */
+    /** 카카오 인가 코드로 로그인(처음이면 가입). 신규인데 카카오가 번호를 주지 않으면 phoneRequired + 가입 대기표 */
     @PostMapping("/api/shop/brands/{slug}/customers/kakao/login")
-    public CustomerSession kakaoLogin(@PathVariable String slug, @Valid @RequestBody KakaoLoginRequest request,
-                                      HttpServletRequest http) {
+    public KakaoLoginResult kakaoLogin(@PathVariable String slug, @Valid @RequestBody KakaoLoginRequest request,
+                                       HttpServletRequest http) {
         return kakaoUseCase.login(slug, request.code(), request.redirectUri(), clientIp.resolve(http));
+    }
+
+    /** 카카오 가입 마치기: 가입 대기표 + 문자 인증한 휴대폰 번호 */
+    @PostMapping("/api/shop/brands/{slug}/customers/kakao/complete")
+    public CustomerSession kakaoComplete(@PathVariable String slug,
+                                         @Valid @RequestBody KakaoSignupCompleteRequest request,
+                                         HttpServletRequest http) {
+        return kakaoUseCase.completeSignup(slug, request.signupTicket(), request.phone(), request.verificationToken(),
+            clientIp.resolve(http));
     }
 
     @PostMapping("/api/shop/brands/{slug}/customers/signup")

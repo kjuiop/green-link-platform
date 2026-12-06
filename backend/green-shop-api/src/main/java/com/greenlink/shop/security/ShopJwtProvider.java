@@ -6,6 +6,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import com.greenlink.shopcore.domain.auth.ShopRole;
 import com.greenlink.shopcore.domain.auth.TokenScope;
 import io.jsonwebtoken.Jwts;
+import com.greenlink.shopcore.application.customerauth.dto.KakaoUser;
+import com.greenlink.shopcore.application.customerauth.port.KakaoSignupTicketCodec;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -17,7 +19,7 @@ import java.util.Optional;
 import io.jsonwebtoken.security.Keys;
 
 @Component
-public class ShopJwtProvider implements AccessTokenIssuer, CustomerTokenIssuer {
+public class ShopJwtProvider implements AccessTokenIssuer, CustomerTokenIssuer, KakaoSignupTicketCodec {
 
     private static final String CLAIM_SCOPE = "scope";
     private static final String CLAIM_ROLE = "role";
@@ -26,6 +28,9 @@ public class ShopJwtProvider implements AccessTokenIssuer, CustomerTokenIssuer {
     /** 회원 토큰 scope. TokenScope(관리자)에 없는 값이라 관리자 토큰으로 읽히지 않는다 */
     static final String CUSTOMER_SCOPE = "CUSTOMER";
     private static final long DEFAULT_CUSTOMER_DAYS = 14;
+    /** 카카오 가입 대기표 scope. 관리자·회원 토큰 scope 와 달라 그 용도로 읽히지 않는다 */
+    static final String KAKAO_SIGNUP_SCOPE = "KAKAO_SIGNUP";
+    private static final long KAKAO_SIGNUP_MILLIS = java.time.Duration.ofMinutes(10).toMillis();
 
     private final SecretKey key;
     private final long expirationMillis;
@@ -98,6 +103,46 @@ public class ShopJwtProvider implements AccessTokenIssuer, CustomerTokenIssuer {
         return builder.signWith(key).compact();
     }
 
+    /** 카카오 가입 대기표: subject=카카오 id, bid=브랜드 id, 카카오 이름·선택 정보, 10분 */
+    @Override
+    public String issueTicket(Long brandId, KakaoUser user) {
+        long now = System.currentTimeMillis();
+        return Jwts.builder()
+            .subject(user.id())
+            .claim(CLAIM_SCOPE, KAKAO_SIGNUP_SCOPE)
+            .claim(CLAIM_BRAND_ID, brandId)
+            .claim("n", user.name())
+            .claim("g", user.gender())
+            .claim("ar", user.ageRange())
+            .claim("bd", user.birthday())
+            .claim("by", user.birthyear())
+            .issuedAt(new Date(now))
+            .expiration(new Date(now + KAKAO_SIGNUP_MILLIS))
+            .signWith(key)
+            .compact();
+    }
+
+    @Override
+    public Optional<KakaoSignupTicket> parseTicket(String ticket) {
+        try {
+            var payload = Jwts.parser().verifyWith(key).build().parseSignedClaims(ticket).getPayload();
+            if (!KAKAO_SIGNUP_SCOPE.equals(payload.get(CLAIM_SCOPE, String.class))) {
+                return Optional.empty();
+            }
+            Number brandClaim = payload.get(CLAIM_BRAND_ID, Number.class);
+            String kakaoId = payload.getSubject();
+            if (brandClaim == null || kakaoId == null || kakaoId.isBlank()) {
+                return Optional.empty();
+            }
+            KakaoUser user = new KakaoUser(kakaoId, payload.get("n", String.class), null, payload.get("g", String.class),
+                payload.get("ar", String.class), payload.get("bd", String.class), payload.get("by", String.class));
+            return Optional.of(new KakaoSignupTicket(brandClaim.longValue(), user));
+        } catch (Exception e) {
+            return Optional.empty();
+        }
+    }
+
+    /** 관리자 토큰만 읽는다(회원 토큰·가입 대기표면 empty — scope 가 TokenScope 에 없음) */
     public Optional<ShopPrincipal> parse(String token) {
         try {
             var payload = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();

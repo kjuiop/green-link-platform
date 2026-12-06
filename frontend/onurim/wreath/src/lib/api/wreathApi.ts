@@ -399,6 +399,8 @@ const MEMBER_ERRORS: Record<string, string> = {
   SHOP_PHONE_009: '휴대폰 인증 시간이 지났어요. 인증번호를 다시 받아 주세요.',
   SHOP_MEMBER_018: '지금 쓰는 번호예요. 다른 번호를 입력해 주세요.',
   SHOP_MEMBER_019: '이미 다른 계정에서 쓰는 번호예요.',
+  SHOP_MEMBER_012: '이 휴대폰 번호는 다른 카카오 계정과 연결되어 있어요. 아이디로 로그인해 주세요.',
+  SHOP_MEMBER_020: '카카오 가입 시간이 지났어요. 카카오 로그인을 다시 해 주세요.',
 }
 
 async function memberApi(method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown): Promise<Response> {
@@ -453,6 +455,22 @@ export interface SignupInput {
 /** 일반 회원가입. 성공하면 바로 로그인 상태가 된다(회원 쿠키). */
 export async function signup(input: SignupInput): Promise<Member> {
   const res = await memberApi('POST', 'customers/signup', input)
+  if (!res.ok) throw await memberError(res, '가입하지 못했어요. 잠시 후 다시 시도해 주세요.')
+  return signedIn(res)
+}
+
+/** 카카오 가입 마치기: 카카오가 번호를 주지 않아 문자 인증한 번호로 가입한다(가입 대기표는 서버 쿠키) */
+export async function completeKakaoSignup(phone: string, verificationToken: string): Promise<Member> {
+  let res: Response
+  try {
+    res = await fetch('/api/auth/kakao/complete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone, verificationToken }),
+    })
+  } catch {
+    throw new ApiError(0, null, '네트워크 연결을 확인해 주세요.')
+  }
   if (!res.ok) throw await memberError(res, '가입하지 못했어요. 잠시 후 다시 시도해 주세요.')
   return signedIn(res)
 }
