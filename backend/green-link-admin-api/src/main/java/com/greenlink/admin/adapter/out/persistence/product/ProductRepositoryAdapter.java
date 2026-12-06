@@ -1,5 +1,7 @@
 package com.greenlink.admin.adapter.out.persistence.product;
 
+import com.greenlink.core.domain.product.model.ProductCategoryFilter;
+
 import com.greenlink.core.domain.product.model.Product;
 import com.greenlink.core.domain.product.model.ProductCategory;
 import com.greenlink.core.domain.product.model.ProductFilter;
@@ -52,9 +54,11 @@ public class ProductRepositoryAdapter implements ProductRepository {
     }
 
     @Override
-    public Page<Product> search(Long companyId, String keyword, boolean enabledOnly, Pageable pageable) {
+    public Page<Product> search(Long companyId, String keyword, ProductCategoryFilter categoryFilter, boolean enabledOnly,
+                                Pageable pageable) {
         String normalized = (keyword == null || keyword.isBlank()) ? null : keyword.trim();
-        return jpaRepository.search(companyId, normalized, enabledOnly, pageable).map(ProductJpaEntity::toDomain);
+        return jpaRepository.search(companyId, normalized, ProductCategoryFilter.categoryOf(categoryFilter),
+                ProductCategoryFilter.noneOnlyOf(categoryFilter), enabledOnly, pageable).map(ProductJpaEntity::toDomain);
     }
 
     @Override

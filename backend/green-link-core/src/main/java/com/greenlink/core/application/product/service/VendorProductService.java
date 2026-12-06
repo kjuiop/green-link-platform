@@ -10,6 +10,7 @@ import com.greenlink.core.domain.company.model.Company;
 import com.greenlink.core.domain.company.port.CompanyRepository;
 import com.greenlink.core.domain.product.model.BaseProduct;
 import com.greenlink.core.domain.product.model.Product;
+import com.greenlink.core.domain.product.model.ProductCategoryFilter;
 import com.greenlink.core.domain.product.model.ProductClassification;
 import com.greenlink.core.domain.product.model.ProductSize;
 import com.greenlink.core.domain.product.port.BaseProductRepository;
@@ -49,8 +50,9 @@ public class VendorProductService implements ManageVendorProductsUseCase, Search
     }
 
     @Override
-    public PageResult<VendorProductResult> getProducts(Long companyId, String keyword, Pageable pageable) {
-        return toPage(productRepository.search(companyId, keyword, false, pageable), vendorFee(companyId));
+    public PageResult<VendorProductResult> getProducts(Long companyId, String keyword,
+                                                       ProductCategoryFilter categoryFilter, Pageable pageable) {
+        return toPage(productRepository.search(companyId, keyword, categoryFilter, false, pageable), vendorFee(companyId));
     }
 
     @Override

@@ -12,7 +12,7 @@ import { Product } from '@/types/product'
 import { PageResult } from '@/types/page'
 import { PRODUCT_CATEGORIES, type ProductCategory } from '@/lib/constants/productCategory'
 import { PRODUCT_SIZES, usesSize, type ProductSize } from '@/lib/constants/productSize'
-import { ProductClassText } from '@/components/common/ProductClassText'
+import { ProductCategoryBadge, ProductCategoryFilterSelect } from '@/components/common/ProductCategoryBadge'
 import { PRICE_CEILINGS, ceilingLabel, priceBandLabel, priceBandOf, usesCeiling, usesPriceBand } from '@/lib/constants/priceBand'
 import { fetchBaseProducts, createBaseProduct, updateBaseProduct, deleteBaseProduct } from '@/lib/api/productApi'
 import { isSuperAdmin as sessionIsSuperAdmin } from '@/lib/session'
@@ -33,6 +33,8 @@ export default function ProductsPage() {
 
   const [result, setResult] = useState<PageResult<Product> | null>(null)
   const [page, setPage] = useState(0)
+  // 종류 필터: 종류 이름 또는 'NONE'(종류 미지정), 비면 전체
+  const [category, setCategory] = useState('')
   const [loading, setLoading] = useState(true)
   const [pageError, setPageError] = useState('')
 
@@ -45,8 +47,8 @@ export default function ProductsPage() {
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null)
   const [deleting, setDeleting] = useState(false)
 
-  const fetchPage = useCallback((p: number) => {
-    fetchBaseProducts(p, PAGE_SIZE)
+  const fetchPage = useCallback((p: number, c: string) => {
+    fetchBaseProducts(p, PAGE_SIZE, c)
       .then(setResult)
       .catch((e: Error) => setPageError(e.message))
       .finally(() => setLoading(false))
@@ -54,19 +56,26 @@ export default function ProductsPage() {
 
   useEffect(() => {
     if (role === '') return
-    fetchPage(page)
-  }, [page, role, fetchPage])
+    fetchPage(page, category)
+  }, [page, category, role, fetchPage])
 
   const refresh = (p: number) => {
     setLoading(true)
     setPageError('')
-    fetchPage(p)
+    fetchPage(p, category)
   }
 
   const changePage = (p: number) => {
     setLoading(true)
     setPageError('')
     setPage(p)
+  }
+
+  const handleCategoryChange = (value: string) => {
+    setLoading(true)
+    setPageError('')
+    setCategory(value)
+    setPage(0)
   }
 
   const openRegister = () => {
@@ -160,22 +169,24 @@ export default function ProductsPage() {
         )}
       </div>
 
+      <ProductCategoryFilterSelect value={category} onChange={handleCategoryChange} />
+
       {pageError && (
         <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-600">{pageError}</p>
       )}
 
       {/* 데스크톱 테이블 */}
       <div className="hidden rounded-lg border bg-white md:block">
-        <Table>
+        <Table className="table-fixed">
           <TableHeader>
             <TableRow>
-              <TableHead className="w-12 text-right">순서</TableHead>
-              <TableHead className="w-24">종류</TableHead>
-              <TableHead className="w-48">상품명</TableHead>
-              <TableHead className="w-36 text-right">기본가격</TableHead>
-              <TableHead>메모</TableHead>
-              <TableHead className="w-32">등록일</TableHead>
-              {role === 'SUPER_ADMIN' && <TableHead className="w-24 text-center">관리</TableHead>}
+              <TableHead className="w-14 text-right">순서</TableHead>
+              <TableHead className="w-28">종류</TableHead>
+              <TableHead>상품명</TableHead>
+              <TableHead className="w-32 text-right">기본가격</TableHead>
+              <TableHead className="w-56">메모</TableHead>
+              <TableHead className="w-28">등록일</TableHead>
+              {role === 'SUPER_ADMIN' && <TableHead className="w-32 text-center">관리</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -188,25 +199,31 @@ export default function ProductsPage() {
             ) : products.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={role === 'SUPER_ADMIN' ? 7 : 6} className="py-10 text-center text-sm text-gray-400">
-                  등록된 상품이 없습니다.
+                  {category ? '조건에 맞는 상품이 없습니다.' : '등록된 상품이 없습니다.'}
                 </TableCell>
               </TableRow>
             ) : (
               products.map((product) => (
                 <TableRow key={product.id}>
                   <TableCell className="text-right text-sm text-gray-400">{product.sortOrder}</TableCell>
-                  <TableCell className="text-sm"><CategoryText product={product} /></TableCell>
-                  <TableCell>
+                  <TableCell><CategoryText product={product} /></TableCell>
+                  <TableCell className="whitespace-normal">
                     {role === 'SUPER_ADMIN' ? (
-                      <button onClick={() => openEdit(product)} className="font-medium text-blue-700 hover:underline">
+                      <button
+                        onClick={() => openEdit(product)}
+                        title={product.name}
+                        className="line-clamp-2 break-keep text-left font-medium text-blue-700 hover:underline"
+                      >
                         {product.name}
                       </button>
                     ) : (
-                      <span className="font-medium">{product.name}</span>
+                      <p className="line-clamp-2 break-keep font-medium" title={product.name}>{product.name}</p>
                     )}
                   </TableCell>
-                  <TableCell className="text-right text-sm">{product.price.toLocaleString()}원</TableCell>
-                  <TableCell className="text-sm text-gray-500">{product.memo ?? '—'}</TableCell>
+                  <TableCell className="text-right text-sm font-semibold">{product.price.toLocaleString()}원</TableCell>
+                  <TableCell className="text-sm text-gray-500">
+                    <p className="truncate" title={product.memo ?? undefined}>{product.memo ?? '—'}</p>
+                  </TableCell>
                   <TableCell className="text-sm text-gray-500">{product.createdAt.slice(0, 10)}</TableCell>
                   {role === 'SUPER_ADMIN' && (
                     <TableCell className="text-center">
@@ -239,20 +256,26 @@ export default function ProductsPage() {
         {loading ? (
           <div className="rounded-lg border bg-white py-10 text-center text-sm text-gray-400">불러오는 중...</div>
         ) : products.length === 0 ? (
-          <div className="rounded-lg border bg-white py-10 text-center text-sm text-gray-400">등록된 상품이 없습니다.</div>
+          <div className="rounded-lg border bg-white py-10 text-center text-sm text-gray-400">{category ? '조건에 맞는 상품이 없습니다.' : '등록된 상품이 없습니다.'}</div>
         ) : (
           products.map((product) => (
             <div key={product.id} className="rounded-lg border bg-white p-4">
               <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="mb-0.5 text-xs text-gray-500"><CategoryText product={product} /></div>
+                <div className="min-w-0">
+                  <div className="mb-1"><CategoryText product={product} /></div>
                   {role === 'SUPER_ADMIN' ? (
-                    <button onClick={() => openEdit(product)} className="font-medium text-blue-700 hover:underline">{product.name}</button>
+                    <button
+                      onClick={() => openEdit(product)}
+                      title={product.name}
+                      className="line-clamp-2 break-keep text-left font-medium text-blue-700 hover:underline"
+                    >
+                      {product.name}
+                    </button>
                   ) : (
-                    <span className="font-medium">{product.name}</span>
+                    <p className="line-clamp-2 break-keep font-medium" title={product.name}>{product.name}</p>
                   )}
                   <div className="mt-1 text-sm font-semibold text-green-700">{product.price.toLocaleString()}원</div>
-                  {product.memo && <div className="mt-0.5 text-xs text-gray-500">{product.memo}</div>}
+                  {product.memo && <p className="mt-0.5 truncate text-xs text-gray-500" title={product.memo}>{product.memo}</p>}
                   <div className="mt-1 text-xs text-gray-400">{product.createdAt.slice(0, 10)}</div>
                 </div>
                 {role === 'SUPER_ADMIN' && (
@@ -387,7 +410,7 @@ export default function ProductsPage() {
 /** 상품 종류. 관엽은 크기 분류를 함께(미분류는 주황) */
 function CategoryText({ product }: { product: Product }) {
   return (
-    <ProductClassText
+    <ProductCategoryBadge
       category={product.category}
       sizeClass={product.sizeClass}
       priceBand={product.priceBand}

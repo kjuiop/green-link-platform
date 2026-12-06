@@ -12,6 +12,7 @@ import com.greenlink.core.domain.company.model.CompanyType;
 import com.greenlink.core.domain.company.port.CompanyRepository;
 import com.greenlink.core.domain.product.model.BaseProduct;
 import com.greenlink.core.domain.product.model.ProductCategory;
+import com.greenlink.core.domain.product.model.ProductCategoryFilter;
 import com.greenlink.core.domain.product.model.Product;
 import com.greenlink.core.domain.product.port.BaseProductRepository;
 import com.greenlink.core.domain.product.port.ProductRepository;
@@ -123,7 +124,7 @@ class VendorProductServiceTest {
     @Test
     void 관리_목록은_OFF_상품도_포함하고_기본_가격을_채운다() {
         PageRequest pageable = PageRequest.of(0, 20);
-        given(productRepository.search(10L, null, false, pageable))
+        given(productRepository.search(10L, null, null, false, pageable))
                 .willReturn(new PageImpl<>(List.of(copy(1L, 10L, 5L), own(2L, 10L)), pageable, 2));
         given(baseProductRepository.findAllByIdIn(any()))
                 .willReturn(List.of(BaseProduct.of(5L, "기본상품", 55000, null, null, 0, ProductCategory.MEMORIAL, false, null)));
@@ -131,6 +132,19 @@ class VendorProductServiceTest {
         var page = service.getProducts(10L, null, pageable);
 
         assertThat(page.content()).extracting(VendorProductResult::basePrice).containsExactly(55000L, null);
+    }
+
+    @Test
+    void 관리_목록은_종류_조건을_저장소에_넘긴다() {
+        PageRequest pageable = PageRequest.of(0, 20);
+        ProductCategoryFilter filter = ProductCategoryFilter.parse("NONE");
+        given(productRepository.search(10L, "화환", filter, false, pageable))
+                .willReturn(new PageImpl<>(List.of(own(2L, 10L)), pageable, 1));
+
+        var page = service.getProducts(10L, "화환", filter, pageable);
+
+        assertThat(page.content()).hasSize(1);
+        verify(productRepository).search(10L, "화환", filter, false, pageable);
     }
 
     @Test
@@ -172,7 +186,7 @@ class VendorProductServiceTest {
         Product plantOwn = Product.of(3L, 10L, null, "몬스테라", 70_000, null, null, 0, true, ProductCategory.INDOOR, false, null)
                 .withSizeClass(com.greenlink.core.domain.product.model.ProductSize.SMALL);
         Product bonsai = Product.of(4L, 10L, null, "소나무", 98_000, null, null, 0, true, ProductCategory.BONSAI, false, null);
-        given(productRepository.search(10L, null, false, pageable))
+        given(productRepository.search(10L, null, null, false, pageable))
                 .willReturn(new PageImpl<>(List.of(wreath, plantCopy, plantOwn, bonsai), pageable, 4));
         given(baseProductRepository.findAllByIdIn(any())).willReturn(List.of(
                 BaseProduct.of(5L, "고무나무", 90_000, null, null, 0, ProductCategory.INDOOR, false, null)

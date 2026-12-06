@@ -5,7 +5,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 import { Pagination } from '@/components/ui/Pagination'
@@ -13,7 +12,7 @@ import { VendorProduct } from '@/types/product'
 import { PageResult } from '@/types/page'
 import { PRODUCT_CATEGORIES, type ProductCategory } from '@/lib/constants/productCategory'
 import { PRODUCT_SIZES, usesSize, type ProductSize } from '@/lib/constants/productSize'
-import { ProductClassText } from '@/components/common/ProductClassText'
+import { ProductCategoryBadge, ProductCategoryFilterSelect, ProductOriginBadge } from '@/components/common/ProductCategoryBadge'
 import {
   fetchVendorProducts,
   createVendorProduct,
@@ -45,6 +44,8 @@ export default function VendorProductsPage() {
   const [page, setPage] = useState(0)
   const [keywordInput, setKeywordInput] = useState('')
   const [keyword, setKeyword] = useState('')
+  // 종류 필터: 종류 이름 또는 'NONE'(종류 미지정), 비면 전체
+  const [category, setCategory] = useState('')
   const [loading, setLoading] = useState(true)
   const [pageError, setPageError] = useState('')
 
@@ -61,14 +62,14 @@ export default function VendorProductsPage() {
   const [deleteTarget, setDeleteTarget] = useState<VendorProduct | null>(null)
   const [deleting, setDeleting] = useState(false)
 
-  const fetchPage = useCallback((p: number, k: string) => {
+  const fetchPage = useCallback((p: number, k: string, c: string) => {
     if (scope.isSuperAdmin && !companyId) {
       setLoading(false)
       return
     }
     setLoading(true)
     setPageError('')
-    fetchVendorProducts(k, p, PAGE_SIZE, companyId)
+    fetchVendorProducts(k, p, PAGE_SIZE, companyId, c)
       .then(setResult)
       .catch((e: Error) => setPageError(e.message))
       .finally(() => setLoading(false))
@@ -78,24 +79,29 @@ export default function VendorProductsPage() {
     if (!scope.ready) return
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPage(0)
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setKeyword('')
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setKeywordInput('')
-    fetchPage(0, '')
+    setCategory('')
+    fetchPage(0, '', '')
   }, [scope.ready, fetchPage])
 
-  const refresh = () => fetchPage(page, keyword)
+  const refresh = () => fetchPage(page, keyword, category)
 
   const changePage = (p: number) => {
     setPage(p)
-    fetchPage(p, keyword)
+    fetchPage(p, keyword, category)
   }
 
   const handleSearch = () => {
     setPage(0)
     setKeyword(keywordInput)
-    fetchPage(0, keywordInput)
+    fetchPage(0, keywordInput, category)
+  }
+
+  const handleCategoryChange = (value: string) => {
+    setCategory(value)
+    setPage(0)
+    fetchPage(0, keyword, value)
   }
 
   const openRegister = () => {
@@ -245,7 +251,8 @@ export default function VendorProductsPage() {
         <p className="rounded-md bg-yellow-50 px-3 py-2 text-sm text-yellow-700">수주사를 선택해주세요.</p>
       )}
 
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
+        <ProductCategoryFilterSelect value={category} onChange={handleCategoryChange} />
         <Input
           placeholder="상품명 검색"
           value={keywordInput}
@@ -260,18 +267,18 @@ export default function VendorProductsPage() {
         <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-600">{pageError}</p>
       )}
 
-      {/* 데스크톱 테이블 */}
+      {/* 데스크톱 테이블: 칸 폭 고정, 상품명은 남는 폭(2줄까지), 메모는 1줄 */}
       <div className="hidden rounded-lg border bg-white md:block">
-        <Table>
+        <Table className="table-fixed">
           <TableHeader>
             <TableRow>
-              <TableHead className="w-20">구분</TableHead>
-              <TableHead className="w-24">종류</TableHead>
+              <TableHead className="w-16">구분</TableHead>
+              <TableHead className="w-28">종류</TableHead>
               <TableHead>상품명</TableHead>
-              <TableHead className="w-44 text-right">가격</TableHead>
-              <TableHead>메모</TableHead>
-              <TableHead className="w-24 text-center">사용</TableHead>
-              <TableHead className="w-36 text-center">관리</TableHead>
+              <TableHead className="w-32 text-right">가격</TableHead>
+              <TableHead className="w-48">메모</TableHead>
+              <TableHead className="w-20 text-center">사용</TableHead>
+              <TableHead className="w-32 text-center">관리</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -281,30 +288,36 @@ export default function VendorProductsPage() {
               </TableRow>
             ) : products.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} className="py-10 text-center text-sm text-gray-400">등록된 상품이 없습니다.</TableCell>
+                <TableCell colSpan={7} className="py-10 text-center text-sm text-gray-400">
+                  {category || keyword ? '조건에 맞는 상품이 없습니다.' : '등록된 상품이 없습니다.'}
+                </TableCell>
               </TableRow>
             ) : (
               products.map((product) => (
                 <TableRow key={product.id} className={product.enabled ? '' : 'opacity-60'}>
                   <TableCell>
-                    <Badge variant={isBase(product) ? 'secondary' : 'outline'}>{isBase(product) ? '기본' : '자체'}</Badge>
+                    <ProductOriginBadge base={isBase(product)} />
                   </TableCell>
-                  <TableCell className="text-sm">
-                    <ProductClassText
+                  <TableCell>
+                    <ProductCategoryBadge
                       category={product.category}
                       sizeClass={product.sizeClass}
                       priceBand={product.priceBand}
                       priceCeiling={product.priceCeiling}
                     />
                   </TableCell>
-                  <TableCell className="font-medium">{product.name}</TableCell>
+                  <TableCell className="whitespace-normal">
+                    <p className="line-clamp-2 break-keep font-medium" title={product.name}>{product.name}</p>
+                  </TableCell>
                   <TableCell className="text-right text-sm">
-                    {product.price.toLocaleString()}원
+                    <span className="font-semibold">{product.price.toLocaleString()}원</span>
                     {product.basePrice !== null && product.basePrice !== product.price && (
                       <div className="text-xs text-gray-400">기본 {product.basePrice.toLocaleString()}원</div>
                     )}
                   </TableCell>
-                  <TableCell className="text-sm text-gray-500">{product.memo ?? '—'}</TableCell>
+                  <TableCell className="text-sm text-gray-500">
+                    <p className="truncate" title={product.memo ?? undefined}>{product.memo ?? '—'}</p>
+                  </TableCell>
                   <TableCell className="text-center">{toggleButton(product)}</TableCell>
                   <TableCell className="text-center">
                     <div className="flex justify-center gap-1.5">{actionButtons(product)}</div>
@@ -332,31 +345,31 @@ export default function VendorProductsPage() {
         {loading ? (
           <div className="rounded-lg border bg-white py-10 text-center text-sm text-gray-400">불러오는 중...</div>
         ) : products.length === 0 ? (
-          <div className="rounded-lg border bg-white py-10 text-center text-sm text-gray-400">등록된 상품이 없습니다.</div>
+          <div className="rounded-lg border bg-white py-10 text-center text-sm text-gray-400">
+            {category || keyword ? '조건에 맞는 상품이 없습니다.' : '등록된 상품이 없습니다.'}
+          </div>
         ) : (
           products.map((product) => (
             <div key={product.id} className={`rounded-lg border bg-white p-4 ${product.enabled ? '' : 'opacity-60'}`}>
               <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <Badge variant={isBase(product) ? 'secondary' : 'outline'}>{isBase(product) ? '기본' : '자체'}</Badge>
-                    <span className="font-medium">{product.name}</span>
-                  </div>
-                  <div className="mt-0.5 text-xs text-gray-500">
-                    <ProductClassText
+                <div className="min-w-0">
+                  <div className="flex items-start gap-2">
+                    <ProductOriginBadge base={isBase(product)} />
+                    <ProductCategoryBadge
                       category={product.category}
                       sizeClass={product.sizeClass}
                       priceBand={product.priceBand}
                       priceCeiling={product.priceCeiling}
                     />
                   </div>
+                  <p className="mt-1 line-clamp-2 break-keep font-medium" title={product.name}>{product.name}</p>
                   <div className="mt-1 text-sm font-semibold text-green-700">
                     {product.price.toLocaleString()}원
                     {product.basePrice !== null && product.basePrice !== product.price && (
                       <span className="ml-2 text-xs font-normal text-gray-400">기본 {product.basePrice.toLocaleString()}원</span>
                     )}
                   </div>
-                  {product.memo && <div className="mt-0.5 text-xs text-gray-500">{product.memo}</div>}
+                  {product.memo && <p className="mt-0.5 truncate text-xs text-gray-500" title={product.memo}>{product.memo}</p>}
                 </div>
                 {toggleButton(product)}
               </div>
