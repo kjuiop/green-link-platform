@@ -2,9 +2,11 @@ package com.greenlink.admin.adapter.out.persistence.product;
 
 import com.greenlink.core.domain.product.model.Product;
 import com.greenlink.core.domain.product.model.ProductCategory;
+import com.greenlink.core.domain.product.model.ProductSizeFilter;
 import com.greenlink.core.domain.product.port.ProductRepository;
 import com.querydsl.core.BooleanBuilder;
 import com.querydsl.core.Tuple;
+import com.querydsl.jpa.JPAExpressions;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -14,6 +16,7 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.Optional;
 
+import static com.greenlink.admin.adapter.out.persistence.product.QBaseProductJpaEntity.baseProductJpaEntity;
 import static com.greenlink.admin.adapter.out.persistence.product.QProductJpaEntity.productJpaEntity;
 
 @Component
@@ -77,13 +80,22 @@ public class ProductRepositoryAdapter implements ProductRepository {
     }
 
     @Override
-    public List<VendorMatch> findVendorMatches(ProductCategory category, Long baseProductId, String keyword) {
+    public List<VendorMatch> findVendorMatches(ProductCategory category, ProductSizeFilter sizeFilter, Long baseProductId,
+                                               String keyword) {
         BooleanBuilder where = new BooleanBuilder();
         where.and(productJpaEntity.enabled.isTrue());
         where.and(productJpaEntity.isDeleted.isFalse());
         where.and(productJpaEntity.companyId.isNotNull());
         if (category != null) where.and(productJpaEntity.category.eq(category));
         if (baseProductId != null) where.and(productJpaEntity.baseProductId.eq(baseProductId));
+        if (sizeFilter != null) {
+            // 크기 분류는 기본상품에만 있다 → 그 분류(또는 미분류) 관엽 기본상품의 복사본만
+            BooleanBuilder base = new BooleanBuilder(baseProductJpaEntity.category.eq(ProductCategory.INDOOR));
+            base.and(sizeFilter.unclassified() ? baseProductJpaEntity.sizeClass.isNull()
+                    : baseProductJpaEntity.sizeClass.eq(sizeFilter.size()));
+            where.and(productJpaEntity.baseProductId.in(
+                    JPAExpressions.select(baseProductJpaEntity.id).from(baseProductJpaEntity).where(base)));
+        }
         if (keyword != null && !keyword.isBlank()) where.and(productJpaEntity.name.containsIgnoreCase(keyword.trim()));
 
         List<Tuple> rows = queryFactory

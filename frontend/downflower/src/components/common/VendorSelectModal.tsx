@@ -1,9 +1,10 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, ArrowLeft, X } from 'lucide-react'
 import { SIDO_LIST } from '@/data/regions'
 import { PRODUCT_CATEGORIES, categoryLabel, type ProductCategory } from '@/lib/constants/productCategory'
+import { PRODUCT_SIZES, UNCLASSIFIED, usesSize, type ProductSizeFilter } from '@/lib/constants/productSize'
 import { fetchAllProducts, fetchSellableVendorProducts, searchVendorsByProduct } from '@/lib/api/productApi'
 import { fetchVendorRecentPhotos, type VendorRecentPhoto } from '@/lib/api/vendorApi'
 import { fetchActiveRegionGuides, type RegionGuide } from '@/lib/api/regionGuideApi'
@@ -30,6 +31,8 @@ export default function VendorSelectModal({ open, onSelect, onClose }: Props) {
 
 function VendorSelectModalBody({ onSelect, onClose }: Omit<Props, 'open'>) {
   const [category, setCategory] = useState<ProductCategory | ''>('')
+  // 관엽 크기 분류(관엽일 때만). 고르기 전에는 기본상품을 고를 수 없다
+  const [sizeClass, setSizeClass] = useState<ProductSizeFilter | ''>('')
   const [baseProductId, setBaseProductId] = useState('')
   const [keywordInput, setKeywordInput] = useState('')
   const [keyword, setKeyword] = useState('')
@@ -45,7 +48,7 @@ function VendorSelectModalBody({ onSelect, onClose }: Omit<Props, 'open'>) {
   const [regionGuides, setRegionGuides] = useState<RegionGuide[]>([])
   const [guideOpen, setGuideOpen] = useState(false)
 
-  const searchKey = JSON.stringify([category, baseProductId, keyword, sido, sigungu])
+  const searchKey = JSON.stringify([category, sizeClass, baseProductId, keyword, sido, sigungu])
   const searchLoading = search?.key !== searchKey
   const detailLoading = selectedVendor !== null && detail?.vendorId !== selectedVendor.vendorId
 
@@ -58,6 +61,7 @@ function VendorSelectModalBody({ onSelect, onClose }: Omit<Props, 'open'>) {
     let cancelled = false
     const params: VendorSearchParams = {
       category: category || undefined,
+      sizeClass: sizeClass || undefined,
       baseProductId: baseProductId || undefined,
       keyword: keyword || undefined,
       sido: sido || undefined,
@@ -67,7 +71,7 @@ function VendorSelectModalBody({ onSelect, onClose }: Omit<Props, 'open'>) {
       .then((vendors) => { if (!cancelled) setSearch({ key: searchKey, vendors, error: '' }) })
       .catch((e: Error) => { if (!cancelled) setSearch({ key: searchKey, vendors: [], error: e.message }) })
     return () => { cancelled = true }
-  }, [searchKey, category, baseProductId, keyword, sido, sigungu])
+  }, [searchKey, category, sizeClass, baseProductId, keyword, sido, sigungu])
 
   const selectedVendorId = selectedVendor?.vendorId
   useEffect(() => {
@@ -82,15 +86,35 @@ function VendorSelectModalBody({ onSelect, onClose }: Omit<Props, 'open'>) {
     return () => { cancelled = true }
   }, [selectedVendorId])
 
-  const baseProductOptions = useMemo(
-    () => (category ? baseProducts.filter((p) => p.category === category) : baseProducts),
-    [baseProducts, category],
+  const sizeApplies = usesSize(category)
+  // 기본상품이 분류에 맞는지(UNCLASSIFIED: 관엽인데 분류 없음)
+  const matchesSize = useCallback(
+    (p: Product | undefined) =>
+      !!p && usesSize(p.category) && (sizeClass === UNCLASSIFIED ? !p.sizeClass : p.sizeClass === sizeClass),
+    [sizeClass],
   )
+  const baseProductOptions = useMemo(() => {
+    const ofCategory = category ? baseProducts.filter((p) => p.category === category) : baseProducts
+    if (!sizeApplies || !sizeClass) return ofCategory
+    return ofCategory.filter((p) => (sizeClass === UNCLASSIFIED ? !p.sizeClass : p.sizeClass === sizeClass))
+  }, [baseProducts, category, sizeApplies, sizeClass])
+  // 미분류 관엽 기본상품이 있을 때만 "미분류" 항목을 보여 준다(분류 지정이 끝나면 사라짐)
+  const hasUnclassified = useMemo(
+    () => baseProducts.some((p) => usesSize(p.category) && !p.sizeClass),
+    [baseProducts],
+  )
+  const baseById = useMemo(() => new Map(baseProducts.map((p) => [p.id, p])), [baseProducts])
   const sidoGuides = useMemo(() => regionGuides.filter((g) => g.sido === sido), [regionGuides, sido])
   const sigunguList = useMemo(() => SIDO_LIST.find((s) => s.name === sido)?.sigunguList ?? [], [sido])
 
   const handleCategoryChange = (value: string) => {
     setCategory(value as ProductCategory | '')
+    setSizeClass('')
+    setBaseProductId('')
+  }
+
+  const handleSizeChange = (value: string) => {
+    setSizeClass(value as ProductSizeFilter | '')
     setBaseProductId('')
   }
 
@@ -111,11 +135,13 @@ function VendorSelectModalBody({ onSelect, onClose }: Omit<Props, 'open'>) {
     if (showAllProducts) return detail.products
     return detail.products.filter((p) => {
       if (category && p.category !== category) return false
+      // 크기 분류는 기본상품 기준(수주사 자체 상품은 분류가 없어 빠진다)
+      if (sizeApplies && sizeClass && !matchesSize(p.baseProductId ? baseById.get(p.baseProductId) : undefined)) return false
       if (baseProductId && p.baseProductId !== baseProductId) return false
       if (keyword && !p.name.toLowerCase().includes(keyword.toLowerCase())) return false
       return true
     })
-  }, [detail, showAllProducts, category, baseProductId, keyword])
+  }, [detail, showAllProducts, category, sizeApplies, sizeClass, matchesSize, baseById, baseProductId, keyword])
 
   const vendors = search?.vendors ?? []
   const isClosed = selectedVendor?.businessStatus === 'CLOSED'
@@ -134,15 +160,29 @@ function VendorSelectModalBody({ onSelect, onClose }: Omit<Props, 'open'>) {
         </div>
 
         <div className="space-y-2 border-b bg-gray-50 px-4 py-3">
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <div className={`grid grid-cols-1 gap-2 ${sizeApplies ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
             <select value={category} onChange={(e) => handleCategoryChange(e.target.value)} className={selectClass}>
               <option value="">상품 종류 전체</option>
               {PRODUCT_CATEGORIES.map((c) => (
                 <option key={c.value} value={c.value}>{c.label}</option>
               ))}
             </select>
-            <select value={baseProductId} onChange={(e) => setBaseProductId(e.target.value)} className={selectClass}>
-              <option value="">기본상품 전체</option>
+            {sizeApplies && (
+              <select value={sizeClass} onChange={(e) => handleSizeChange(e.target.value)} className={selectClass}>
+                <option value="">크기 분류 선택</option>
+                {PRODUCT_SIZES.map((s) => (
+                  <option key={s.value} value={s.value}>{s.label} ({s.spec})</option>
+                ))}
+                {hasUnclassified && <option value={UNCLASSIFIED}>미분류</option>}
+              </select>
+            )}
+            <select
+              value={baseProductId}
+              onChange={(e) => setBaseProductId(e.target.value)}
+              disabled={sizeApplies && !sizeClass}
+              className={`${selectClass} disabled:bg-gray-100 disabled:text-gray-400`}
+            >
+              <option value="">{sizeApplies && !sizeClass ? '크기 분류를 먼저 선택' : '기본상품 전체'}</option>
               {baseProductOptions.map((p) => (
                 <option key={p.id} value={p.id}>{p.name}</option>
               ))}

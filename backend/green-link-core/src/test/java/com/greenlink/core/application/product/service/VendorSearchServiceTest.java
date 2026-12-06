@@ -49,7 +49,7 @@ class VendorSearchServiceTest {
 
     private void givenCommon(List<VendorMatch> matches, List<Company> companies, List<Admin> admins,
                              Map<Long, List<CompanyRegion>> regions) {
-        given(productRepository.findVendorMatches(any(), any(), any())).willReturn(matches);
+        given(productRepository.findVendorMatches(any(), any(), any(), any())).willReturn(matches);
         given(adminRepository.findAllActiveByCompanyIdIn(anyCollection())).willReturn(admins);
         given(companyRepository.findRegionsByCompanyIdIn(anyCollection())).willReturn(regions);
         given(companyRepository.findCapabilitiesByCompanyIdIn(anyCollection()))
@@ -59,7 +59,7 @@ class VendorSearchServiceTest {
 
     @Test
     void 매칭된_상품이_없으면_빈_목록이다() {
-        given(productRepository.findVendorMatches(any(), any(), any())).willReturn(List.of());
+        given(productRepository.findVendorMatches(any(), any(), any(), any())).willReturn(List.of());
 
         assertThat(service.search(ProductCategory.MEMORIAL, null, null, null, null)).isEmpty();
     }
@@ -117,5 +117,15 @@ class VendorSearchServiceTest {
                 .extracting(VendorSearchResult::companyName).containsExactly("전체지역", "강남만");
         assertThat(service.search(null, null, null, "서울특별시", null))
                 .extracting(VendorSearchResult::companyName).containsExactly("전체지역", "강남만");
+    }
+
+    @Test
+    void 크기_분류_조건을_저장소에_그대로_넘긴다() {
+        var filter = com.greenlink.core.domain.product.model.ProductSizeFilter.parse("LARGE");
+        given(productRepository.findVendorMatches(any(), any(), any(), any())).willReturn(List.of());
+
+        service.search(ProductCategory.INDOOR, filter, null, null, null, null);
+
+        org.mockito.Mockito.verify(productRepository).findVendorMatches(ProductCategory.INDOOR, filter, null, null);
     }
 }

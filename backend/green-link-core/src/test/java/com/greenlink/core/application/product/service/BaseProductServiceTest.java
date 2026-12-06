@@ -63,6 +63,23 @@ class BaseProductServiceTest {
     }
 
     @Test
+    void 관엽_기본_상품은_크기_분류를_저장하고_결과에_담는다() {
+        given(baseProductRepository.save(any(BaseProduct.class))).willAnswer(inv -> inv.getArgument(0));
+        given(companyRepository.findAllByTypeIn(List.of(CompanyType.VENDOR, CompanyType.BOTH))).willReturn(List.of());
+
+        var created = service.createBaseProduct(new ProductCommand("뱅갈고무나무(150~160CM)", 80000, null, 1,
+                ProductCategory.INDOOR, com.greenlink.core.domain.product.model.ProductSize.LARGE));
+        assertThat(created.sizeClass()).isEqualTo("LARGE");
+
+        BaseProduct base = BaseProduct.of(5L, "고무나무", 50000, null, null, 1, ProductCategory.INDOOR, false, null);
+        given(baseProductRepository.findById(5L)).willReturn(Optional.of(base));
+        given(productRepository.findAllByBaseProductId(5L)).willReturn(List.of());
+        var updated = service.updateBaseProduct(5L, new ProductCommand("고무나무", 50000, null, 1,
+                ProductCategory.INDOOR, com.greenlink.core.domain.product.model.ProductSize.MEDIUM));
+        assertThat(updated.sizeClass()).isEqualTo("MEDIUM");
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void 기본_상품_수정은_복사본에_가격을_전파하지_않는다() {
         BaseProduct base = BaseProduct.of(5L, "근조화환", 50000, null, null, 1, ProductCategory.MEMORIAL, false, null);
