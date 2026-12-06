@@ -105,7 +105,8 @@ class ShopSecurityRulesTest {
         ShopCustomerAiController.class, ShopAdminAiSettingController.class, ShopConversationLogController.class,
         ShopCustomerPlaceController.class, ShopAdminSiteSettingController.class, ShopCustomerVendorController.class,
         ShopAdminCustomerController.class, ShopAdminConversationController.class,
-        ShopCustomerPhoneVerificationController.class, ShopCustomerAuthController.class})
+        ShopCustomerPhoneVerificationController.class, ShopCustomerAuthController.class,
+        ShopCustomerPaymentController.class})
     static class TestConfig {
         @Bean java.time.Clock clock() { return java.time.Clock.systemDefaultZone(); }
         @Bean ShopLoginUseCase shopLoginUseCase() { return mock(ShopLoginUseCase.class); }
@@ -158,6 +159,9 @@ class ShopSecurityRulesTest {
         @Bean com.greenlink.shopcore.application.customerauth.usecase.CustomerAccountUseCase customerAccountUseCase() {
             return mock(com.greenlink.shopcore.application.customerauth.usecase.CustomerAccountUseCase.class);
         }
+        @Bean com.greenlink.shopcore.application.payment.usecase.ShopPaymentUseCase shopPaymentUseCase() {
+            return mock(com.greenlink.shopcore.application.payment.usecase.ShopPaymentUseCase.class);
+        }
         @Bean com.greenlink.shopcore.application.customerauth.usecase.CustomerKakaoAuthUseCase customerKakaoAuthUseCase() {
             return mock(com.greenlink.shopcore.application.customerauth.usecase.CustomerKakaoAuthUseCase.class);
         }
@@ -201,6 +205,7 @@ class ShopSecurityRulesTest {
     @Autowired com.greenlink.shopcore.application.phoneverification.usecase.PhoneVerificationUseCase phoneVerificationUseCase;
     @Autowired com.greenlink.shopcore.application.customerauth.usecase.CustomerAuthUseCase customerAuthUseCase;
     @Autowired com.greenlink.shopcore.application.customerauth.usecase.CustomerKakaoAuthUseCase kakaoAuthUseCase;
+    @Autowired com.greenlink.shopcore.application.payment.usecase.ShopPaymentUseCase paymentUseCase;
     @Autowired com.greenlink.shopcore.application.customerauth.usecase.CustomerAccountUseCase accountUseCase;
     @Autowired com.greenlink.shopcore.application.vendor.usecase.CustomerVendorQueryUseCase customerVendorQueryUseCase;
     @Autowired com.greenlink.shopcore.application.sitesetting.usecase.SiteSettingUseCase siteSettingUseCase;
@@ -215,7 +220,7 @@ class ShopSecurityRulesTest {
             menuManagementUseCase, companyOverviewUseCase, saleSettingManagementUseCase, saleSettingSyncUseCase,
             saleSettingQueryUseCase, orderUseCase, orderManagementUseCase, aiReadUseCase, aiInterpretUseCase, aiSettingUseCase,
             conversationLogUseCase, placeSearchUseCase, siteSettingUseCase, customerVendorQueryUseCase, handOffUseCase, customerUseCase, conversationQueryUseCase,
-            phoneVerificationUseCase, customerAuthUseCase, kakaoAuthUseCase, accountUseCase);
+            phoneVerificationUseCase, customerAuthUseCase, kakaoAuthUseCase, accountUseCase, paymentUseCase);
         when(menusUseCase.getMenus(any())).thenReturn(List.of());
         when(managementUseCase.list(any(), any(), any())).thenReturn(List.of());
         when(brandUseCase.list(any(), any())).thenReturn(List.of());
@@ -1681,5 +1686,37 @@ class ShopSecurityRulesTest {
             .andExpect(status().isForbidden());
         verify(pointManagementUseCase).adjust(any(), eq(1L), eq(55L), eq(-300L), eq("잘못 지급"));
         verify(pointManagementUseCase, never()).adjust(any(), anyLong(), anyLong(), eq(500L), any());
+    }
+
+    @Test
+    void 결제창_설정과_결제_승인은_토큰없이_가능하다() throws Exception {
+        when(paymentUseCase.config("ai-flower"))
+            .thenReturn(new com.greenlink.shopcore.application.payment.dto.PaymentConfig("test_gck_abc"));
+        when(paymentUseCase.confirm(eq("ai-flower"), eq("S-20261202-ABC234"), eq("pk_1"), eq(120000L), anyString()))
+            .thenReturn(order());
+
+        mvc.perform(get("/api/shop/brands/ai-flower/payment-config"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.clientKey").value("test_gck_abc"));
+        mvc.perform(post("/api/shop/brands/ai-flower/orders/S-20261202-ABC234/payment/confirm")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"paymentKey\":\"pk_1\",\"amount\":120000}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.orderNo").value("S-20261202-ABC234"));
+        mvc.perform(post("/api/shop/brands/ai-flower/orders/S-20261202-ABC234/payment/confirm")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"paymentKey\":\"\",\"amount\":120000}"))
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 결제_거절_사유는_토스_문구로_내려준다() throws Exception {
+        when(paymentUseCase.confirm(eq("ai-flower"), eq("S-1"), eq("pk_1"), eq(1000L), anyString()))
+            .thenThrow(new com.greenlink.shopcore.global.exception.ShopBusinessException(
+                com.greenlink.shopcore.global.exception.ShopErrorCode.PAYMENT_FAILED, "카드 한도가 초과되었습니다."));
+
+        mvc.perform(post("/api/shop/brands/ai-flower/orders/S-1/payment/confirm")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"paymentKey\":\"pk_1\",\"amount\":1000}"))
+            .andExpect(status().is(402))
+            .andExpect(jsonPath("$.code").value("SHOP_PAY_005"))
+            .andExpect(jsonPath("$.message").value("카드 한도가 초과되었습니다."));
     }
 }

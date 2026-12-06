@@ -282,6 +282,32 @@ export async function getVendorProduct(
   return { vendor: { id: vendor.id, name: vendor.name, phone: vendor.phone }, product }
 }
 
+/** 결제창(토스 결제위젯)을 띄울 클라이언트 키. 결제 준비 전이면 null */
+export async function fetchPaymentClientKey(): Promise<string | null> {
+  try {
+    const res = await fetch(`/api/shop/brands/${BRAND_SLUG}/payment-config`)
+    if (!res.ok) return null
+    return ((await res.json()) as { clientKey?: string }).clientKey ?? null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * 토스 결제 승인(서버가 금액·기한 확인 후 승인). 성공하면 브라우저 주문 사본도 결제 완료로 바꾼다.
+ * 같은 결제를 다시 보내도(새로고침) 서버가 한 번만 처리한다.
+ */
+export async function confirmPayment(orderNo: string, paymentKey: string, amount: number): Promise<void> {
+  const res = await postOrderApi(`orders/${encodeURIComponent(orderNo)}/payment/confirm`, { paymentKey, amount })
+  if (!res.ok) throw await orderError(res, '결제를 승인하지 못했어요. 잠시 후 다시 시도해 주세요.')
+  const saved = (await res.json()) as OrderResponse
+  orderStore.set(
+    orderStore
+      .getSnapshot()
+      .map((o) => (o.orderNo === saved.orderNo ? { ...o, status: toOrderStatus(saved.status), expiresAt: saved.expiresAt } : o)),
+  )
+}
+
 export function attachOrderToMember(orderNo: string, member: Member) {
   orderStore.set(
     orderStore
@@ -320,6 +346,7 @@ const ORDER_ERRORS: Record<string, string> = {
   SHOP_ORDER_003: '이 상품은 지금 주문할 수 없어요. 꽃집을 다시 골라 주세요.',
   SHOP_ORDER_005: '배송 일시를 지금부터 3시간 이후로 골라 주세요.',
   SHOP_ORDER_006: '요청이 너무 많아요. 잠시 후 다시 시도해 주세요.',
+  SHOP_ORDER_008: '주문을 찾지 못했어요. 주문 조회에서 확인해 주세요.',
 }
 
 const ORDER_STATUSES: OrderStatus[] = ['PAYMENT_PENDING', 'EXPIRED', 'PAID', 'ORDERED', 'ORDER_FAILED']

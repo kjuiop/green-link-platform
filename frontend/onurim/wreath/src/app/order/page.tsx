@@ -127,7 +127,8 @@ function OrderFormView({ draft }: { draft: ReadyDraft }) {
     try {
       const order = await createOrder({ event, vendor, product, form })
       if (member) updateMember({ phone: member.phone ?? form.senderPhone, ribbonLeft: form.ribbonLeft.trim() || member.ribbonLeft })
-      router.replace(`/done/${order.orderNo}`)
+      // 주문은 결제 대기로 저장됐다 → 결제 화면으로
+      router.replace(`/pay/${order.orderNo}`)
     } catch (e) {
       setFailure(e instanceof ApiError ? e.message : '주문을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.')
       setSubmitting(false)

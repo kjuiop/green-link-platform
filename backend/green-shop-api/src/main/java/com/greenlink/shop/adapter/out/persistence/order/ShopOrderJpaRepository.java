@@ -1,7 +1,9 @@
 package com.greenlink.shop.adapter.out.persistence.order;
 
 import com.greenlink.shopcore.domain.order.model.ShopOrderStatus;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -14,6 +16,10 @@ import java.util.Optional;
 
 interface ShopOrderJpaRepository extends JpaRepository<ShopOrderJpaEntity, Long>, JpaSpecificationExecutor<ShopOrderJpaEntity> {
     Optional<ShopOrderJpaEntity> findByIdAndBrandId(Long id, Long brandId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from ShopOrderJpaEntity o where o.id = :id")
+    Optional<ShopOrderJpaEntity> findByIdForUpdate(@Param("id") Long id);
     Optional<ShopOrderJpaEntity> findByBrandIdAndOrderNo(Long brandId, String orderNo);
     boolean existsByBrandIdAndOrderNo(Long brandId, String orderNo);
     long countByBrandIdAndCreatedAtGreaterThanEqual(Long brandId, LocalDateTime from);

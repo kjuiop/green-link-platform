@@ -37,6 +37,8 @@ public class ShopOrder {
     private OnurimProgress progress = OnurimProgress.NONE;
     /** 고객(보내는 분 휴대폰 기준). 고객 기능 전 주문은 백필 SQL 전까지 null */
     private Long customerId;
+    /** 결제 승인 정보(토스). 결제 전·테스트 결제는 null */
+    private ShopOrderPayment payment;
 
     private ShopOrder() {}
 
@@ -44,6 +46,27 @@ public class ShopOrder {
     public ShopOrder withCustomer(Long customerId) {
         this.customerId = customerId;
         return this;
+    }
+
+    /** 저장된 결제 정보를 붙인다(영속 계층 복원용). */
+    public ShopOrder withPayment(ShopOrderPayment restored) {
+        this.payment = restored;
+        return this;
+    }
+
+    /** 이 결제 키로 이미 결제 완료된 주문인지(같은 결제 승인 요청이 다시 와도 한 번만 처리) */
+    public boolean isPaidWith(String paymentKey) {
+        return payment != null && paymentKey != null && paymentKey.equals(payment.paymentKey())
+            && status != ShopOrderStatus.PAYMENT_PENDING && status != ShopOrderStatus.EXPIRED;
+    }
+
+    /** 결제 승인 완료. 규칙은 markPaid(now)와 같고 결제 정보를 남긴다. */
+    public boolean markPaid(LocalDateTime now, ShopOrderPayment approved) {
+        if (approved == null || !markPaid(now)) {
+            return false;
+        }
+        this.payment = approved;
+        return true;
     }
 
     /** 저장된 온우림 진행 상태를 붙인다(영속 계층 복원용). */
@@ -284,4 +307,5 @@ public class ShopOrder {
     public List<ShopOrderItem> getItems() { return items; }
     public OnurimHandOff getHandOff() { return handOff; }
     public OnurimProgress getProgress() { return progress; }
+    public ShopOrderPayment getPayment() { return payment; }
 }
