@@ -96,6 +96,23 @@ class SiteSettingServiceTest {
     }
 
     @Test
+    void 토스_키는_형식이_맞아야_저장되고_클라이언트_키는_그대로_보여준다() {
+        assertCode(catchThrowable(() -> service.put(SUPER, "TOSS_CLIENT_KEY", "test_gsk_secret")),
+            ShopErrorCode.SITE_SETTING_FORMAT_INVALID);
+        assertCode(catchThrowable(() -> service.put(SUPER, "TOSS_SECRET_KEY", "test_gck_client")),
+            ShopErrorCode.SITE_SETTING_FORMAT_INVALID);
+        assertCode(catchThrowable(() -> service.put(SUPER, "TOSS_SECRET_KEY", "sk_no_mode")),
+            ShopErrorCode.SITE_SETTING_FORMAT_INVALID);
+
+        SiteSettingItem client = service.put(SUPER, "TOSS_CLIENT_KEY", "test_gck_docs_Ovk5rk1EwkEbP0W43n07xlzm");
+        assertThat(client.preview()).isEqualTo("test_gck_docs_Ovk5rk1EwkEbP0W43n07xlzm");
+        SiteSettingItem secret = service.put(SUPER, "TOSS_SECRET_KEY", "live_gsk_abcDEF123");
+        assertThat(secret.preview()).isEqualTo("F123");
+        assertThat(repository.rows.get(SiteSettingKey.TOSS_SECRET_KEY).value()).isEqualTo("enc:live_gsk_abcDEF123");
+        assertThat(service.put(SUPER, "TOSS_CLIENT_KEY", "  ").set()).isFalse();
+    }
+
+    @Test
     void 목록은_정의된_모든_항목을_미설정까지_준다() {
         assertThat(service.list(SUPER)).extracting(SiteSettingItem::key).containsExactly(SiteSettingKey.values());
         assertThat(service.list(SUPER).get(0).set()).isFalse();
