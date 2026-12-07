@@ -122,6 +122,16 @@ public class OrderService implements CreateOrderUseCase, GetOrderUseCase,
         this.priceAdjustmentRepository = priceAdjustmentRepository;
     }
 
+    /**
+     * 화면 발주(출처 없음). 인터페이스 default 메서드로 두면 같은 객체 안 호출이라 아래 메서드의 @Transactional 이
+     * 적용되지 않는다(주문만 커밋되고 상품 저장에서 실패). 여기서 트랜잭션을 연다.
+     */
+    @Override
+    @Transactional
+    public OrderResult createOrder(CreateOrderCommand cmd) {
+        return createOrder(cmd, null);
+    }
+
     @Override
     @Transactional
     public OrderResult createOrder(CreateOrderCommand cmd, OrderSource source) {
