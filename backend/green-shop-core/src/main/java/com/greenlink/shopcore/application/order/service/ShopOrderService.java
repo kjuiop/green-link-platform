@@ -69,6 +69,13 @@ public class ShopOrderService implements ShopOrderUseCase {
         this.customerRegistry = customerRegistry;
     }
 
+    /** 비회원 주문. default 메서드로 두면 같은 객체 안 호출이라 트랜잭션이 적용되지 않는다(#1053) → 여기서 연다 */
+    @Override
+    @Transactional
+    public ShopOrder place(String slug, PlaceOrderCommand command, String clientKey, String userKey) {
+        return place(slug, command, clientKey, userKey, null);
+    }
+
     @Override
     @Transactional
     public ShopOrder place(String slug, PlaceOrderCommand command, String clientKey, String userKey, CustomerToken member) {

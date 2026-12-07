@@ -45,6 +45,7 @@ model: sonnet
 - 도메인 예외: `*DomainException` 패턴
 - 에러코드: `*ErrorCode` enum
 - 외부 API 호출(MMS, S3)은 트랜잭션 밖에서 수행
+- 유스케이스 인터페이스에 default 메서드로 오버로드를 만들지 않는다. 필요하면 서비스에 `@Transactional` 로 직접 구현한다 (같은 객체 안 호출은 트랜잭션이 적용되지 않음, #1053)
 - 레이어 구조: Controller → Service → Domain
 - 커밋: `[#이슈번호] feat: 설명` 형식
 
