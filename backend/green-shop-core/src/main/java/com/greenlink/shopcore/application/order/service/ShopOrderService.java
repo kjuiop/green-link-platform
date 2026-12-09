@@ -108,6 +108,8 @@ public class ShopOrderService implements ShopOrderUseCase {
         String normalizedNo = orderNo == null ? "" : orderNo.trim().toUpperCase(Locale.ROOT);
         ShopOrder found = orderRepository.findByBrandIdAndOrderNo(brand.getId(), normalizedNo)
             .filter(o -> o.matchesOrdererPhone(phone))
+            // 직원이 접수한 주문(전화·문자 등)은 AI flower 고객 조회에 보이지 않는다
+            .filter(o -> o.getIntake().channel() == com.greenlink.shopcore.domain.order.model.OrderChannel.AI_FLOWER)
             .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.ORDER_NOT_FOUND));
         if (!found.needsProgressRefresh(LocalDateTime.now(clock), java.time.Duration.ofMinutes(1))) {
             return found;

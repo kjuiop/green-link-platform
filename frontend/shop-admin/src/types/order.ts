@@ -1,4 +1,26 @@
-export type OrderStatusFilter = 'ALL' | 'PAYMENT_PENDING' | 'EXPIRED' | 'PAID' | 'ORDERED' | 'ORDER_FAILED'
+export type OrderStatusFilter = 'ALL' | 'PAYMENT_PENDING' | 'EXPIRED' | 'PAID' | 'ORDERED' | 'ORDER_FAILED' | 'NOT_DISPATCHED'
+
+/** 접수 경로(#1079). AI_FLOWER 는 고객이 직접 주문, 나머지는 직원 접수 */
+export type OrderChannel = 'PHONE' | 'SMS' | 'KAKAO' | 'SHOP' | 'AI_FLOWER' | 'OTHER'
+
+/** 고객 주문 상태(직원 축) */
+export type CustomerOrderStatus = 'RECEIVED' | 'ON_HOLD' | 'COMPLETED' | 'CANCELLED'
+
+export const ORDER_CHANNEL_LABEL: Record<OrderChannel, string> = {
+  PHONE: '전화',
+  SMS: '문자',
+  KAKAO: '카카오톡',
+  SHOP: '쇼핑몰',
+  AI_FLOWER: 'AI flower',
+  OTHER: '기타',
+}
+
+export const CUSTOMER_ORDER_STATUS_LABEL: Record<CustomerOrderStatus, string> = {
+  RECEIVED: '접수',
+  ON_HOLD: '보류',
+  COMPLETED: '완료',
+  CANCELLED: '취소',
+}
 
 /** 온우림 진행 필터. ATTENTION = 발주 실패 + 거절·취소 + 지연 */
 export type OrderProgressFilter = 'ALL' | 'ATTENTION' | 'DELAYED' | 'REJECTED_OR_CANCELLED' | 'WAITING' | 'PREPARING'
@@ -36,6 +58,10 @@ export interface AdminOrderRow {
   /** 온우림 주문의 현재 수주사(거절 후 바꾸면 상품의 수주사와 달라짐), 미확인 null */
   onurimVendorName: string | null
   delayed: boolean
+  channel: OrderChannel
+  orderStatus: CustomerOrderStatus
+  /** 직원이 아직 확인하지 않은 주문(쇼핑몰·AI flower) */
+  unchecked: boolean
 }
 
 export interface AdminOrderPage {
@@ -47,11 +73,29 @@ export interface AdminOrderPage {
 
 export interface AdminOrderItem {
   name: string
+  /** 규격(직접 입력 상품) */
+  spec: string | null
+  /** 판매 설정(온우림 상품)에 연결되지 않은 직접 입력 상품 */
+  direct: boolean
   vendorName: string | null
   quantity: number
   unitPrice: number
-  onurimPrice: number
+  /** 참고 발주가. 직접 입력 상품은 null */
+  onurimPrice: number | null
   lineAmount: number
+}
+
+/** 접수 정보(#1079). internalMemo 는 shop 안에서만 — 온우림에 보내지 않는다 */
+export interface OrderIntake {
+  channel: OrderChannel
+  receivedByName: string | null
+  eventAt: string | null
+  cardMessage: string | null
+  vendorMemo: string | null
+  internalMemo: string | null
+  paymentTerms: 'IMMEDIATE' | 'TRANSFER' | 'MONTHLY' | 'OTHER' | null
+  adjustmentAmount: number
+  adjustmentReason: string | null
 }
 
 export interface AdminOrderDetail {
@@ -60,13 +104,15 @@ export interface AdminOrderDetail {
   status: string
   totalAmount: number
   createdAt: string
-  expiresAt: string
+  /** 결제 기한(AI flower). 직원 접수 주문은 null */
+  expiresAt: string | null
   deliveryAt: string
   ordererName: string
   ordererPhone: string
   receiverName: string
   receiverPhone: string | null
-  deliveryAddress: string
+  /** 직원 접수는 장소명만 있고 주소가 없을 수 있다 */
+  deliveryAddress: string | null
   deliveryAddressDetail: string | null
   ribbonLeft: string | null
   ribbonRight: string | null
@@ -91,6 +137,11 @@ export interface AdminOrderDetail {
   delayed: boolean
   /** 토스 결제 정보. 결제 전·테스트 결제는 null */
   payment: OrderPayment | null
+  orderStatus: CustomerOrderStatus
+  unchecked: boolean
+  checkedAt: string | null
+  checkedByName: string | null
+  intake: OrderIntake
 }
 
 export const ORDER_STATUS_OPTIONS: { value: OrderStatusFilter; label: string }[] = [
@@ -100,6 +151,7 @@ export const ORDER_STATUS_OPTIONS: { value: OrderStatusFilter; label: string }[]
   { value: 'PAID', label: '결제완료' },
   { value: 'ORDERED', label: '발주완료' },
   { value: 'ORDER_FAILED', label: '발주실패' },
+  { value: 'NOT_DISPATCHED', label: '미발주' },
 ]
 
 /** 온우림 진행 상태 — 운영자용. 거절·취소는 빨간색(고객에게는 '확인 중'으로 보인다) */
@@ -117,6 +169,7 @@ export const ORDER_STATUS_LABEL: Record<string, { label: string; className: stri
   PAID: { label: '결제완료', className: 'bg-blue-100 text-blue-800' },
   ORDERED: { label: '발주완료', className: 'bg-green-100 text-green-800' },
   ORDER_FAILED: { label: '발주실패', className: 'bg-red-100 text-red-700' },
+  NOT_DISPATCHED: { label: '미발주', className: 'bg-gray-100 text-gray-700' },
 }
 
 export interface OrderPayment {

@@ -58,6 +58,11 @@ class ShopOrderPersistenceAdapter implements ShopOrderRepository {
     }
 
     @Override
+    public Optional<ShopOrder> findByBrandIdAndIdempotencyKey(Long brandId, String idempotencyKey) {
+        return jpaRepository.findByBrandIdAndIdempotencyKey(brandId, idempotencyKey).map(ShopOrderJpaEntity::toDomain);
+    }
+
+    @Override
     public Optional<ShopOrder> findByIdAndBrandId(Long id, Long brandId) {
         return jpaRepository.findByIdAndBrandId(id, brandId).map(ShopOrderJpaEntity::toDomain);
     }

@@ -153,6 +153,9 @@ class ShopSecurityRulesTest {
         @Bean com.greenlink.shopcore.application.order.usecase.ShopOrderReassignUseCase shopOrderReassignUseCase() {
             return mock(com.greenlink.shopcore.application.order.usecase.ShopOrderReassignUseCase.class);
         }
+        @Bean com.greenlink.shopcore.application.order.usecase.ShopOrderIntakeUseCase shopOrderIntakeUseCase() {
+            return mock(com.greenlink.shopcore.application.order.usecase.ShopOrderIntakeUseCase.class);
+        }
         @Bean com.greenlink.shopcore.application.order.usecase.ShopOrderHandOffUseCase shopOrderHandOffUseCase() {
             return mock(com.greenlink.shopcore.application.order.usecase.ShopOrderHandOffUseCase.class);
         }
@@ -229,6 +232,7 @@ class ShopSecurityRulesTest {
     @Autowired com.greenlink.shopcore.application.sitesetting.usecase.SiteSettingQuery siteSettingQuery;
     @Autowired com.greenlink.shop.security.MenuApiAccessCache menuApiAccessCache;
     @Autowired com.greenlink.shopcore.application.access.usecase.AdminAccessStateQuery adminAccessState;
+    @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderIntakeUseCase intakeUseCase;
 
     MockMvc mvc;
 
@@ -240,7 +244,7 @@ class ShopSecurityRulesTest {
             saleSettingQueryUseCase, orderUseCase, orderManagementUseCase, aiReadUseCase, aiInterpretUseCase, aiSettingUseCase,
             conversationLogUseCase, placeSearchUseCase, siteSettingUseCase, customerVendorQueryUseCase, handOffUseCase, customerUseCase, conversationQueryUseCase,
             phoneVerificationUseCase, customerAuthUseCase, kakaoAuthUseCase, accountUseCase, paymentUseCase);
-        org.mockito.Mockito.reset(shopMenuRepository, siteSettingQuery, adminAccessState);
+        org.mockito.Mockito.reset(shopMenuRepository, siteSettingQuery, adminAccessState, intakeUseCase);
         adminState(5L, ShopRole.PARTNER_ADMIN, ShopAdminStatus.APPROVED);
         adminState(6L, ShopRole.BRAND_ADMIN, ShopAdminStatus.APPROVED);
         when(shopMenuRepository.findAll()).thenReturn(List.of());
@@ -1882,5 +1886,52 @@ class ShopSecurityRulesTest {
         mvc.perform(get("/api/me").header("Authorization", limited())).andExpect(status().isOk());
         verify(adminAccessState, never()).current(1L);
         verify(adminAccessState, never()).current(5L);
+    }
+
+    @Test
+    void 직원_주문_접수는_새로_만들면_201_같은_고유키_재요청이면_200이고_고유키가_전달된다() throws Exception {
+        var details = new com.greenlink.shopcore.domain.order.model.ShopOrderDetails("한빛건설", "025551234", "김현우",
+            null, null, "3호실", java.time.LocalDateTime.of(2026, 12, 10, 10, 0), null, null, "장례식장", null, null, null, null);
+        var order = com.greenlink.shopcore.domain.order.model.ShopOrder.receive(1L, 7L, "S-20261209-AAA111", details,
+            List.of(com.greenlink.shopcore.domain.order.model.ShopOrderItem.direct("근조 바구니", "대", 1, 70000)),
+            new com.greenlink.shopcore.domain.order.model.ShopOrderIntake(
+                com.greenlink.shopcore.domain.order.model.OrderChannel.PHONE, 5L, "홍길동", null, null, null, "내부",
+                null, 0, null, "key-1"),
+            java.time.LocalDateTime.of(2026, 12, 9, 15, 0));
+        when(intakeUseCase.receive(any(), eq(1L), any(), eq("key-1")))
+            .thenReturn(new com.greenlink.shopcore.application.order.usecase.ShopOrderIntakeUseCase.Result(order, true))
+            .thenReturn(new com.greenlink.shopcore.application.order.usecase.ShopOrderIntakeUseCase.Result(order, false));
+        String body = "{\"channel\":\"PHONE\",\"ordererName\":\"한빛건설\",\"ordererPhone\":\"02-555-1234\","
+            + "\"receiverName\":\"김현우\",\"placeName\":\"장례식장\",\"deliveryAt\":\"2026-12-10T10:00:00\","
+            + "\"items\":[{\"name\":\"근조 바구니\",\"spec\":\"대\",\"quantity\":1,\"unitPrice\":70000}]}";
+
+        mvc.perform(post("/api/brands/1/orders").header("Authorization", superAdmin()).header("Idempotency-Key", "key-1")
+                .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.status").value("NOT_DISPATCHED"))
+            .andExpect(jsonPath("$.orderStatus").value("RECEIVED"))
+            .andExpect(jsonPath("$.intake.channel").value("PHONE"))
+            .andExpect(jsonPath("$.items[0].direct").value(true))
+            .andExpect(jsonPath("$.items[0].onurimPrice").doesNotExist());
+        mvc.perform(post("/api/brands/1/orders").header("Authorization", superAdmin()).header("Idempotency-Key", "key-1")
+                .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isOk());
+
+        var cmd = org.mockito.ArgumentCaptor.forClass(com.greenlink.shopcore.application.order.dto.ReceiveOrderCommand.class);
+        verify(intakeUseCase, org.mockito.Mockito.times(2)).receive(eq(new ManagementActor(1L, null, ShopRole.SUPER_ADMIN)),
+            eq(1L), cmd.capture(), eq("key-1"));
+        org.assertj.core.api.Assertions.assertThat(cmd.getValue().items().get(0).isDirect()).isTrue();
+        org.assertj.core.api.Assertions.assertThat(cmd.getValue().adjustmentAmount()).isZero();
+    }
+
+    @Test
+    void 직원_주문_접수는_경로나_상품이_없으면_400이고_서비스를_호출하지_않는다() throws Exception {
+        mvc.perform(post("/api/brands/1/orders").header("Authorization", superAdmin())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"items\":[{\"name\":\"꽃\",\"quantity\":1}]}"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/brands/1/orders").header("Authorization", superAdmin())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"channel\":\"PHONE\",\"items\":[]}"))
+            .andExpect(status().isBadRequest());
+        verify(intakeUseCase, never()).receive(any(), any(), any(), any());
     }
 }

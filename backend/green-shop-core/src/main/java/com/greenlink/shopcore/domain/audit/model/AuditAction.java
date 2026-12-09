@@ -28,7 +28,8 @@ public enum AuditAction {
     CUSTOMER_MEMO("고객 메모 변경"),
     ORDER_RETRY_ONURIM("주문 온우림 재발주"),
     ORDER_TEST_PAYMENT("주문 테스트 결제"),
-    ORDER_REASSIGN_ONURIM("주문 다른 수주사로 재발주");
+    ORDER_REASSIGN_ONURIM("주문 다른 수주사로 재발주"),
+    ORDER_CREATE("주문 접수");
 
     private final String label;
 

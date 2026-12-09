@@ -326,6 +326,23 @@ class ShopOrderServiceTest {
     }
 
     @Test
+    void 직원이_접수한_주문은_번호와_휴대폰이_맞아도_고객_조회에_나오지_않는다() {
+        allowRate();
+        brand();
+        ShopOrder staff = ShopOrder.receive(1L, 7L, "S-20261202-STAFF1",
+            new com.greenlink.shopcore.domain.order.model.ShopOrderDetails("홍길동", "01012345678", "김", null, "주소", null,
+                NOW.plusDays(1), null, null, null, null, null, null, null),
+            List.of(com.greenlink.shopcore.domain.order.model.ShopOrderItem.direct("꽃", null, 1, 1000)),
+            new com.greenlink.shopcore.domain.order.model.ShopOrderIntake(
+                com.greenlink.shopcore.domain.order.model.OrderChannel.PHONE, 10L, "직원", null, null, null, null, null, 0,
+                null, null), NOW);
+        given(orderRepository.findByBrandIdAndOrderNo(1L, "S-20261202-STAFF1")).willReturn(Optional.of(staff));
+
+        assertThatThrownBy(() -> service.lookup("ai-flower", "S-20261202-STAFF1", "01012345678", IP))
+            .isInstanceOfSatisfying(ShopBusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ShopErrorCode.ORDER_NOT_FOUND));
+    }
+
+    @Test
     void 조회_한도를_넘으면_거부한다() {
         given(rateLimiter.tryAcquire(Bucket.ORDER_LOOKUP, IP)).willReturn(false);
 
