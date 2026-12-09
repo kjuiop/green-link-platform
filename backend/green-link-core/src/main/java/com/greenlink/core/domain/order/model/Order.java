@@ -265,6 +265,8 @@ public class Order {
             throw new IllegalStateException("수주거절 또는 수주완료 상태에서만 발주대기로 복귀할 수 있습니다. 현재 상태: " + this.status);
         }
         this.status = OrderStatus.PENDING;
+        // 이전 수주사의 수락 시각은 새 수주사와 무관 — 다시 수락할 때 accept() 가 새로 기록한다
+        this.acceptedAt = null;
     }
 
     private void applyItems(List<OrderItem> items, Long extraCost) {
