@@ -4,6 +4,7 @@ import com.greenlink.core.application.common.dto.PageResult;
 import com.greenlink.core.application.order.dto.OrderAmountPreview;
 import com.greenlink.core.application.order.dto.OrderResult;
 import com.greenlink.core.application.order.usecase.CreateOrderIdempotentlyUseCase;
+import com.greenlink.core.application.order.usecase.CheckDuplicateOrderUseCase;
 import com.greenlink.core.application.order.usecase.DeleteOrderUseCase;
 import com.greenlink.core.application.order.usecase.GetOrderUseCase;
 import com.greenlink.core.application.order.usecase.GetOrdersUseCase;
@@ -78,7 +79,7 @@ class OrderControllerRoleTest {
             updateOrder, mock(UpdateOrderStatusUseCase.class), mock(DeleteOrderUseCase.class),
             getHistory, mock(SendDeliveryMmsUseCase.class), mock(SendDeliveryAlimtalkUseCase.class),
             mock(RequestPriceAdjustmentUseCase.class), mock(DecidePriceAdjustmentUseCase.class),
-            getAdjustments, previewAmount);
+            getAdjustments, previewAmount, mock(CheckDuplicateOrderUseCase.class));
         mvc = MockMvcBuilders.standaloneSetup(controller).build();
     }
 

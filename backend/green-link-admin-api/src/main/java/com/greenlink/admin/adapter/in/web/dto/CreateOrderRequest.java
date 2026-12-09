@@ -1,5 +1,7 @@
 package com.greenlink.admin.adapter.in.web.dto;
 
+import jakarta.validation.constraints.Size;
+
 import com.greenlink.core.application.order.dto.CreateOrderCommand;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -40,7 +42,9 @@ public record CreateOrderRequest(
         String scheduledMessageHour,
         String scheduledMessageMinute,
         String adminMemo,
-        String vendorMemo
+        String vendorMemo,
+        // 비슷한 주문 경고를 보고도 등록할 때 그 주문번호들 — 이력에 남긴다(#1062)
+        @Size(max = 5) List<@Size(max = 30) String> similarOrderNumbers
 ) {
     public CreateOrderCommand toCommand(Long orderingCompanyId) {
         return new CreateOrderCommand(

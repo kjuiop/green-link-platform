@@ -8,7 +8,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { cn, RIBBON_PHRASES, formatPhone } from '@/lib/utils'
-import { createOrder, fetchOrderingCompanies, uploadReferencePhotos, OrderingCompany } from '@/lib/api/orderApi'
+import { createOrder, checkDuplicateOrder, fetchOrderingCompanies, uploadReferencePhotos, OrderingCompany, DuplicateOrderCandidate } from '@/lib/api/orderApi'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { fetchAdminPointList, fetchMyPoint } from '@/lib/api/pointApi'
 import VendorSelectModal from '@/components/common/VendorSelectModal'
 import { fetchCustomerOrder, approveCustomerOrder, CustomerOrder } from '@/lib/api/customerOrderApi'
@@ -87,6 +88,8 @@ export default function NewOrderPage() {
   const [submitting, setSubmitting] = useState(false)
   // 이 발주 화면의 고유키 — 실패 후 다시 눌러도 같은 키를 보내 중복 발주를 막는다(#1060)
   const requestKeyRef = useRef<string | null>(null)
+  // 비슷한 주문 경고(#1062) — 저장 전에 보여 주고, 계속 접수하면 주문번호를 이력에 남긴다
+  const [similarOrders, setSimilarOrders] = useState<DuplicateOrderCandidate[]>([])
   const [submitError, setSubmitError] = useState('')
   const [availablePoint, setAvailablePoint] = useState<number | null>(null)
   const requiredPoint = (Number(amount) || 0) + (Number(extraCost) || 0)
@@ -140,7 +143,7 @@ export default function NewOrderPage() {
       .catch((e) => setCoupangLoadError(e instanceof Error ? e.message : '쿠팡 주문을 불러오지 못했습니다.'))
   }, [customerOrderId])
 
-  async function handleSubmit() {
+  async function handleSubmit(confirmedSimilar?: string[]) {
     const next: typeof errors = {}
     if (!vendorId) next.vendorId = '수주업체와 상품을 선택해주세요.'
     if (isSuperAdmin && !orderingCompanyId) next.orderingCompanyId = '발주업체를 선택해주세요.'
@@ -161,6 +164,26 @@ export default function NewOrderPage() {
 
     setSubmitting(true)
     setSubmitError('')
+    // 쿠팡 승인 발주는 이미 접수된 주문을 옮기는 것이라 비슷한 주문 확인을 하지 않는다
+    if (!coupangOrder && confirmedSimilar === undefined) {
+      const similar = await checkDuplicateOrder({
+        ...(isSuperAdmin && orderingCompanyId ? { orderingCompanyId: Number(orderingCompanyId) } : {}),
+        deliveryDate,
+        ordererPhone,
+        recipientName,
+        recipientPhone,
+        placeName,
+        address,
+        productIds: selectedProductId ? [Number(selectedProductId)] : [],
+        productNames: productName ? [productName] : [],
+        ribbonRight: ribbonRights[0] ?? '',
+      })
+      if (similar.length > 0) {
+        setSimilarOrders(similar)
+        setSubmitting(false)
+        return
+      }
+    }
     try {
       const payload: Parameters<typeof createOrder>[0] = {
         vendorId: Number(vendorId),
@@ -203,6 +226,7 @@ export default function NewOrderPage() {
         scheduledMessageMinute: scheduledMinute,
         adminMemo,
         vendorMemo,
+        ...(confirmedSimilar && confirmedSimilar.length > 0 ? { similarOrderNumbers: confirmedSimilar } : {}),
       }
       const created = coupangOrder
         ? await approveCustomerOrder(coupangOrder.id, payload)
@@ -847,12 +871,66 @@ export default function NewOrderPage() {
         <Button variant="outline" onClick={() => router.push(customerOrderId ? '/customer-orders/listing?channel=COUPANG' : '/orders')}>취소</Button>
         <Button
           className="bg-green-700 hover:bg-green-800"
-          onClick={handleSubmit}
+          onClick={() => handleSubmit()}
           disabled={submitting || pointInsufficient || (!!customerOrderId && !coupangOrder)}
         >
           {submitting ? '등록 중...' : customerOrderId ? '승인 및 발주 등록' : '발주 등록'}
         </Button>
       </div>
+
+      <Dialog open={similarOrders.length > 0} onOpenChange={(open) => { if (!open) setSimilarOrders([]) }}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>비슷한 주문이 있어요</DialogTitle>
+            <DialogDescription>
+              같은 배송일에 내용이 비슷한 주문이 {similarOrders.length}건 있어요. 중복 발주가 아닌지 확인해 주세요.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <div className="rounded-md border border-green-200 bg-green-50 p-3 text-sm">
+              <p className="mb-1 font-medium text-green-800">지금 등록하려는 주문</p>
+              <p>{deliveryDate} · {recipientName} · {venueName || address}</p>
+              <p className="text-muted-foreground">{productName}{ribbonRights[0] ? ` · ${ribbonRights[0]}` : ''}</p>
+            </div>
+            {similarOrders.map((o) => (
+              <div key={o.id} className="rounded-md border p-3 text-sm">
+                <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-medium">{o.orderNumber} <span className="text-muted-foreground">({o.statusLabel})</span></span>
+                  <a
+                    href={`/orders/${o.id}/popup`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs text-green-700 underline"
+                  >
+                    기존 주문 보기
+                  </a>
+                </div>
+                <p>
+                  {o.deliveryDate}
+                  {o.deliveryTimeHour ? ` ${o.deliveryTimeHour}:${o.deliveryTimeMinute || '00'}` : o.deliveryTimeCustom ? ` ${o.deliveryTimeCustom}` : o.deliveryTimeType ? ` ${o.deliveryTimeType}` : ''}
+                  {' · '}{o.recipientName} · {o.placeName || o.address}
+                </p>
+                <p className="text-muted-foreground">{o.productName}{o.ribbonRight ? ` · ${o.ribbonRight}` : ''}</p>
+                <p className="mt-1 text-xs text-amber-700">같은 항목: {o.matched.join(', ')}</p>
+              </div>
+            ))}
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setSimilarOrders([])}>취소</Button>
+            <Button
+              className="bg-green-700 hover:bg-green-800"
+              disabled={submitting}
+              onClick={() => {
+                const numbers = similarOrders.map((o) => o.orderNumber)
+                setSimilarOrders([])
+                handleSubmit(numbers)
+              }}
+            >
+              계속 접수
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <VendorSelectModal
         open={vendorModalOpen}
