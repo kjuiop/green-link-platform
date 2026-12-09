@@ -33,6 +33,14 @@ class ShopAdminMemberPersistenceAdapter implements ShopAdminMemberRepository {
     }
 
     @Override
+    public List<ShopAdminMember> findAllByIds(java.util.Collection<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        return jpaRepository.findAllById(ids).stream().map(ShopAdminMemberJpaEntity::toDomain).toList();
+    }
+
+    @Override
     public Optional<ShopAdminMember> findByAdminId(Long adminId) {
         return jpaRepository.findByAdminId(adminId).map(ShopAdminMemberJpaEntity::toDomain);
     }

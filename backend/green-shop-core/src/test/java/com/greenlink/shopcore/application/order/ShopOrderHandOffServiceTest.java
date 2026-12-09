@@ -45,13 +45,14 @@ class ShopOrderHandOffServiceTest {
     private static final ManagementActor SUPER = new ManagementActor(1L, null, ShopRole.SUPER_ADMIN);
     private static final ManagementActor BRAND = new ManagementActor(6L, 7L, ShopRole.BRAND_ADMIN);
 
+    @Mock com.greenlink.shopcore.application.audit.service.AuditRecorder audit;
     @Mock ShopOrderRepository orderRepository;
     @Mock OnurimOrderGateway gateway;
     @Mock BrandAccessUseCase brandAccess;
 
     private ShopOrderHandOffService service(boolean testPayment) {
         return new ShopOrderHandOffService(orderRepository, gateway, brandAccess,
-            Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE), testPayment);
+            Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE), testPayment, audit);
     }
 
     private static ShopOrder order(String eventKind, String sido, String sigungu, String receiverPhone,

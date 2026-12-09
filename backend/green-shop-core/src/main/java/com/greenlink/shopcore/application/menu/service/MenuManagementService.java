@@ -1,5 +1,9 @@
 package com.greenlink.shopcore.application.menu.service;
 
+import com.greenlink.shopcore.application.audit.dto.AuditEntry;
+import com.greenlink.shopcore.application.audit.dto.AuditText;
+import com.greenlink.shopcore.application.audit.service.AuditRecorder;
+import com.greenlink.shopcore.domain.audit.model.AuditAction;
 import com.greenlink.shopcore.application.menu.dto.MenuCommand;
 import com.greenlink.shopcore.application.menu.dto.MenuPlacement;
 import com.greenlink.shopcore.application.menu.usecase.MenuManagementUseCase;
@@ -25,8 +29,11 @@ public class MenuManagementService implements MenuManagementUseCase {
 
     private final ShopMenuRepository menuRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final AuditRecorder audit;
 
-    public MenuManagementService(ShopMenuRepository menuRepository, ApplicationEventPublisher eventPublisher) {
+    public MenuManagementService(ShopMenuRepository menuRepository, ApplicationEventPublisher eventPublisher,
+                                 AuditRecorder audit) {
+        this.audit = audit;
         this.menuRepository = menuRepository;
         this.eventPublisher = eventPublisher;
     }
@@ -43,6 +50,7 @@ public class MenuManagementService implements MenuManagementUseCase {
             cmd.sortOrder() == null ? 0 : cmd.sortOrder(), cmd.roles(), cmd.apiPatterns());
         requireGroupParent(cmd.parentId());
         Long id = menuRepository.save(menu).getId();
+        audit.record(menuEntry(AuditAction.MENU_CREATE, id, describe(menu)));
         changed();
         return id;
     }
@@ -62,6 +70,7 @@ public class MenuManagementService implements MenuManagementUseCase {
             next = next.withPlacement(parentId, sortOrder);
         }
         menuRepository.save(next);
+        audit.record(menuEntry(AuditAction.MENU_UPDATE, id, describe(current) + " → " + describe(next)));
         changed();
     }
 
@@ -75,6 +84,7 @@ public class MenuManagementService implements MenuManagementUseCase {
             throw new ShopBusinessException(ShopErrorCode.MENU_HAS_CHILDREN);
         }
         menuRepository.deleteById(id);
+        audit.record(menuEntry(AuditAction.MENU_DELETE, id, describe(menu)));
         changed();
     }
 
@@ -96,7 +106,20 @@ public class MenuManagementService implements MenuManagementUseCase {
             updated.add(menu.withPlacement(p.parentId(), p.sortOrder()));
         }
         menuRepository.saveAll(updated);
+        audit.record(menuEntry(AuditAction.MENU_REORDER, null, updated.size() + "개"));
         changed();
+    }
+
+    /** 메뉴는 회사와 무관 → companyId null(슈퍼만 조회). 요약에 권한·API 경로까지 남겨 권한 변경 이력이 되게 한다. */
+    private static AuditEntry menuEntry(AuditAction action, Long id, String summary) {
+        return AuditEntry.of(action, null, null, "MENU", id, summary);
+    }
+
+    private static String describe(ShopMenu m) {
+        String roles = m.getRoles().stream().sorted().map(AuditText::role)
+            .collect(java.util.stream.Collectors.joining("·"));
+        String apis = m.getApiPatterns().isEmpty() ? "" : " API " + m.getApiPatterns();
+        return m.getName() + "(" + (roles.isEmpty() ? "권한 없음" : roles) + ")" + apis;
     }
 
     /** 커밋 뒤 API 권한 캐시가 다시 읽도록 알린다. */

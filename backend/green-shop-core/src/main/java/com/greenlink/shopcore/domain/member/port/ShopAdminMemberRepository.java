@@ -9,6 +9,7 @@ import java.util.Optional;
 
 public interface ShopAdminMemberRepository {
     Optional<ShopAdminMember> findById(Long id);
+    List<ShopAdminMember> findAllByIds(java.util.Collection<Long> ids);
     Optional<ShopAdminMember> findByAdminId(Long adminId);
     List<ShopAdminMember> findAll(ShopAdminStatus status);
     List<ShopAdminMember> findAllByCompanyId(Long companyId, ShopAdminStatus status);

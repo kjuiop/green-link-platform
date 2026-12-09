@@ -1,5 +1,9 @@
 package com.greenlink.shopcore.application.brand.service;
 
+import com.greenlink.shopcore.application.audit.dto.AuditEntry;
+import com.greenlink.shopcore.application.audit.dto.AuditText;
+import com.greenlink.shopcore.application.audit.service.AuditRecorder;
+import com.greenlink.shopcore.domain.audit.model.AuditAction;
 import com.greenlink.shopcore.application.brand.usecase.BrandManagementUseCase;
 import com.greenlink.shopcore.application.common.ManagementActor;
 import com.greenlink.shopcore.application.common.ManagementGuard;
@@ -28,17 +32,20 @@ public class BrandManagementService implements BrandManagementUseCase {
     private final ShopAdminMemberRepository memberRepository;
     private final ManagementGuard guard;
     private final Clock clock;
+    private final AuditRecorder audit;
 
     public BrandManagementService(ShopBrandRepository brandRepository,
                                   ShopBrandMemberRepository brandMemberRepository,
                                   ShopAdminMemberRepository memberRepository,
                                   ManagementGuard guard,
-                                  Clock clock) {
+                                  Clock clock,
+                                  AuditRecorder audit) {
         this.brandRepository = brandRepository;
         this.brandMemberRepository = brandMemberRepository;
         this.memberRepository = memberRepository;
         this.guard = guard;
         this.clock = clock;
+        this.audit = audit;
     }
 
     @Override
@@ -63,7 +70,10 @@ public class BrandManagementService implements BrandManagementUseCase {
         }
         ShopBrand brand = ShopBrand.create(targetCompanyId, name);
         requireNameAvailable(targetCompanyId, brand.getName());
-        return brandRepository.save(brand);
+        ShopBrand saved = brandRepository.save(brand);
+        audit.record(AuditEntry.of(AuditAction.BRAND_CREATE, saved.getCompanyId(), saved.getId(), "BRAND", saved.getId(),
+            saved.getName()));
+        return saved;
     }
 
     @Override
@@ -73,6 +83,8 @@ public class BrandManagementService implements BrandManagementUseCase {
         String normalized = ShopBrand.normalize(name);
         if (!normalized.equals(brand.getName())) {
             requireNameAvailable(brand.getCompanyId(), normalized);
+            audit.record(AuditEntry.of(AuditAction.BRAND_RENAME, brand.getCompanyId(), brandId, "BRAND", brandId,
+                brand.getName() + " → " + normalized));
             brand.rename(normalized);
         }
         return brandRepository.save(brand);
@@ -87,6 +99,8 @@ public class BrandManagementService implements BrandManagementUseCase {
             if (brandRepository.existsBySlug(normalized)) {
                 throw new ShopBusinessException(ShopErrorCode.BRAND_SLUG_DUPLICATED);
             }
+            audit.record(AuditEntry.of(AuditAction.BRAND_SLUG, brand.getCompanyId(), brandId, "BRAND", brandId,
+                brand.getName() + " · " + (brand.getSlug() == null ? "-" : brand.getSlug()) + " → " + normalized));
             brand.changeSlug(normalized);
         }
         return brandRepository.save(brand);
@@ -100,6 +114,8 @@ public class BrandManagementService implements BrandManagementUseCase {
         brand.delete(now);
         brandRepository.save(brand);
         brandMemberRepository.unassignAllByBrandId(brandId, now);
+        audit.record(AuditEntry.of(AuditAction.BRAND_DELETE, brand.getCompanyId(), brandId, "BRAND", brandId,
+            brand.getName()));
     }
 
     private List<ShopBrand> listAssigned(ManagementActor actor) {
