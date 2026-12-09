@@ -17,7 +17,10 @@ public class ShopOrderItem {
     private String name;
     private int quantity;
     private long unitPrice;
-    private long onurimPrice;
+    /** 참고 발주가(온우림 금액) 스냅샷. 직접 입력 상품은 null */
+    private Long onurimPrice;
+    /** 규격(대·특대·3단 등). 직접 입력 상품에서 쓴다 */
+    private String spec;
     private long lineAmount;
 
     private ShopOrderItem() {}
@@ -39,10 +42,66 @@ public class ShopOrderItem {
         return item;
     }
 
+    public static final int NAME_MAX = 200;
+    public static final int SPEC_MAX = 100;
+    public static final long UNIT_PRICE_MAX = 100_000_000L;
+
+    /**
+     * 직원 접수: 판매 설정 상품. 판매단가는 직원이 바꿀 수 있다(null 이면 지금 판매가). 숨긴 상품도 접수할 수 있다.
+     * 판매 설정 이름·온우림 상품·수주사·참고 발주가는 지금 값으로 스냅샷.
+     */
+    public static ShopOrderItem of(BrandSaleSetting setting, int quantity, Long unitPrice) {
+        Long price = unitPrice != null ? unitPrice : setting.getSalePrice();
+        if (price == null || price < 0 || price > UNIT_PRICE_MAX || quantity < 1 || quantity > MAX_QUANTITY) {
+            throw new ShopBusinessException(ShopErrorCode.ORDER_INTAKE_ITEM_INVALID);
+        }
+        ShopOrderItem item = new ShopOrderItem();
+        item.saleSettingId = setting.getId();
+        item.onurimProductId = setting.getOnurimProductId();
+        item.vendorCompanyId = setting.getVendorCompanyId();
+        item.vendorName = setting.getVendorName();
+        item.name = setting.getName();
+        item.quantity = quantity;
+        item.unitPrice = price;
+        item.onurimPrice = setting.getOnurimPrice();
+        item.lineAmount = price * quantity;
+        return item;
+    }
+
+    /** 직원 접수: 목록에 없는 상품을 직접 입력(상품명·규격·판매단가). 온우림 상품·수주사 없음 */
+    public static ShopOrderItem direct(String name, String spec, int quantity, long unitPrice) {
+        String n = name == null ? "" : name.trim();
+        String sp = spec == null ? "" : spec.trim();
+        if (n.isEmpty() || n.length() > NAME_MAX || sp.length() > SPEC_MAX
+            || quantity < 1 || quantity > MAX_QUANTITY || unitPrice < 0 || unitPrice > UNIT_PRICE_MAX) {
+            throw new ShopBusinessException(ShopErrorCode.ORDER_INTAKE_ITEM_INVALID);
+        }
+        ShopOrderItem item = new ShopOrderItem();
+        item.name = n;
+        item.spec = sp.isEmpty() ? null : sp;
+        item.quantity = quantity;
+        item.unitPrice = unitPrice;
+        item.lineAmount = unitPrice * quantity;
+        return item;
+    }
+
+    /** 판매 설정(온우림 상품)에 연결되지 않은 직접 입력 상품인가 */
+    public boolean isDirect() {
+        return saleSettingId == null;
+    }
+
     @SuppressWarnings("java:S107")
     public static ShopOrderItem restore(Long id, Long saleSettingId, Long onurimProductId, Long vendorCompanyId,
                                         String vendorName, String name, int quantity, long unitPrice,
-                                        long onurimPrice, long lineAmount) {
+                                        Long onurimPrice, long lineAmount) {
+        return restore(id, saleSettingId, onurimProductId, vendorCompanyId, vendorName, name, null, quantity, unitPrice,
+            onurimPrice, lineAmount);
+    }
+
+    @SuppressWarnings("java:S107")
+    public static ShopOrderItem restore(Long id, Long saleSettingId, Long onurimProductId, Long vendorCompanyId,
+                                        String vendorName, String name, String spec, int quantity, long unitPrice,
+                                        Long onurimPrice, long lineAmount) {
         ShopOrderItem item = new ShopOrderItem();
         item.id = id;
         item.saleSettingId = saleSettingId;
@@ -50,6 +109,7 @@ public class ShopOrderItem {
         item.vendorCompanyId = vendorCompanyId;
         item.vendorName = vendorName;
         item.name = name;
+        item.spec = spec;
         item.quantity = quantity;
         item.unitPrice = unitPrice;
         item.onurimPrice = onurimPrice;
@@ -65,6 +125,7 @@ public class ShopOrderItem {
     public String getName() { return name; }
     public int getQuantity() { return quantity; }
     public long getUnitPrice() { return unitPrice; }
-    public long getOnurimPrice() { return onurimPrice; }
+    public Long getOnurimPrice() { return onurimPrice; }
+    public String getSpec() { return spec; }
     public long getLineAmount() { return lineAmount; }
 }

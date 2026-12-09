@@ -21,6 +21,15 @@ public class ShopOrder {
     private static final int MEMO_MAX = 500;
     private static final java.util.Set<String> EVENT_KINDS = java.util.Set.of("FUNERAL", "WEDDING", "OTHER");
     private static final Pattern PHONE = Pattern.compile("^01[016789]\\d{7,8}$");
+    /** 직원 접수: 휴대폰·유선(02-555-1234, 031-…, 1588-…) 모두. 숫자만 8~11자리 */
+    private static final Pattern ANY_PHONE = Pattern.compile("^\\d{8,11}$");
+    private static final int CARD_MAX = 500;
+    private static final int VENDOR_MEMO_MAX = 500;
+    private static final int INTERNAL_MEMO_MAX = 1000;
+    private static final int ADJUSTMENT_REASON_MAX = 100;
+    private static final int IDEMPOTENCY_KEY_MAX = 64;
+    private static final long AMOUNT_MAX = 100_000_000L;
+    private static final ShopErrorCode INTAKE = ShopErrorCode.ORDER_INTAKE_INVALID;
 
     private Long id;
     private Long version;
@@ -39,8 +48,30 @@ public class ShopOrder {
     private Long customerId;
     /** 결제 승인 정보(토스). 결제 전·테스트 결제는 null */
     private ShopOrderPayment payment;
+    /** 접수 정보(경로·담당자·메모 등). AI flower 주문은 aiFlower() */
+    private ShopOrderIntake intake = ShopOrderIntake.aiFlower();
+    /** 고객 주문 상태(직원 축) */
+    private ShopCustomerOrderStatus orderStatus = ShopCustomerOrderStatus.RECEIVED;
+    /** 직원이 확인한 시각. null 이면 미확인(쇼핑몰·AI flower 로 들어온 주문) */
+    private LocalDateTime checkedAt;
+    private String checkedByName;
 
     private ShopOrder() {}
+
+    /** 저장된 접수 정보·고객 주문 상태·확인 여부를 붙인다(영속 계층 복원용). */
+    public ShopOrder withIntake(ShopOrderIntake restored, ShopCustomerOrderStatus restoredStatus,
+                                LocalDateTime restoredCheckedAt, String restoredCheckedByName) {
+        this.intake = restored == null ? ShopOrderIntake.aiFlower() : restored;
+        this.orderStatus = restoredStatus == null ? ShopCustomerOrderStatus.RECEIVED : restoredStatus;
+        this.checkedAt = restoredCheckedAt;
+        this.checkedByName = restoredCheckedByName;
+        return this;
+    }
+
+    /** 미확인: 직원이 아직 열어 확인하지 않은 주문. 결제 전·만료 AI flower 주문은 아직 처리할 주문이 아니라 빼 둔다. */
+    public boolean isUnchecked() {
+        return checkedAt == null && status != ShopOrderStatus.PAYMENT_PENDING && status != ShopOrderStatus.EXPIRED;
+    }
 
     /** 주문을 고객에 연결한다(접수 때, 영속 계층 복원 때). */
     public ShopOrder withCustomer(Long customerId) {
@@ -81,6 +112,10 @@ public class ShopOrder {
             return false;
         }
         progress = latest;
+        // 꽃집이 배송완료하면 고객 주문도 완료. 직원이 보류·취소해 둔 주문은 직원 판단에 맡긴다
+        if (OnurimProgress.DELIVERED.equals(latest.status()) && orderStatus == ShopCustomerOrderStatus.RECEIVED) {
+            orderStatus = ShopCustomerOrderStatus.COMPLETED;
+        }
         return true;
     }
 
@@ -98,6 +133,8 @@ public class ShopOrder {
             case EXPIRED -> CustomerProgress.EXPIRED;
             case PAID -> CustomerProgress.PAID;
             case ORDER_FAILED -> CustomerProgress.CHECKING;
+            // 직원 접수 주문은 고객 화면(wreath)에서 조회하지 않지만 switch 를 채운다
+            case NOT_DISPATCHED -> CustomerProgress.PAID;
             case ORDERED -> {
                 String s = progress.status();
                 if (OnurimProgress.ACCEPTED.equals(s)) yield CustomerProgress.PREPARING;
@@ -194,6 +231,93 @@ public class ShopOrder {
         return o;
     }
 
+    /**
+     * 직원 접수(shop-admin). 저장은 가볍게(설계 D3): 주문자·연락처(유선 가능)·받는 분·배송일시(오늘 이후)·장소명 또는 주소·상품 1줄+.
+     * 행사·시도·시군구는 비워도 되고 온우림 발주 때 확인한다. 직원이 넣은 주문이라 처음부터 확인됨, 발주 상태는 미발주.
+     */
+    public static ShopOrder receive(Long brandId, Long companyId, String orderNo, ShopOrderDetails details,
+                                    List<ShopOrderItem> items, ShopOrderIntake intake, LocalDateTime now) {
+        ShopOrderDetails normalized = normalizeReceived(details, now);
+        ShopOrderIntake checkedIntake = normalizeIntake(intake);
+        validateReceivedItems(items);
+        long total = items.stream().mapToLong(ShopOrderItem::getLineAmount).sum() + checkedIntake.adjustmentAmount();
+        if (total < 0) {
+            throw new ShopBusinessException(ShopErrorCode.ORDER_INTAKE_ITEM_INVALID);
+        }
+        ShopOrder o = new ShopOrder();
+        o.brandId = brandId;
+        o.companyId = companyId;
+        o.orderNo = orderNo;
+        o.status = ShopOrderStatus.NOT_DISPATCHED;
+        o.orderStatus = ShopCustomerOrderStatus.RECEIVED;
+        o.details = normalized;
+        o.items = List.copyOf(items);
+        o.totalAmount = total;
+        o.createdAt = now;
+        o.expiresAt = null;
+        o.intake = checkedIntake;
+        o.checkedAt = now;
+        o.checkedByName = checkedIntake.receivedByName();
+        return o;
+    }
+
+    private static ShopOrderDetails normalizeReceived(ShopOrderDetails d, LocalDateTime now) {
+        if (d == null) {
+            throw new ShopBusinessException(INTAKE);
+        }
+        String ordererPhone = normalizePhone(d.ordererPhone());
+        String receiverPhone = normalizePhone(d.receiverPhone());
+        if (!ANY_PHONE.matcher(ordererPhone).matches() || (!receiverPhone.isEmpty() && !ANY_PHONE.matcher(receiverPhone).matches())) {
+            throw new ShopBusinessException(INTAKE);
+        }
+        String eventKind = optional(d.eventKind(), 20, INTAKE);
+        if (eventKind != null && !EVENT_KINDS.contains(eventKind)) {
+            throw new ShopBusinessException(INTAKE);
+        }
+        // 오늘 안의 지난 시각은 허용(당일 접수를 늦게 입력하는 경우), 어제 이전은 거절
+        if (d.deliveryAt() == null || d.deliveryAt().isBefore(now.toLocalDate().atStartOfDay())) {
+            throw new ShopBusinessException(ShopErrorCode.ORDER_INTAKE_DELIVERY_AT_INVALID);
+        }
+        String placeName = optional(d.placeName(), PLACE_MAX, INTAKE);
+        String address = optional(d.deliveryAddress(), ADDRESS_MAX, INTAKE);
+        if (placeName == null && address == null) {
+            throw new ShopBusinessException(INTAKE);
+        }
+        String sido = optional(d.sido(), SIDO_MAX, INTAKE);
+        return new ShopOrderDetails(
+            required(d.ordererName(), NAME_MAX, INTAKE), ordererPhone,
+            required(d.receiverName(), NAME_MAX, INTAKE), receiverPhone.isEmpty() ? null : receiverPhone,
+            address, optional(d.deliveryAddressDetail(), ADDRESS_MAX, INTAKE),
+            d.deliveryAt(), optional(d.ribbonLeft(), RIBBON_MAX, INTAKE), optional(d.ribbonRight(), RIBBON_MAX, INTAKE),
+            placeName,
+            sido == null ? null : com.greenlink.shopcore.domain.vendorregion.model.RegionNames.normalizeSido(sido),
+            optional(d.sigungu(), SIGUNGU_MAX, INTAKE), eventKind, optional(d.memo(), MEMO_MAX, INTAKE));
+    }
+
+    private static ShopOrderIntake normalizeIntake(ShopOrderIntake i) {
+        if (i == null || i.channel() == null || i.channel() == OrderChannel.AI_FLOWER
+            || Math.abs(i.adjustmentAmount()) > AMOUNT_MAX) {
+            throw new ShopBusinessException(INTAKE);
+        }
+        return new ShopOrderIntake(i.channel(), i.receivedByAdminId(), optional(i.receivedByName(), NAME_MAX, INTAKE),
+            i.eventAt(), optional(i.cardMessage(), CARD_MAX, INTAKE), optional(i.vendorMemo(), VENDOR_MEMO_MAX, INTAKE),
+            optional(i.internalMemo(), INTERNAL_MEMO_MAX, INTAKE), i.paymentTerms(), i.adjustmentAmount(),
+            optional(i.adjustmentReason(), ADJUSTMENT_REASON_MAX, INTAKE), optional(i.idempotencyKey(), IDEMPOTENCY_KEY_MAX, INTAKE));
+    }
+
+    /** 직원 접수 상품 줄: 1~MAX_ITEMS 줄, 같은 판매 설정 두 번 금지. 수주사가 섞여도 저장은 된다(발주 때 나눈다 — 로드맵 8번). */
+    private static void validateReceivedItems(List<ShopOrderItem> items) {
+        if (items == null || items.isEmpty() || items.size() > MAX_ITEMS) {
+            throw new ShopBusinessException(ShopErrorCode.ORDER_INTAKE_ITEM_INVALID);
+        }
+        Set<Long> settingIds = new HashSet<>();
+        for (ShopOrderItem item : items) {
+            if (!item.isDirect() && !settingIds.add(item.getSaleSettingId())) {
+                throw new ShopBusinessException(ShopErrorCode.ORDER_INTAKE_ITEM_INVALID);
+            }
+        }
+    }
+
     @SuppressWarnings("java:S107")
     public static ShopOrder restore(Long id, Long version, String orderNo, Long brandId, Long companyId,
                                     ShopOrderStatus status, ShopOrderDetails details, long totalAmount,
@@ -214,7 +338,7 @@ public class ShopOrder {
     }
 
     public boolean isExpired(LocalDateTime now) {
-        return !expiresAt.isAfter(now);
+        return expiresAt != null && !expiresAt.isAfter(now);
     }
 
     /** 결제대기이면서 만료 시각이 지났을 때만 만료로 바꾼다. 바뀌었으면 true. */
@@ -223,6 +347,7 @@ public class ShopOrder {
             return false;
         }
         status = ShopOrderStatus.EXPIRED;
+        orderStatus = ShopCustomerOrderStatus.CANCELLED;
         return true;
     }
 
@@ -278,17 +403,25 @@ public class ShopOrder {
     }
 
     private static String required(String value, int max) {
+        return required(value, max, ShopErrorCode.ORDER_INFO_INVALID);
+    }
+
+    private static String required(String value, int max, ShopErrorCode error) {
         String v = value == null ? "" : value.trim();
         if (v.isEmpty() || v.length() > max) {
-            throw new ShopBusinessException(ShopErrorCode.ORDER_INFO_INVALID);
+            throw new ShopBusinessException(error);
         }
         return v;
     }
 
     private static String optional(String value, int max) {
+        return optional(value, max, ShopErrorCode.ORDER_INFO_INVALID);
+    }
+
+    private static String optional(String value, int max, ShopErrorCode error) {
         String v = value == null ? "" : value.trim();
         if (v.length() > max) {
-            throw new ShopBusinessException(ShopErrorCode.ORDER_INFO_INVALID);
+            throw new ShopBusinessException(error);
         }
         return v.isEmpty() ? null : v;
     }
@@ -308,4 +441,8 @@ public class ShopOrder {
     public OnurimHandOff getHandOff() { return handOff; }
     public OnurimProgress getProgress() { return progress; }
     public ShopOrderPayment getPayment() { return payment; }
+    public ShopOrderIntake getIntake() { return intake; }
+    public ShopCustomerOrderStatus getOrderStatus() { return orderStatus; }
+    public LocalDateTime getCheckedAt() { return checkedAt; }
+    public String getCheckedByName() { return checkedByName; }
 }

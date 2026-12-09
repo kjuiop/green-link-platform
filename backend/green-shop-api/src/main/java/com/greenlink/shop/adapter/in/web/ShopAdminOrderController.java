@@ -8,7 +8,14 @@ import com.greenlink.shopcore.application.order.usecase.ShopOrderManagementUseCa
 import com.greenlink.shopcore.domain.order.model.ShopOrderProgressFilter;
 import com.greenlink.shopcore.domain.order.model.ShopOrderStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import com.greenlink.shop.adapter.in.web.dto.ReceiveOrderRequest;
+import com.greenlink.shopcore.application.order.usecase.ShopOrderIntakeUseCase;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -24,12 +31,15 @@ public class ShopAdminOrderController {
     private final ShopOrderManagementUseCase managementUseCase;
     private final ShopOrderHandOffUseCase handOffUseCase;
     private final com.greenlink.shopcore.application.order.usecase.ShopOrderReassignUseCase reassignUseCase;
+    private final ShopOrderIntakeUseCase intakeUseCase;
     private final Clock clock;
 
     public ShopAdminOrderController(ShopOrderManagementUseCase managementUseCase,
                                     ShopOrderHandOffUseCase handOffUseCase,
                                     com.greenlink.shopcore.application.order.usecase.ShopOrderReassignUseCase reassignUseCase,
+                                    ShopOrderIntakeUseCase intakeUseCase,
                                     Clock clock) {
+        this.intakeUseCase = intakeUseCase;
         this.reassignUseCase = reassignUseCase;
         this.managementUseCase = managementUseCase;
         this.handOffUseCase = handOffUseCase;
@@ -50,6 +60,20 @@ public class ShopAdminOrderController {
                                        @AuthenticationPrincipal ShopPrincipal principal) {
         return AdminOrderListResponse.from(
             managementUseCase.list(principal.toActor(), brandId, status, progress, keyword, page, size), now());
+    }
+
+    /**
+     * 직원 주문 접수(#1079). 온우림으로 보내지 않는다. Idempotency-Key 가 같은 요청이 다시 오면 처음 만든 주문을 200 으로.
+     */
+    @PostMapping
+    public ResponseEntity<AdminOrderDetailResponse> receive(@PathVariable Long brandId,
+                                                            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+                                                            @Valid @RequestBody ReceiveOrderRequest request,
+                                                            @AuthenticationPrincipal ShopPrincipal principal) {
+        ShopOrderIntakeUseCase.Result result = intakeUseCase.receive(principal.toActor(), brandId, request.toCommand(),
+            idempotencyKey);
+        return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK)
+            .body(AdminOrderDetailResponse.from(result.order(), handOffUseCase.testPaymentEnabled(), now()));
     }
 
     @GetMapping("/{orderId}")

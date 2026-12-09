@@ -509,7 +509,7 @@ function OrdersView() {
                       </InfoRow>
                     </>
                   ) : (
-                    <InfoRow label="결제 만료">{dateTime(detail.expiresAt)}</InfoRow>
+                    detail.expiresAt && <InfoRow label="결제 만료">{dateTime(detail.expiresAt)}</InfoRow>
                   )}
                   <InfoRow label="배송일시">{dateTime(detail.deliveryAt)}</InfoRow>
                   <InfoRow label="주문자">{detail.ordererName} · {phone(detail.ordererPhone)}</InfoRow>
@@ -525,8 +525,7 @@ function OrdersView() {
                     </InfoRow>
                   )}
                   <InfoRow label="배송지">
-                    {detail.deliveryAddress}
-                    {detail.deliveryAddressDetail ? ` ${detail.deliveryAddressDetail}` : ''}
+                    {[detail.deliveryAddress, detail.deliveryAddressDetail].filter(Boolean).join(' ') || '-'}
                   </InfoRow>
                   <InfoRow label="리본 왼쪽">{detail.ribbonLeft || '-'}</InfoRow>
                   <InfoRow label="리본 오른쪽">{detail.ribbonRight || '-'}</InfoRow>
@@ -550,12 +549,15 @@ function OrdersView() {
                         {detail.items.map((it, idx) => (
                           <TableRow key={idx}>
                             <TableCell>
-                              <div className="font-medium">{it.name}</div>
+                              <div className="font-medium">
+                                {it.name}
+                                {it.spec ? ` (${it.spec})` : ''}
+                              </div>
                               {it.vendorName && <div className="text-xs text-gray-400">{it.vendorName}</div>}
                             </TableCell>
                             <TableCell className="text-right">{it.quantity}</TableCell>
                             <TableCell className="whitespace-nowrap text-right">{won(it.unitPrice)}</TableCell>
-                            <TableCell className="whitespace-nowrap text-right">{won(it.onurimPrice)}</TableCell>
+                            <TableCell className="whitespace-nowrap text-right">{it.onurimPrice == null ? '-' : won(it.onurimPrice)}</TableCell>
                             <TableCell className="whitespace-nowrap text-right">{won(it.lineAmount)}</TableCell>
                           </TableRow>
                         ))}
