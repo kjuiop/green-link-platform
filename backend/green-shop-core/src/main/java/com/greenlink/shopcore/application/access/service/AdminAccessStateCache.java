@@ -33,6 +33,8 @@ public class AdminAccessStateCache implements AdminAccessStateQuery {
     private final ShopBrandMemberRepository brandMemberRepository;
     private final LongSupplier clock;
     private final Map<Long, Entry> entries = new ConcurrentHashMap<>();
+    /** 비울 때마다 올린다 — 비우기 전에 읽기 시작한 값이 비운 뒤에 다시 들어가지 않게 */
+    private final java.util.concurrent.atomic.AtomicLong generation = new java.util.concurrent.atomic.AtomicLong();
 
     @Autowired
     public AdminAccessStateCache(ShopAdminMemberRepository memberRepository, ShopBrandMemberRepository brandMemberRepository) {
@@ -54,14 +56,18 @@ public class AdminAccessStateCache implements AdminAccessStateQuery {
         long now = clock.getAsLong();
         Entry entry = entries.get(adminId);
         if (entry == null || now - entry.loadedAt() > TTL_MILLIS) {
+            long gen = generation.get();
             entry = new Entry(load(adminId), now);
-            entries.put(adminId, entry);
+            if (generation.get() == gen) {
+                entries.put(adminId, entry);
+            }
         }
         return entry.state();
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onAdminChanged(ShopAdminChangedEvent event) {
+        generation.incrementAndGet();
         entries.clear();
     }
 

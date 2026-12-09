@@ -75,4 +75,14 @@ class AdminAccessStateCacheTest {
         assertThat(cache.current(10L)).isEmpty();
         assertThat(cache.current(null)).isEmpty();
     }
+
+    @Test
+    void 읽는_도중_관리자가_바뀌면_그_값은_캐시에_넣지_않는다() {
+        given(members.findByAdminId(10L)).willAnswer(inv -> {
+            cache.onAdminChanged(new ShopAdminChangedEvent()); // 읽는 사이 다른 요청이 정지 처리·커밋
+            return Optional.of(member(ShopRole.PARTNER_ADMIN, ShopAdminStatus.APPROVED));
+        }).willReturn(Optional.of(member(ShopRole.PARTNER_ADMIN, ShopAdminStatus.SUSPENDED)));
+        cache.current(10L);
+        assertThat(cache.current(10L)).get().matches(s -> !s.active());
+    }
 }
