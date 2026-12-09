@@ -2,6 +2,7 @@ package com.greenlink.shop.adapter.out.persistence.order;
 
 import com.greenlink.shopcore.domain.customer.model.CustomerOrderStats;
 import com.greenlink.shopcore.domain.order.model.OnurimProgress;
+import com.greenlink.shopcore.domain.order.model.ShopCustomerOrderStatus;
 import com.greenlink.shopcore.domain.order.model.ShopOrder;
 import com.greenlink.shopcore.domain.order.model.ShopOrderPage;
 import com.greenlink.shopcore.domain.order.model.ShopOrderProgressFilter;
@@ -176,6 +177,18 @@ class ShopOrderPersistenceAdapter implements ShopOrderRepository {
             cb.between(root.get("deliveryAt"), from, to),
             cb.or(cb.isNull(root.get("onurimCheckedAt")), cb.lessThanOrEqualTo(root.get("onurimCheckedAt"), checkedBefore)));
         return jpaRepository.findAll(spec, PageRequest.of(0, limit, Sort.by(Sort.Direction.ASC, "onurimCheckedAt")))
+            .getContent().stream().map(ShopOrderJpaEntity::toDomain).toList();
+    }
+
+    @Override
+    public List<ShopOrder> findSameDayForDuplicate(Long brandId, LocalDateTime from, LocalDateTime to, int limit) {
+        Specification<ShopOrderJpaEntity> spec = (root, query, cb) -> cb.and(
+            cb.equal(root.get("brandId"), brandId),
+            cb.greaterThanOrEqualTo(root.get("deliveryAt"), from),
+            cb.lessThan(root.get("deliveryAt"), to),
+            cb.notEqual(root.get("orderStatus"), ShopCustomerOrderStatus.CANCELLED),
+            cb.not(root.get("status").in(ShopOrderStatus.PAYMENT_PENDING, ShopOrderStatus.EXPIRED)));
+        return jpaRepository.findAll(spec, PageRequest.of(0, limit, Sort.by("deliveryAt", "id")))
             .getContent().stream().map(ShopOrderJpaEntity::toDomain).toList();
     }
 

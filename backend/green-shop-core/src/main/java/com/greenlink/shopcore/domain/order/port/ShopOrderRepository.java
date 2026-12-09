@@ -39,6 +39,12 @@ public interface ShopOrderRepository {
     int moveToCustomer(Long brandId, Long fromCustomerId, Long toCustomerId);
     List<ShopOrder> findProgressDue(LocalDateTime from, LocalDateTime to, LocalDateTime checkedBefore, int limit);
 
+    /**
+     * 비슷한 주문 판정 대상(#1083): 브랜드 안 배송 일시가 [from, to) 인 주문 중 취소(고객 주문 상태)·결제대기·만료를 뺀 것.
+     * 배송 일시 순 최대 limit 건, 상품 줄 포함.
+     */
+    List<ShopOrder> findSameDayForDuplicate(Long brandId, LocalDateTime from, LocalDateTime to, int limit);
+
     /** 행 잠금(SELECT … FOR UPDATE)으로 읽는다. 호출한 쪽 트랜잭션이 끝날 때까지 같은 주문의 다른 결제 기록이 기다린다. */
     Optional<ShopOrder> findByIdForUpdate(Long id);
 }

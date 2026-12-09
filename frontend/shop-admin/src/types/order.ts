@@ -233,6 +233,8 @@ export interface ReceiveOrderBody {
     quantity: number
     unitPrice: number | null
   }[]
+  /** 비슷한 주문 경고를 보고 계속 접수(#1083) */
+  duplicateAcknowledged: boolean
 }
 
 export interface IntakeCustomer {
@@ -253,4 +255,32 @@ export interface IntakeProduct {
   onurimPrice: number
   /** 고객 화면 노출 여부 — 숨긴 상품도 직원은 접수할 수 있다 */
   displayed: boolean
+}
+
+export type DuplicateField = 'RECIPIENT' | 'ORDERER_PHONE' | 'PLACE' | 'PRODUCT' | 'RIBBON'
+
+export const DUPLICATE_FIELD_LABEL: Record<DuplicateField, string> = {
+  RECIPIENT: '받는 분',
+  ORDERER_PHONE: '주문자 전화',
+  PLACE: '장소',
+  PRODUCT: '상품',
+  RIBBON: '리본 문구',
+}
+
+/** 비슷한 주문 후보(#1083). 저장 응답 409 SHOP_ORDER_020 의 candidates */
+export interface DuplicateCandidate {
+  orderId: number
+  orderNo: string
+  channel: OrderChannel
+  ordererName: string
+  ordererPhone: string
+  receiverName: string
+  receiverPhone: string | null
+  placeName: string | null
+  deliveryAddress: string | null
+  deliveryAt: string
+  ribbonRight: string | null
+  itemSummary: string
+  totalAmount: number
+  matched: DuplicateField[]
 }

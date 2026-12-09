@@ -1,5 +1,7 @@
 package com.greenlink.shop.global.exception;
 
+import com.greenlink.shopcore.application.order.dto.DuplicateCandidate;
+import com.greenlink.shopcore.application.order.exception.DuplicateOrderSuspectedException;
 import com.greenlink.shopcore.global.exception.ShopBusinessException;
 import com.greenlink.shopcore.global.exception.ShopErrorCode;
 import org.slf4j.Logger;
@@ -22,6 +24,16 @@ import org.springframework.web.multipart.MultipartException;
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    /** 비슷한 주문(#1083) — 409 와 함께 후보를 보낸다. 팝업이 비교창을 띄운다 */
+    @ExceptionHandler(DuplicateOrderSuspectedException.class)
+    public ResponseEntity<DuplicateOrderResponse> handleDuplicateOrder(DuplicateOrderSuspectedException e) {
+        var errorCode = e.getErrorCode();
+        return ResponseEntity.status(HttpStatus.valueOf(errorCode.getStatus()))
+            .body(new DuplicateOrderResponse(errorCode.getCode(), e.getMessage(), e.getCandidates()));
+    }
+
+    public record DuplicateOrderResponse(String code, String message, java.util.List<DuplicateCandidate> candidates) {}
 
     @ExceptionHandler(ShopBusinessException.class)
     public ResponseEntity<ErrorResponse> handleBusinessException(ShopBusinessException e) {

@@ -9,6 +9,7 @@ import java.util.List;
 
 /**
  * 직원 주문 접수(shop-admin). customerId 는 고객을 골랐을 때만(같은 브랜드 고객이어야 한다).
+ * duplicateAcknowledged: 비슷한 주문 경고를 보고 계속 접수(#1083). false 면 비슷한 주문이 있을 때 저장하지 않는다.
  * 상품 줄은 saleSettingId 가 있으면 판매 설정 상품(unitPrice 가 null 이면 지금 판매가), 없으면 직접 입력(name·unitPrice 필수).
  */
 public record ReceiveOrderCommand(OrderChannel channel, Long customerId,
@@ -21,7 +22,7 @@ public record ReceiveOrderCommand(OrderChannel channel, Long customerId,
                                   String ribbonLeft, String ribbonRight, String cardMessage,
                                   String memo, String vendorMemo, String internalMemo,
                                   PaymentTerms paymentTerms, long adjustmentAmount, String adjustmentReason,
-                                  List<Line> items) {
+                                  List<Line> items, boolean duplicateAcknowledged) {
 
     public record Line(Long saleSettingId, String name, String spec, int quantity, Long unitPrice) {
         public boolean isDirect() {

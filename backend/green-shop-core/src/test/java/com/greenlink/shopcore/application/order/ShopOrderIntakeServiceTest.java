@@ -7,7 +7,9 @@ import com.greenlink.shopcore.application.auth.port.IdentityVerifier;
 import com.greenlink.shopcore.application.brand.usecase.BrandAccessUseCase;
 import com.greenlink.shopcore.application.common.ManagementActor;
 import com.greenlink.shopcore.application.customer.service.ShopCustomerRegistry;
+import com.greenlink.shopcore.application.order.dto.DuplicateCandidate;
 import com.greenlink.shopcore.application.order.dto.ReceiveOrderCommand;
+import com.greenlink.shopcore.application.order.exception.DuplicateOrderSuspectedException;
 import com.greenlink.shopcore.application.order.service.OrderNoGenerator;
 import com.greenlink.shopcore.application.order.service.ShopOrderIntakeService;
 import com.greenlink.shopcore.application.order.service.ShopOrderIntakeWriter;
@@ -21,6 +23,9 @@ import com.greenlink.shopcore.domain.customer.port.ShopCustomerRepository;
 import com.greenlink.shopcore.domain.order.model.OrderChannel;
 import com.greenlink.shopcore.domain.order.model.PaymentTerms;
 import com.greenlink.shopcore.domain.order.model.ShopOrder;
+import com.greenlink.shopcore.domain.order.model.ShopOrderDetails;
+import com.greenlink.shopcore.domain.order.model.ShopOrderItem;
+import com.greenlink.shopcore.domain.order.model.ShopOrderStatus;
 import com.greenlink.shopcore.domain.order.port.ShopOrderRepository;
 import com.greenlink.shopcore.domain.salesetting.model.BrandSaleSetting;
 import com.greenlink.shopcore.domain.salesetting.port.BrandSaleSettingRepository;
@@ -90,7 +95,7 @@ class ShopOrderIntakeServiceTest {
         return new ReceiveOrderCommand(OrderChannel.PHONE, customerId, "한빛건설", phone, "FUNERAL", null,
             NOW.plusHours(4), "서울성모병원 장례식장", null, "3호실", "서울", "서초구", "김현우", null,
             "한빛건설 임직원 일동", "삼가 고인의 명복을 빕니다", null, null, "배송 전 연락", "월말 청구",
-            PaymentTerms.MONTHLY, 0, null, lines);
+            PaymentTerms.MONTHLY, 0, null, lines, false);
     }
 
     private static List<ReceiveOrderCommand.Line> directLine() {
@@ -195,6 +200,8 @@ class ShopOrderIntakeServiceTest {
 
         assertThat(r.created()).isFalse();
         assertThat(r.order()).isSameAs(existing);
+        // 재시도는 비슷한 주문 판정 전에 돌려준다(자기 자신과 비슷하다고 걸리지 않게)
+        verify(orderRepository, never()).findSameDayForDuplicate(any(), any(), any(), org.mockito.ArgumentMatchers.anyInt());
         verify(orderRepository, never()).save(any());
         verify(audit, never()).record(any());
     }
@@ -211,6 +218,70 @@ class ShopOrderIntakeServiceTest {
 
         assertThat(r.created()).isFalse();
         assertThat(r.order()).isSameAs(winner);
+    }
+
+    /** command() 와 같은 사람·장소·상품·리본의 기존 주문 */
+    private static ShopOrder existingOrder(String ordererPhone, String receiverName) {
+        ShopOrderDetails d = new ShopOrderDetails("다른거래처", ordererPhone, receiverName, null, "", "특실",
+            NOW.plusHours(2), null, "삼가 고인의 명복을 빕니다", "서울성모병원 장례식장", "서울", "서초구", "FUNERAL", null);
+        return ShopOrder.restore(21L, 0L, "S-20261209-OLD001", 1L, 7L, ShopOrderStatus.NOT_DISPATCHED, d, 70000L, null,
+            NOW, List.of(ShopOrderItem.direct("근조 바구니", "대", 1, 70000L)));
+    }
+
+    private void sameDay(ShopOrder... orders) {
+        LocalDateTime day = NOW.toLocalDate().atStartOfDay();
+        given(orderRepository.findSameDayForDuplicate(1L, day, day.plusDays(1), 300)).willReturn(List.of(orders));
+    }
+
+    @Test
+    void 비슷한_주문이_있으면_저장하지_않고_후보와_일치_항목을_돌려준다() {
+        readyToSave();
+        sameDay(existingOrder("02-555-1234", "김현우"));
+
+        assertThatThrownBy(() -> service.receive(PARTNER, 1L, command(null, "02-555-1234", directLine()), "k"))
+            .isInstanceOfSatisfying(DuplicateOrderSuspectedException.class, e -> {
+                assertThat(e.getErrorCode()).isEqualTo(ShopErrorCode.ORDER_INTAKE_DUPLICATE_SUSPECTED);
+                assertThat(e.getCandidates()).hasSize(1);
+                DuplicateCandidate c = e.getCandidates().get(0);
+                assertThat(c.orderNo()).isEqualTo("S-20261209-OLD001");
+                assertThat(c.matched()).containsExactly("RECIPIENT", "ORDERER_PHONE", "PLACE", "PRODUCT", "RIBBON");
+                assertThat(c.itemSummary()).isEqualTo("근조 바구니");
+            });
+        verify(orderRepository, never()).save(any());
+        verify(audit, never()).record(any());
+    }
+
+    @Test
+    void 비슷한_주문을_확인하고_계속하면_저장하고_감사_로그에_남긴다() {
+        readyToSave();
+        sameDay(existingOrder("010-9999-0000", "김 현우"));
+        ReceiveOrderCommand base = command(null, "02-555-1234", directLine());
+        ReceiveOrderCommand acknowledged = new ReceiveOrderCommand(base.channel(), base.customerId(), base.ordererName(),
+            base.ordererPhone(), base.eventKind(), base.eventAt(), base.deliveryAt(), base.placeName(),
+            base.deliveryAddress(), base.deliveryAddressDetail(), base.sido(), base.sigungu(), base.receiverName(),
+            base.receiverPhone(), base.ribbonLeft(), base.ribbonRight(), base.cardMessage(), base.memo(),
+            base.vendorMemo(), base.internalMemo(), base.paymentTerms(), base.adjustmentAmount(),
+            base.adjustmentReason(), base.items(), true);
+
+        ShopOrderIntakeUseCase.Result r = service.receive(PARTNER, 1L, acknowledged, "k");
+
+        assertThat(r.created()).isTrue();
+        ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
+        verify(audit).record(entry.capture());
+        assertThat(entry.getValue().summary()).endsWith(" · 비슷한 주문 S-20261209-OLD001 확인 후 접수");
+    }
+
+    @Test
+    void 장소_상품_리본만_같고_사람이_다르면_그냥_저장한다() {
+        readyToSave();
+        sameDay(existingOrder("010-9999-0000", "박상주"));
+
+        ShopOrderIntakeUseCase.Result r = service.receive(PARTNER, 1L, command(null, "02-555-1234", directLine()), "k");
+
+        assertThat(r.created()).isTrue();
+        ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
+        verify(audit).record(entry.capture());
+        assertThat(entry.getValue().summary()).doesNotContain("비슷한 주문");
     }
 
     @Test
