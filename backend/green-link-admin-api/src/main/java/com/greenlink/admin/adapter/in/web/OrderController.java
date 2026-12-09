@@ -190,7 +190,12 @@ public class OrderController {
         // 같은 Idempotency-Key 재요청이면 새로 만들지 않고 기존 주문을 200 으로 돌려준다(응답 끊김 후 재시도·더블클릭)
         IdempotentOrderResult result = createOrderUseCase.create(cmd, requestKey);
         if (!result.replayed()) {
-            checkDuplicateOrderUseCase.recordIgnoredWarning(result.order().id(), req.similarOrderNumbers());
+            // 주문은 이미 저장됐다 — 이력 기록 실패로 500 을 주면 사용자가 실패로 오해하므로 로그만 남긴다
+            try {
+                checkDuplicateOrderUseCase.recordIgnoredWarning(result.order().id(), req.similarOrderNumbers());
+            } catch (RuntimeException e) {
+                log.warn("비슷한 주문 경고 이력 기록 실패 orderId={}", result.order().id(), e);
+            }
         }
         return ResponseEntity.status(result.replayed() ? HttpStatus.OK : HttpStatus.CREATED).body(result.order());
     }
