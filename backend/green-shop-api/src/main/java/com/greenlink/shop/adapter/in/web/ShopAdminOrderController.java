@@ -23,10 +23,14 @@ public class ShopAdminOrderController {
 
     private final ShopOrderManagementUseCase managementUseCase;
     private final ShopOrderHandOffUseCase handOffUseCase;
+    private final com.greenlink.shopcore.application.order.usecase.ShopOrderReassignUseCase reassignUseCase;
     private final Clock clock;
 
     public ShopAdminOrderController(ShopOrderManagementUseCase managementUseCase,
-                                    ShopOrderHandOffUseCase handOffUseCase, Clock clock) {
+                                    ShopOrderHandOffUseCase handOffUseCase,
+                                    com.greenlink.shopcore.application.order.usecase.ShopOrderReassignUseCase reassignUseCase,
+                                    Clock clock) {
+        this.reassignUseCase = reassignUseCase;
         this.managementUseCase = managementUseCase;
         this.handOffUseCase = handOffUseCase;
         this.clock = clock;
@@ -69,5 +73,22 @@ public class ShopAdminOrderController {
                                                 @AuthenticationPrincipal ShopPrincipal principal) {
         return AdminOrderDetailResponse.from(handOffUseCase.retryFailed(principal.toActor(), brandId, orderId),
             handOffUseCase.testPaymentEnabled(), now());
+    }
+
+    /** 온우림에서 수주거절된 주문을 다시 발주할 수 있는 수주사(#1072). 금액은 온우림 결제 금액(수수료 포함). */
+    @GetMapping("/{orderId}/vendor-candidates")
+    public java.util.List<com.greenlink.shopcore.application.order.port.OnurimOrderGateway.VendorCandidate> vendorCandidates(
+            @PathVariable Long brandId, @PathVariable Long orderId, @AuthenticationPrincipal ShopPrincipal principal) {
+        return reassignUseCase.candidates(principal.toActor(), brandId, orderId);
+    }
+
+    /** 거절된 주문을 고른 수주사로 다시 발주(같은 온우림 주문, 발주대기로). */
+    @PostMapping("/{orderId}/reassign")
+    public AdminOrderDetailResponse reassign(@PathVariable Long brandId, @PathVariable Long orderId,
+                                             @jakarta.validation.Valid @org.springframework.web.bind.annotation.RequestBody
+                                             com.greenlink.shop.adapter.in.web.dto.ReassignOrderRequest request,
+                                             @AuthenticationPrincipal ShopPrincipal principal) {
+        return AdminOrderDetailResponse.from(reassignUseCase.reassign(principal.toActor(), brandId, orderId,
+            request.vendorCompanyId(), request.expectedTotalAmount()), handOffUseCase.testPaymentEnabled(), now());
     }
 }

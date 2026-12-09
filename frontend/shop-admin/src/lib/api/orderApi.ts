@@ -1,4 +1,4 @@
-import type { AdminOrderDetail, AdminOrderPage, OrderProgressFilter, OrderStatusFilter } from '@/types/order'
+import type { AdminOrderDetail, AdminOrderPage, OrderProgressFilter, OrderStatusFilter, VendorCandidate } from '@/types/order'
 import { apiFetch } from './client'
 
 const base = (brandId: number) => `/api/brands/${brandId}/orders`
@@ -31,4 +31,22 @@ export function retryOnurimOrder(brandId: number, orderId: number): Promise<Admi
 
 export function fetchOrder(brandId: number, orderId: number): Promise<AdminOrderDetail> {
   return apiFetch<AdminOrderDetail>(`${base(brandId)}/${orderId}`)
+}
+
+/** 온우림에서 수주거절된 주문을 다시 발주할 수 있는 수주사(#1072). 금액은 온우림 결제 금액(수수료 포함) */
+export function fetchVendorCandidates(brandId: number, orderId: number): Promise<VendorCandidate[]> {
+  return apiFetch<VendorCandidate[]>(`${base(brandId)}/${orderId}/vendor-candidates`)
+}
+
+/** 고른 수주사로 다시 발주(같은 온우림 주문, 발주대기로). expectedTotalAmount 는 목록에서 본 금액 */
+export function reassignOrder(
+  brandId: number,
+  orderId: number,
+  vendorCompanyId: number,
+  expectedTotalAmount: number,
+): Promise<AdminOrderDetail> {
+  return apiFetch<AdminOrderDetail>(`${base(brandId)}/${orderId}/reassign`, {
+    method: 'POST',
+    body: { vendorCompanyId, expectedTotalAmount },
+  })
 }
