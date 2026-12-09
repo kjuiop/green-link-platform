@@ -3,7 +3,7 @@ package com.greenlink.admin.adapter.in.web;
 import com.greenlink.core.application.common.dto.PageResult;
 import com.greenlink.core.application.order.dto.OrderAmountPreview;
 import com.greenlink.core.application.order.dto.OrderResult;
-import com.greenlink.core.application.order.usecase.CreateOrderUseCase;
+import com.greenlink.core.application.order.usecase.CreateOrderIdempotentlyUseCase;
 import com.greenlink.core.application.order.usecase.DeleteOrderUseCase;
 import com.greenlink.core.application.order.usecase.GetOrderUseCase;
 import com.greenlink.core.application.order.usecase.GetOrdersUseCase;
@@ -74,7 +74,7 @@ class OrderControllerRoleTest {
         when(getOrders.getOrdersPaged(any(), any())).thenReturn(empty);
         when(getOrders.getVendorOrdersPaged(any(), any())).thenReturn(empty);
 
-        OrderController controller = new OrderController(getOrders, getOrder, mock(CreateOrderUseCase.class),
+        OrderController controller = new OrderController(getOrders, getOrder, mock(CreateOrderIdempotentlyUseCase.class),
             updateOrder, mock(UpdateOrderStatusUseCase.class), mock(DeleteOrderUseCase.class),
             getHistory, mock(SendDeliveryMmsUseCase.class), mock(SendDeliveryAlimtalkUseCase.class),
             mock(RequestPriceAdjustmentUseCase.class), mock(DecidePriceAdjustmentUseCase.class),

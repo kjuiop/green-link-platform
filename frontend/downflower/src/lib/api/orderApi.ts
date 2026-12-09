@@ -278,10 +278,13 @@ export async function previewOrderAmount(payload: AmountPreviewPayload): Promise
   return res.json()
 }
 
-export async function createOrder(payload: CreateOrderPayload): Promise<Order> {
+/**
+ * requestKey: 발주 화면마다 하나 만든 고유키. 응답이 끊겨 다시 눌러도 서버가 같은 주문을 돌려줘 중복 발주가 생기지 않는다.
+ */
+export async function createOrder(payload: CreateOrderPayload, requestKey?: string): Promise<Order> {
   const res = await fetchWithAuth('/api/orders', {
     method: 'POST',
-    headers: authHeaders(),
+    headers: requestKey ? { ...authHeaders(), 'Idempotency-Key': requestKey } : authHeaders(),
     body: JSON.stringify(payload),
   })
   if (!res.ok) {

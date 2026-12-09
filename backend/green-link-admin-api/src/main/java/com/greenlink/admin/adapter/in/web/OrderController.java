@@ -13,7 +13,8 @@ import com.greenlink.core.application.order.dto.OrderResult;
 import com.greenlink.core.application.order.dto.UpdateOrderCommand;
 import com.greenlink.core.application.orderhistory.dto.OrderHistoryResult;
 import com.greenlink.core.domain.order.model.OrderSearchCondition;
-import com.greenlink.core.application.order.usecase.CreateOrderUseCase;
+import com.greenlink.core.application.order.dto.IdempotentOrderResult;
+import com.greenlink.core.application.order.usecase.CreateOrderIdempotentlyUseCase;
 import com.greenlink.core.application.order.usecase.DeleteOrderUseCase;
 import com.greenlink.core.application.order.usecase.GetOrderUseCase;
 import com.greenlink.core.application.order.usecase.GetOrdersUseCase;
@@ -49,7 +50,7 @@ public class OrderController {
 
     private final GetOrdersUseCase getOrdersUseCase;
     private final GetOrderUseCase getOrderUseCase;
-    private final CreateOrderUseCase createOrderUseCase;
+    private final CreateOrderIdempotentlyUseCase createOrderUseCase;
     private final UpdateOrderUseCase updateOrderUseCase;
     private final UpdateOrderStatusUseCase updateOrderStatusUseCase;
     private final DeleteOrderUseCase deleteOrderUseCase;
@@ -63,7 +64,7 @@ public class OrderController {
 
     public OrderController(GetOrdersUseCase getOrdersUseCase,
                            GetOrderUseCase getOrderUseCase,
-                           CreateOrderUseCase createOrderUseCase,
+                           CreateOrderIdempotentlyUseCase createOrderUseCase,
                            UpdateOrderUseCase updateOrderUseCase,
                            UpdateOrderStatusUseCase updateOrderStatusUseCase,
                            DeleteOrderUseCase deleteOrderUseCase,
@@ -171,6 +172,7 @@ public class OrderController {
 
     @PostMapping
     public ResponseEntity<OrderResult> create(Authentication auth,
+                                               @RequestHeader(value = "Idempotency-Key", required = false) String requestKey,
                                                @RequestBody @Valid CreateOrderRequest req) {
         Long orderingCompanyId = req.orderingCompanyId();
         if (auth != null && auth.isAuthenticated()
@@ -179,7 +181,9 @@ public class OrderController {
             orderingCompanyId = cid;
         }
         CreateOrderCommand cmd = req.toCommand(orderingCompanyId);
-        return ResponseEntity.status(HttpStatus.CREATED).body(createOrderUseCase.createOrder(cmd));
+        // 같은 Idempotency-Key 재요청이면 새로 만들지 않고 기존 주문을 200 으로 돌려준다(응답 끊김 후 재시도·더블클릭)
+        IdempotentOrderResult result = createOrderUseCase.create(cmd, requestKey);
+        return ResponseEntity.status(result.replayed() ? HttpStatus.OK : HttpStatus.CREATED).body(result.order());
     }
 
     @PostMapping("/amount-preview")
