@@ -113,6 +113,10 @@ class ShopSecurityRulesTest {
         @Bean com.greenlink.shopcore.domain.menu.port.ShopMenuRepository shopMenuRepository() {
             return mock(com.greenlink.shopcore.domain.menu.port.ShopMenuRepository.class);
         }
+        // 관리자 현재 상태(#1066): 기본은 토큰과 같은 승인 상태
+        @Bean com.greenlink.shopcore.application.access.usecase.AdminAccessStateQuery adminAccessStateQuery() {
+            return mock(com.greenlink.shopcore.application.access.usecase.AdminAccessStateQuery.class);
+        }
         @Bean com.greenlink.shopcore.application.sitesetting.usecase.SiteSettingQuery siteSettingQuery() {
             return mock(com.greenlink.shopcore.application.sitesetting.usecase.SiteSettingQuery.class);
         }
@@ -221,6 +225,7 @@ class ShopSecurityRulesTest {
     @Autowired com.greenlink.shopcore.domain.menu.port.ShopMenuRepository shopMenuRepository;
     @Autowired com.greenlink.shopcore.application.sitesetting.usecase.SiteSettingQuery siteSettingQuery;
     @Autowired com.greenlink.shop.security.MenuApiAccessCache menuApiAccessCache;
+    @Autowired com.greenlink.shopcore.application.access.usecase.AdminAccessStateQuery adminAccessState;
 
     MockMvc mvc;
 
@@ -232,7 +237,9 @@ class ShopSecurityRulesTest {
             saleSettingQueryUseCase, orderUseCase, orderManagementUseCase, aiReadUseCase, aiInterpretUseCase, aiSettingUseCase,
             conversationLogUseCase, placeSearchUseCase, siteSettingUseCase, customerVendorQueryUseCase, handOffUseCase, customerUseCase, conversationQueryUseCase,
             phoneVerificationUseCase, customerAuthUseCase, kakaoAuthUseCase, accountUseCase, paymentUseCase);
-        org.mockito.Mockito.reset(shopMenuRepository, siteSettingQuery);
+        org.mockito.Mockito.reset(shopMenuRepository, siteSettingQuery, adminAccessState);
+        adminState(5L, ShopRole.PARTNER_ADMIN, ShopAdminStatus.APPROVED);
+        adminState(6L, ShopRole.BRAND_ADMIN, ShopAdminStatus.APPROVED);
         when(shopMenuRepository.findAll()).thenReturn(List.of());
         when(siteSettingQuery.value(any())).thenReturn(java.util.Optional.empty());
         menuApiAccessCache.onMenusChanged(new com.greenlink.shopcore.application.menu.dto.ShopMenusChangedEvent());
@@ -1820,5 +1827,57 @@ class ShopSecurityRulesTest {
         menus(menu(10, "/settings/menus", Set.of(ShopRole.SUPER_ADMIN, ShopRole.PARTNER_ADMIN), "/api/admin/menus/**", "/api/admin/menus"));
         mvc.perform(get("/api/admin/menus").header("Authorization", partnerAdmin())).andExpect(status().isForbidden());
         mvc.perform(get("/api/admin/menus").header("Authorization", superAdmin())).andExpect(status().isOk());
+    }
+
+    // ── 관리자 현재 상태로 인증(#1066) ──
+
+    private void adminState(long adminId, ShopRole role, ShopAdminStatus status) {
+        when(adminAccessState.current(adminId)).thenReturn(java.util.Optional.of(
+            new com.greenlink.shopcore.application.access.dto.AdminAccessState(adminId + 100, role, 7L, status, Set.of(1L))));
+    }
+
+    @Test
+    void 정지된_관리자는_토큰이_남아_있어도_401() throws Exception {
+        adminState(5L, ShopRole.PARTNER_ADMIN, ShopAdminStatus.SUSPENDED);
+        mvc.perform(get("/api/brands/1/customers").header("Authorization", partnerAdmin())).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/members").header("Authorization", partnerAdmin())).andExpect(status().isUnauthorized());
+        verifyNoInteractions(customerUseCase);
+    }
+
+    @Test
+    void 관리자_행이_없어진_토큰은_401() throws Exception {
+        when(adminAccessState.current(5L)).thenReturn(java.util.Optional.empty());
+        mvc.perform(get("/api/menus").header("Authorization", partnerAdmin())).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 역할이_바뀌면_토큰이_아니라_현재_역할로_메뉴_권한을_본다() throws Exception {
+        when(customerUseCase.list(any(), eq(1L), any(), any(), eq(0), eq(20))).thenReturn(
+            new com.greenlink.shopcore.application.customer.dto.CustomerListView(List.of(), 0, 0, 20));
+        menus(menu(12, "/customers", Set.of(ShopRole.PARTNER_ADMIN), "/api/brands/*/customers"));
+        mvc.perform(get("/api/brands/1/customers").header("Authorization", partnerAdmin())).andExpect(status().isOk());
+
+        adminState(5L, ShopRole.BRAND_ADMIN, ShopAdminStatus.APPROVED);
+        mvc.perform(get("/api/brands/1/customers").header("Authorization", partnerAdmin())).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void 서비스에는_DB_기준_역할과_회사가_전달된다() throws Exception {
+        when(adminAccessState.current(5L)).thenReturn(java.util.Optional.of(
+            new com.greenlink.shopcore.application.access.dto.AdminAccessState(105L, ShopRole.BRAND_ADMIN, 9L,
+                ShopAdminStatus.APPROVED, Set.of(1L))));
+        when(customerUseCase.list(any(), eq(1L), any(), any(), eq(0), eq(20))).thenReturn(
+            new com.greenlink.shopcore.application.customer.dto.CustomerListView(List.of(), 0, 0, 20));
+        mvc.perform(get("/api/brands/1/customers").header("Authorization", partnerAdmin())).andExpect(status().isOk());
+        verify(customerUseCase).list(argThat(a -> a.role() == ShopRole.BRAND_ADMIN && Long.valueOf(9L).equals(a.companyId())),
+            eq(1L), any(), any(), eq(0), eq(20));
+    }
+
+    @Test
+    void 슈퍼관리자와_임시_토큰은_상태_조회를_하지_않는다() throws Exception {
+        mvc.perform(get("/api/menus").header("Authorization", superAdmin())).andExpect(status().isOk());
+        mvc.perform(get("/api/me").header("Authorization", limited())).andExpect(status().isOk());
+        verify(adminAccessState, never()).current(1L);
+        verify(adminAccessState, never()).current(5L);
     }
 }
