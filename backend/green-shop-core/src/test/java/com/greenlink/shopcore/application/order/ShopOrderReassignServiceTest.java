@@ -67,17 +67,17 @@ class ShopOrderReassignServiceTest {
         Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
         service = new ShopOrderReassignService(orderRepository, gateway, brandAccess,
             new ShopOrderProgressApplier(orderRepository, pointLedger, clock), audit, clock);
-        order = ordered();
+        order = ordered("서울", "강남구");
         order.applyProgress(new OnurimProgress("REJECTED", null, null, NOW.minusMinutes(5), "처음가게"));
         given(orderRepository.findByIdAndBrandId(5L, 1L)).willReturn(Optional.of(order));
         given(orderRepository.findById(5L)).willReturn(Optional.of(order));
     }
 
-    private static ShopOrder ordered() {
+    private static ShopOrder ordered(String sido, String sigungu) {
         BrandSaleSetting s = BrandSaleSetting.of(1L, 1L, 101L, 3L, 70000L, true, "처음가게", "근조화환", null, 0, null,
             53000, true, false, true, true, NOW);
         ShopOrder placed = ShopOrder.place(1L, 7L, "S-20261209-AAA111", new ShopOrderDetails("홍", "01012345678", "김",
-            null, "주소", null, NOW.plusDays(1), null, null, "장례식장", "서울", "강남구", "FUNERAL", null),
+            null, "주소", null, NOW.plusDays(1), null, null, "장례식장", sido, sigungu, "FUNERAL", null),
             List.of(ShopOrderItem.of(s, 1)), NOW.minusMinutes(30), 30);
         ShopOrder o = ShopOrder.restore(5L, 0L, placed.getOrderNo(), 1L, 7L, ShopOrderStatus.PAYMENT_PENDING,
             placed.getDetails(), placed.getTotalAmount(), placed.getExpiresAt(), placed.getCreatedAt(), placed.getItems());
@@ -92,11 +92,25 @@ class ShopOrderReassignServiceTest {
     }
 
     @Test
-    void 후보는_주문의_배송_지역으로_온우림에_묻는다() {
-        given(gateway.vendorCandidates("S-20261209-AAA111", "서울", "강남구"))
+    void 후보는_주문의_배송_지역을_온우림_표기로_바꿔_묻는다() {
+        given(gateway.vendorCandidates("S-20261209-AAA111", "서울특별시", "강남구"))
             .willReturn(List.of(new VendorCandidate(11L, "새가게", 63000, 10000)));
         assertThat(service.candidates(PARTNER, 1L, 5L)).extracting(VendorCandidate::companyName).containsExactly("새가게");
         verify(brandAccess).requireAccess(10L, ShopRole.PARTNER_ADMIN, 7L, 1L);
+    }
+
+    @Test
+    void 세종은_시군구를_세종시로_보낸다() {
+        ShopOrder sejong = ordered("세종", "조치원읍");
+        sejong.applyProgress(new OnurimProgress("REJECTED", null, null, NOW.minusMinutes(5), "처음가게"));
+        given(orderRepository.findByIdAndBrandId(5L, 1L)).willReturn(Optional.of(sejong));
+        given(gateway.vendorCandidates("S-20261209-AAA111", "세종특별자치시", "세종시")).willReturn(List.of());
+
+        assertThat(service.candidates(PARTNER, 1L, 5L)).isEmpty();
+        service.reassign(PARTNER, 1L, 5L, 11L, 63000);
+
+        verify(gateway).vendorCandidates("S-20261209-AAA111", "세종특별자치시", "세종시");
+        verify(gateway).reassign("S-20261209-AAA111", 11L, 63000, "세종특별자치시", "세종시");
     }
 
     @Test
@@ -106,7 +120,7 @@ class ShopOrderReassignServiceTest {
 
         service.reassign(PARTNER, 1L, 5L, 11L, 63000);
 
-        verify(gateway).reassign("S-20261209-AAA111", 11L, 63000, "서울", "강남구");
+        verify(gateway).reassign("S-20261209-AAA111", 11L, 63000, "서울특별시", "강남구");
         assertThat(order.getProgress().status()).isEqualTo("PENDING");
         assertThat(order.getProgress().vendorName()).isEqualTo("새가게");
         ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);

@@ -12,7 +12,9 @@ import com.greenlink.shopcore.domain.audit.model.AuditAction;
 import com.greenlink.shopcore.domain.order.model.OnurimProgress;
 import com.greenlink.shopcore.domain.order.model.ShopOrder;
 import com.greenlink.shopcore.domain.order.model.ShopOrderStatus;
+import com.greenlink.shopcore.domain.order.model.ShopOrderDetails;
 import com.greenlink.shopcore.domain.order.port.ShopOrderRepository;
+import com.greenlink.shopcore.domain.vendorregion.model.RegionNames;
 import com.greenlink.shopcore.global.exception.ShopBusinessException;
 import com.greenlink.shopcore.global.exception.ShopErrorCode;
 import org.slf4j.Logger;
@@ -64,7 +66,9 @@ public class ShopOrderReassignService implements ShopOrderReassignUseCase {
     public List<VendorCandidate> candidates(ManagementActor actor, Long brandId, Long orderId) {
         ShopOrder order = loadRejected(actor, brandId, orderId);
         try {
-            return gateway.vendorCandidates(order.getOrderNo(), order.getDetails().sido(), order.getDetails().sigungu());
+            ShopOrderDetails d = order.getDetails();
+            return gateway.vendorCandidates(order.getOrderNo(), RegionNames.fullSido(d.sido()),
+                RegionNames.onurimSigungu(d.sido(), d.sigungu()));
         } catch (OnurimOrderException e) {
             throw translate(order, e);
         }
@@ -76,8 +80,10 @@ public class ShopOrderReassignService implements ShopOrderReassignUseCase {
         ShopOrder order = loadRejected(actor, brandId, orderId);
         String before = currentVendor(order);
         try {
-            gateway.reassign(order.getOrderNo(), vendorCompanyId, expectedTotalAmount, order.getDetails().sido(),
-                order.getDetails().sigungu());
+            // 온우림은 정식 지역명(서울특별시)으로 맞춘다 — 처음 발주(ShopOrderHandOffService)와 같은 변환
+            ShopOrderDetails d = order.getDetails();
+            gateway.reassign(order.getOrderNo(), vendorCompanyId, expectedTotalAmount, RegionNames.fullSido(d.sido()),
+                RegionNames.onurimSigungu(d.sido(), d.sigungu()));
         } catch (OnurimOrderException e) {
             throw translate(order, e);
         }
