@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -85,6 +85,8 @@ export default function NewOrderPage() {
     messageSchedule?: string
   }>({})
   const [submitting, setSubmitting] = useState(false)
+  // 이 발주 화면의 고유키 — 실패 후 다시 눌러도 같은 키를 보내 중복 발주를 막는다(#1060)
+  const requestKeyRef = useRef<string | null>(null)
   const [submitError, setSubmitError] = useState('')
   const [availablePoint, setAvailablePoint] = useState<number | null>(null)
   const requiredPoint = (Number(amount) || 0) + (Number(extraCost) || 0)
@@ -204,7 +206,7 @@ export default function NewOrderPage() {
       }
       const created = coupangOrder
         ? await approveCustomerOrder(coupangOrder.id, payload)
-        : await createOrder(payload)
+        : await createOrder(payload, (requestKeyRef.current ??= crypto.randomUUID()))
       if (referenceItems.length > 0) {
         await uploadReferencePhotos(String(created.id), referenceItems.map((i) => i.file)).catch(() => {})
       }

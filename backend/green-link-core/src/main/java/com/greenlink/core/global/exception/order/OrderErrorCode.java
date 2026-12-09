@@ -20,7 +20,9 @@ public enum OrderErrorCode implements ErrorCode {
     ADJUST_FORBIDDEN(403, "ORDER_016", "금액 수정 요청 권한이 없습니다."),
     ADJUST_REASON_REQUIRED(400, "ORDER_017", "사유를 입력해주세요."),
     ORDER_HAS_PENDING_ADJUST(400, "ORDER_018", "승인 대기 중인 금액 수정 요청이 있는 주문은 수정·삭제를 할 수 없습니다."),
-    DELIVERED_AMOUNT_LOCKED(400, "ORDER_019", "배송완료된 주문의 금액은 직접 수정할 수 없습니다. 금액 수정 요청을 이용해주세요.");
+    DELIVERED_AMOUNT_LOCKED(400, "ORDER_019", "배송완료된 주문의 금액은 직접 수정할 수 없습니다. 금액 수정 요청을 이용해주세요."),
+    ORDER_REQUEST_KEY_CONFLICT(409, "ORDER_020", "이미 다른 업체의 발주에 사용된 요청입니다. 화면을 새로고침한 뒤 다시 등록해주세요."),
+    ORDER_REQUEST_KEY_INVALID(400, "ORDER_021", "발주 요청 정보가 올바르지 않습니다. 화면을 새로고침한 뒤 다시 등록해주세요.");
 
     private final int status;
     private final String code;
