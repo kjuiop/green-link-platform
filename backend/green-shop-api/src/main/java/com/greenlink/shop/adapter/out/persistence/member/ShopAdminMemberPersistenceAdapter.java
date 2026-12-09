@@ -9,16 +9,22 @@ import com.greenlink.shopcore.global.exception.ShopErrorCode;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Repository;
 
+import com.greenlink.shopcore.application.access.dto.ShopAdminChangedEvent;
+import org.springframework.context.ApplicationEventPublisher;
+
 import java.util.List;
 import java.util.Optional;
 
 @Repository
+/** 저장할 때마다 관리자 상태 캐시를 비우도록 알린다(#1066) — 어떤 서비스가 바꿔도 놓치지 않게 저장소에서 */
 class ShopAdminMemberPersistenceAdapter implements ShopAdminMemberRepository {
 
     private final ShopAdminMemberJpaRepository jpaRepository;
+    private final ApplicationEventPublisher events;
 
-    ShopAdminMemberPersistenceAdapter(ShopAdminMemberJpaRepository jpaRepository) {
+    ShopAdminMemberPersistenceAdapter(ShopAdminMemberJpaRepository jpaRepository, ApplicationEventPublisher events) {
         this.jpaRepository = jpaRepository;
+        this.events = events;
     }
 
     @Override
@@ -64,9 +70,15 @@ class ShopAdminMemberPersistenceAdapter implements ShopAdminMemberRepository {
             : jpaRepository.findById(member.getId()).map(e -> { e.apply(member); return e; })
                 .orElseGet(() -> ShopAdminMemberJpaEntity.from(member));
         try {
-            return jpaRepository.save(entity).toDomain();
+            ShopAdminMember saved = jpaRepository.save(entity).toDomain();
+            changed();
+            return saved;
         } catch (DataIntegrityViolationException e) {
             throw new ShopBusinessException(ShopErrorCode.ACCESS_ALREADY_REQUESTED);
         }
+    }
+
+    private void changed() {
+        events.publishEvent(new ShopAdminChangedEvent());
     }
 }
