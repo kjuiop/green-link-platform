@@ -10,6 +10,9 @@ import com.greenlink.shopcore.domain.order.model.ShopOrderStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import com.greenlink.shop.adapter.in.web.dto.ReceiveOrderRequest;
 import com.greenlink.shopcore.application.order.usecase.ShopOrderIntakeUseCase;
+import com.greenlink.shopcore.application.order.usecase.ShopOrderIntakeLookupUseCase;
+import com.greenlink.shopcore.application.order.dto.IntakeCustomerOption;
+import com.greenlink.shopcore.application.order.dto.IntakeProductOption;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -32,14 +35,17 @@ public class ShopAdminOrderController {
     private final ShopOrderHandOffUseCase handOffUseCase;
     private final com.greenlink.shopcore.application.order.usecase.ShopOrderReassignUseCase reassignUseCase;
     private final ShopOrderIntakeUseCase intakeUseCase;
+    private final ShopOrderIntakeLookupUseCase intakeLookup;
     private final Clock clock;
 
     public ShopAdminOrderController(ShopOrderManagementUseCase managementUseCase,
                                     ShopOrderHandOffUseCase handOffUseCase,
                                     com.greenlink.shopcore.application.order.usecase.ShopOrderReassignUseCase reassignUseCase,
                                     ShopOrderIntakeUseCase intakeUseCase,
+                                    ShopOrderIntakeLookupUseCase intakeLookup,
                                     Clock clock) {
         this.intakeUseCase = intakeUseCase;
+        this.intakeLookup = intakeLookup;
         this.reassignUseCase = reassignUseCase;
         this.managementUseCase = managementUseCase;
         this.handOffUseCase = handOffUseCase;
@@ -74,6 +80,22 @@ public class ShopAdminOrderController {
             idempotencyKey);
         return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK)
             .body(AdminOrderDetailResponse.from(result.order(), handOffUseCase.testPaymentEnabled(), now()));
+    }
+
+    /** 신규 주문 팝업 고객 검색(#1081). 주문 관리 권한만으로 쓴다 */
+    @GetMapping("/intake/customers")
+    public java.util.List<IntakeCustomerOption> intakeCustomers(@PathVariable Long brandId,
+                                                                @RequestParam(required = false) String q,
+                                                                @AuthenticationPrincipal ShopPrincipal principal) {
+        return intakeLookup.customers(principal.toActor(), brandId, q);
+    }
+
+    /** 신규 주문 팝업 판매 상품 검색(#1081). 숨긴 상품도 포함 */
+    @GetMapping("/intake/products")
+    public java.util.List<IntakeProductOption> intakeProducts(@PathVariable Long brandId,
+                                                              @RequestParam(required = false) String q,
+                                                              @AuthenticationPrincipal ShopPrincipal principal) {
+        return intakeLookup.products(principal.toActor(), brandId, q);
     }
 
     @GetMapping("/{orderId}")

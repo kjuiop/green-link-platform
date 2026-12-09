@@ -17,12 +17,16 @@ import {
 } from '@/components/ui/table'
 import { fetchBrands } from '@/lib/api/brandApi'
 import { ReassignVendor } from '@/components/orders/ReassignVendor'
+import { NewOrderDialog } from '@/components/orders/NewOrderDialog'
+import { formatPhone } from '@/lib/phone'
 import { fetchOrder, fetchOrders, markTestPayment, retryOnurimOrder } from '@/lib/api/orderApi'
 import { useSession } from '@/lib/useSession'
 import type { Brand } from '@/types/brand'
 import {
   ONURIM_PROGRESS_LABEL,
+  ORDER_CHANNEL_LABEL,
   ORDER_STATUS_LABEL,
+  PAYMENT_TERMS_LABEL,
   ORDER_PROGRESS_OPTIONS,
   ORDER_STATUS_OPTIONS,
   parseOrderProgress,
@@ -44,8 +48,7 @@ function dateTime(value: string): string {
 }
 
 function phone(value: string): string {
-  const m = value.match(/^(\d{3})(\d{3,4})(\d{4})$/)
-  return m ? `${m[1]}-${m[2]}-${m[3]}` : value
+  return formatPhone(value)
 }
 
 function errorMessage(e: unknown, fallback: string): string {
@@ -197,6 +200,20 @@ function OrdersView() {
     }
   }
 
+  /** 신규 주문 저장 → 목록 처음부터 다시 읽고 새 주문 상세 열기 */
+  function onOrderSaved(saved: AdminOrderDetail) {
+    setStatus('ALL')
+    setProgress('ALL')
+    setKeywordInput('')
+    setKeyword('')
+    setPage(0)
+    setReloadKey((k) => k + 1)
+    setActionError('')
+    setDetailError('')
+    setSelectedId(saved.id)
+    setDetail(saved)
+  }
+
   function openDetail(id: number) {
     setDetail(null)
     setDetailError('')
@@ -244,7 +261,10 @@ function OrdersView() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-bold">주문 관리</h1>
+        <div className="flex items-center gap-2">
+          <h1 className="text-xl font-bold">주문 관리</h1>
+          {brandId !== null && <NewOrderDialog brandId={brandId} onSaved={onOrderSaved} />}
+        </div>
         {brands && brands.length > 0 && (
           <select
             aria-label="브랜드 선택"
@@ -365,7 +385,12 @@ function OrdersView() {
                           </TableCell>
                           <TableCell className="whitespace-nowrap">{dateTime(o.createdAt)}</TableCell>
                           <TableCell className="whitespace-nowrap">{dateTime(o.deliveryAt)}</TableCell>
-                          <TableCell className="whitespace-nowrap">{o.ordererName}</TableCell>
+                          <TableCell className="whitespace-nowrap">
+                            {o.ordererName}
+                            {o.channel !== 'AI_FLOWER' && (
+                              <span className="ml-1 text-xs text-gray-400">{ORDER_CHANNEL_LABEL[o.channel]}</span>
+                            )}
+                          </TableCell>
                           <TableCell className="whitespace-nowrap">{o.receiverName}</TableCell>
                           <TableCell>{o.itemSummary}</TableCell>
                           <TableCell className="whitespace-nowrap">
@@ -530,6 +555,24 @@ function OrdersView() {
                   <InfoRow label="리본 왼쪽">{detail.ribbonLeft || '-'}</InfoRow>
                   <InfoRow label="리본 오른쪽">{detail.ribbonRight || '-'}</InfoRow>
                   {detail.memo && <InfoRow label="요청 사항">{detail.memo}</InfoRow>}
+                  {detail.intake.channel !== 'AI_FLOWER' && (
+                    <InfoRow label="접수">
+                      {ORDER_CHANNEL_LABEL[detail.intake.channel]}
+                      {detail.intake.receivedByName ? ` · ${detail.intake.receivedByName}` : ''}
+                    </InfoRow>
+                  )}
+                  {detail.intake.eventAt && <InfoRow label="행사 일시">{dateTime(detail.intake.eventAt)}</InfoRow>}
+                  {detail.intake.cardMessage && <InfoRow label="카드 문구">{detail.intake.cardMessage}</InfoRow>}
+                  {detail.intake.vendorMemo && <InfoRow label="수주사 메모">{detail.intake.vendorMemo}</InfoRow>}
+                  {detail.intake.internalMemo && (
+                    <InfoRow label="내부메모">
+                      {detail.intake.internalMemo}
+                      <span className="ml-1 text-xs text-gray-400">(온우림에 보내지 않음)</span>
+                    </InfoRow>
+                  )}
+                  {detail.intake.paymentTerms && (
+                    <InfoRow label="결제조건">{PAYMENT_TERMS_LABEL[detail.intake.paymentTerms]}</InfoRow>
+                  )}
                 </dl>
 
                 <div>
@@ -564,6 +607,14 @@ function OrdersView() {
                       </TableBody>
                     </Table>
                   </div>
+                  {detail.intake.adjustmentAmount !== 0 && (
+                    <p className="mt-2 text-right text-xs text-gray-500">
+                      상품 {won(detail.totalAmount - detail.intake.adjustmentAmount)} · 조정{' '}
+                      {detail.intake.adjustmentAmount > 0 ? '+' : '−'}
+                      {won(Math.abs(detail.intake.adjustmentAmount))}
+                      {detail.intake.adjustmentReason ? `(${detail.intake.adjustmentReason})` : ''}
+                    </p>
+                  )}
                   <p className="mt-2 text-right text-sm font-semibold">총 {won(detail.totalAmount)}</p>
                 </div>
               </div>

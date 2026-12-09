@@ -189,3 +189,68 @@ export interface VendorCandidate {
   totalAmount: number
   difference: number
 }
+
+export type PaymentTerms = 'IMMEDIATE' | 'TRANSFER' | 'MONTHLY' | 'OTHER'
+
+export const PAYMENT_TERMS_LABEL: Record<PaymentTerms, string> = {
+  IMMEDIATE: '즉시결제',
+  TRANSFER: '계좌이체',
+  MONTHLY: '월말결제',
+  OTHER: '기타',
+}
+
+export type EventKind = 'FUNERAL' | 'WEDDING' | 'OTHER'
+
+/** 직원 주문 접수 요청(#1079). 상품 줄은 saleSettingId 가 있으면 판매 상품, 없으면 직접 입력 */
+export interface ReceiveOrderBody {
+  channel: OrderChannel
+  customerId: number | null
+  ordererName: string
+  ordererPhone: string
+  eventKind: EventKind | null
+  eventAt: string | null
+  deliveryAt: string
+  placeName: string | null
+  deliveryAddress: string | null
+  deliveryAddressDetail: string | null
+  sido: string | null
+  sigungu: string | null
+  receiverName: string
+  receiverPhone: string | null
+  ribbonLeft: string | null
+  ribbonRight: string | null
+  cardMessage: string | null
+  memo: string | null
+  vendorMemo: string | null
+  internalMemo: string | null
+  paymentTerms: PaymentTerms | null
+  adjustmentAmount: number
+  adjustmentReason: string | null
+  items: {
+    saleSettingId: number | null
+    name: string | null
+    spec: string | null
+    quantity: number
+    unitPrice: number | null
+  }[]
+}
+
+export interface IntakeCustomer {
+  id: number
+  name: string
+  phone: string
+  type: 'GUEST' | 'MEMBER'
+  lastOrderAt: string | null
+}
+
+export interface IntakeProduct {
+  saleSettingId: number
+  name: string
+  category: string | null
+  vendorName: string | null
+  salePrice: number | null
+  /** 참고 발주가(온우림 금액) */
+  onurimPrice: number
+  /** 고객 화면 노출 여부 — 숨긴 상품도 직원은 접수할 수 있다 */
+  displayed: boolean
+}

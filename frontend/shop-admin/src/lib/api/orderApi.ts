@@ -1,4 +1,13 @@
-import type { AdminOrderDetail, AdminOrderPage, OrderProgressFilter, OrderStatusFilter, VendorCandidate } from '@/types/order'
+import type {
+  AdminOrderDetail,
+  AdminOrderPage,
+  IntakeCustomer,
+  IntakeProduct,
+  OrderProgressFilter,
+  OrderStatusFilter,
+  ReceiveOrderBody,
+  VendorCandidate,
+} from '@/types/order'
 import { apiFetch } from './client'
 
 const base = (brandId: number) => `/api/brands/${brandId}/orders`
@@ -49,4 +58,19 @@ export function reassignOrder(
     method: 'POST',
     body: { vendorCompanyId, expectedTotalAmount },
   })
+}
+
+/** 직원 주문 접수(#1079). 같은 idempotencyKey 로 다시 보내면 처음 만든 주문을 돌려준다 */
+export function receiveOrder(brandId: number, body: ReceiveOrderBody, idempotencyKey: string): Promise<AdminOrderDetail> {
+  return apiFetch<AdminOrderDetail>(base(brandId), { method: 'POST', body, headers: { 'Idempotency-Key': idempotencyKey } })
+}
+
+/** 신규 주문 팝업 고객 검색(#1081) — 이름·전화 2자 이상 */
+export function searchIntakeCustomers(brandId: number, q: string): Promise<IntakeCustomer[]> {
+  return apiFetch<IntakeCustomer[]>(`${base(brandId)}/intake/customers?${new URLSearchParams({ q })}`)
+}
+
+/** 신규 주문 팝업 판매 상품 검색(#1081) — 숨긴 상품 포함, 노출 상품 먼저 */
+export function searchIntakeProducts(brandId: number, q: string): Promise<IntakeProduct[]> {
+  return apiFetch<IntakeProduct[]>(`${base(brandId)}/intake/products?${new URLSearchParams({ q })}`)
 }
