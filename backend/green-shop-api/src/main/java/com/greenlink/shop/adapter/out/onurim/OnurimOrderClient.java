@@ -93,7 +93,8 @@ public class OnurimOrderClient implements OnurimOrderGateway {
             if (body == null || body.status() == null) {
                 throw new OnurimOrderException(true, null, "빈 응답");
             }
-            return java.util.Optional.of(new Status(body.status(), parseTime(body.acceptedAt()), parseTime(body.completedAt())));
+            return java.util.Optional.of(new Status(body.status(), parseTime(body.acceptedAt()), parseTime(body.completedAt()),
+                body.vendorCompanyName()));
         } catch (OnurimOrderException e) {
             throw e;
         } catch (RestClientResponseException e) {

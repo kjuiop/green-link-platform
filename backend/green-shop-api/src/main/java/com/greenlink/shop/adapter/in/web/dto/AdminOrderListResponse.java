@@ -11,14 +11,15 @@ public record AdminOrderListResponse(List<Row> items, long total, int page, int 
 
     public record Row(Long id, String orderNo, String status, LocalDateTime createdAt, LocalDateTime deliveryAt,
                       String ordererName, String receiverName, long totalAmount, String vendorName,
-                      String itemSummary, String onurimStatus, boolean delayed) {
+                      String itemSummary, String onurimStatus, String onurimVendorName, boolean delayed) {
         public static Row from(ShopOrder o, LocalDateTime now) {
             List<ShopOrderItem> items = o.getItems();
             ShopOrderItem first = items.get(0);
             String summary = items.size() == 1 ? first.getName() : first.getName() + " 외 " + (items.size() - 1) + "건";
             return new Row(o.getId(), o.getOrderNo(), o.getStatus().name(), o.getCreatedAt(),
                 o.getDetails().deliveryAt(), o.getDetails().ordererName(), o.getDetails().receiverName(),
-                o.getTotalAmount(), first.getVendorName(), summary, o.getProgress().status(), o.isDelayed(now));
+                o.getTotalAmount(), first.getVendorName(), summary, o.getProgress().status(), o.getProgress().vendorName(),
+                o.isDelayed(now));
         }
     }
 

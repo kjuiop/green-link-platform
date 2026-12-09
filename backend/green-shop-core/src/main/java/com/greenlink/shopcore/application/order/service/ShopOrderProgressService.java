@@ -84,7 +84,7 @@ public class ShopOrderProgressService implements ShopOrderProgressUseCase {
             return;
         }
         OnurimOrderGateway.Status s = found.get();
-        OnurimProgress latest = new OnurimProgress(s.status(), s.acceptedAt(), s.completedAt(), now());
+        OnurimProgress latest = new OnurimProgress(s.status(), s.acceptedAt(), s.completedAt(), now(), s.vendorName());
         applier.apply(order.getId(), latest);
     }
 

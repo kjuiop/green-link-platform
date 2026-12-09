@@ -91,6 +91,11 @@ function InfoRow({ label, children }: { label: string; children: React.ReactNode
   )
 }
 
+/** 온우림에서 수주사를 바꿨는지(거절 후 재발주). 온우림 값을 아직 모르면 false */
+function vendorChanged(original: string | null, current: string | null): boolean {
+  return !!original && !!current && original.trim() !== current.trim()
+}
+
 export default function OrdersPage() {
   return (
     <Suspense>
@@ -362,7 +367,12 @@ function OrdersView() {
                           <TableCell className="whitespace-nowrap">{o.ordererName}</TableCell>
                           <TableCell className="whitespace-nowrap">{o.receiverName}</TableCell>
                           <TableCell>{o.itemSummary}</TableCell>
-                          <TableCell className="whitespace-nowrap">{o.vendorName ?? '-'}</TableCell>
+                          <TableCell className="whitespace-nowrap">
+                            {o.onurimVendorName ?? o.vendorName ?? '-'}
+                            {vendorChanged(o.vendorName, o.onurimVendorName) && (
+                              <span className="ml-1 text-xs text-orange-600">변경</span>
+                            )}
+                          </TableCell>
                           <TableCell className="whitespace-nowrap text-right">{won(o.totalAmount)}</TableCell>
                         </TableRow>
                       ))}
@@ -421,6 +431,16 @@ function OrdersView() {
                           진행
                           <ProgressBadge status={detail.onurimStatus ?? 'PENDING'} delayed={detail.delayed} />
                         </p>
+                        {detail.onurimVendorName && (
+                          <p className="mt-1 text-gray-700">
+                            수주사 {detail.onurimVendorName}
+                            {vendorChanged(detail.items[0]?.vendorName ?? null, detail.onurimVendorName) && (
+                              <span className="ml-1 text-xs text-orange-600">
+                                (변경됨 · 처음 {detail.items[0]?.vendorName})
+                              </span>
+                            )}
+                          </p>
+                        )}
                         {detail.onurimAcceptedAt && (
                           <p className="mt-1 text-gray-500">수락 {dateTime(detail.onurimAcceptedAt)}</p>
                         )}
@@ -432,6 +452,11 @@ function OrdersView() {
                         {(detail.onurimStatus === 'REJECTED' || detail.onurimStatus === 'CANCELLED') && (
                           <p className="mt-1 text-red-600">
                             고객에게는 &quot;확인 중이에요&quot;로 보여요. 사유는 온우림 주문 화면에서 확인해 주세요.
+                          </p>
+                        )}
+                        {detail.onurimStatus === 'REJECTED' && (
+                          <p className="mt-1 text-gray-500">
+                            온우림에서 수주사를 바꿔 다시 발주하면 진행 상태가 여기에 자동으로 반영돼요.
                           </p>
                         )}
                         <p className="mt-1 text-xs text-gray-400">

@@ -14,7 +14,12 @@ public interface OnurimOrderGateway {
     java.util.Optional<Status> status(String externalRef);
 
     /** status: PENDING·ACCEPTED·DELIVERED·REJECTED·CANCELLED. 시각은 없거나 읽지 못하면 null. */
-    record Status(String status, java.time.LocalDateTime acceptedAt, java.time.LocalDateTime completedAt) {}
+    /** vendorName: 온우림 주문의 현재 수주사(거절 후 수주사를 바꾸면 달라진다). */
+    record Status(String status, java.time.LocalDateTime acceptedAt, java.time.LocalDateTime completedAt, String vendorName) {
+        public Status(String status, java.time.LocalDateTime acceptedAt, java.time.LocalDateTime completedAt) {
+            this(status, acceptedAt, completedAt, null);
+        }
+    }
 
     /** retryable: 연결 실패·온우림 장애(5xx·429)처럼 다시 해 볼 만한 실패. code 는 온우림 오류 코드(SHOPSVC_xxx), 없으면 null. */
     class OnurimOrderException extends RuntimeException {
