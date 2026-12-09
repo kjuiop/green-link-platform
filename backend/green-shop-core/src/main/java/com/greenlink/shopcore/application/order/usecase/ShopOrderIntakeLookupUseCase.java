@@ -1,0 +1,20 @@
+package com.greenlink.shopcore.application.order.usecase;
+
+import com.greenlink.shopcore.application.common.ManagementActor;
+import com.greenlink.shopcore.application.order.dto.IntakeCustomerOption;
+import com.greenlink.shopcore.application.order.dto.IntakeProductOption;
+
+import java.util.List;
+
+/**
+ * 신규 주문 팝업에서 쓰는 조회(#1081). 고객·상품 관리 API 를 쓰면 그 메뉴가 꺼진 관리자는 주문을 받을 수 없어
+ * 주문 관리 권한 아래에 필요한 값만 따로 둔다.
+ */
+public interface ShopOrderIntakeLookupUseCase {
+
+    /** 이름·전화(숫자 부분 일치) 최대 10명. 2자 미만이면 빈 목록, 탈퇴 고객 제외 */
+    List<IntakeCustomerOption> customers(ManagementActor actor, Long brandId, String keyword);
+
+    /** 접수할 수 있는 판매 상품(온우림 삭제·비활성 제외, 숨긴 상품 포함) 최대 30개. 노출 상품 먼저 */
+    List<IntakeProductOption> products(ManagementActor actor, Long brandId, String keyword);
+}

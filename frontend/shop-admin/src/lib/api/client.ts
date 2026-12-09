@@ -12,10 +12,15 @@ interface Options {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
   body?: unknown
   auth?: boolean
+  /** 추가 헤더(예: Idempotency-Key) */
+  headers?: Record<string, string>
 }
 
-export async function apiFetch<T>(path: string, { method = 'GET', body, auth = true }: Options = {}): Promise<T> {
-  const headers: Record<string, string> = {}
+export async function apiFetch<T>(
+  path: string,
+  { method = 'GET', body, auth = true, headers: extraHeaders }: Options = {},
+): Promise<T> {
+  const headers: Record<string, string> = { ...extraHeaders }
   const isForm = body instanceof FormData
   if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json'
   if (auth) {
