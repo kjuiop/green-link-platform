@@ -1,5 +1,8 @@
 package com.greenlink.shopcore.application.order.service;
 
+import com.greenlink.shopcore.application.audit.dto.AuditEntry;
+import com.greenlink.shopcore.application.audit.service.AuditRecorder;
+import com.greenlink.shopcore.domain.audit.model.AuditAction;
 import com.greenlink.shopcore.application.brand.usecase.BrandAccessUseCase;
 import com.greenlink.shopcore.application.common.ManagementActor;
 import com.greenlink.shopcore.application.order.dto.OnurimOrderRequest;
@@ -57,10 +60,13 @@ public class ShopOrderHandOffService implements ShopOrderHandOffUseCase {
     private final BrandAccessUseCase brandAccess;
     private final Clock clock;
     private final boolean testPaymentEnabled;
+    private final AuditRecorder audit;
 
     public ShopOrderHandOffService(ShopOrderRepository orderRepository, OnurimOrderGateway gateway,
                                    BrandAccessUseCase brandAccess, Clock clock,
-                                   @Value("${shop.order.test-payment-enabled:false}") boolean testPaymentEnabled) {
+                                   @Value("${shop.order.test-payment-enabled:false}") boolean testPaymentEnabled,
+                                   AuditRecorder audit) {
+        this.audit = audit;
         this.orderRepository = orderRepository;
         this.gateway = gateway;
         this.brandAccess = brandAccess;
@@ -83,6 +89,7 @@ public class ShopOrderHandOffService implements ShopOrderHandOffUseCase {
             throw new ShopBusinessException(ShopErrorCode.ORDER_STATE_INVALID);
         }
         orderRepository.save(order);
+        audit.recordAfterCommit(AuditEntry.of(AuditAction.ORDER_TEST_PAYMENT, null, brandId, "ORDER", orderId, order.getOrderNo()));
         handOff(orderId);
         return reload(orderId);
     }
@@ -97,6 +104,7 @@ public class ShopOrderHandOffService implements ShopOrderHandOffUseCase {
             throw new ShopBusinessException(ShopErrorCode.ORDER_STATE_INVALID);
         }
         orderRepository.save(order);
+        audit.recordAfterCommit(AuditEntry.of(AuditAction.ORDER_RETRY_ONURIM, null, brandId, "ORDER", orderId, order.getOrderNo()));
         handOff(orderId);
         return reload(orderId);
     }

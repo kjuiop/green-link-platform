@@ -33,6 +33,7 @@ class MenuManagementServiceTest {
     private static final Set<ShopRole> SUPER = Set.of(ShopRole.SUPER_ADMIN);
     private static final Set<ShopRole> PARTNER = Set.of(ShopRole.PARTNER_ADMIN);
 
+    @Mock com.greenlink.shopcore.application.audit.service.AuditRecorder audit;
     @Mock ShopMenuRepository menuRepository;
     @Mock org.springframework.context.ApplicationEventPublisher eventPublisher;
 
@@ -40,7 +41,7 @@ class MenuManagementServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new MenuManagementService(menuRepository, eventPublisher);
+        service = new MenuManagementService(menuRepository, eventPublisher, audit);
     }
 
     private void assertCode(Runnable call, ErrorCode expected) {

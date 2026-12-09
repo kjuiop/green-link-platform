@@ -55,6 +55,7 @@ class ShopAdminManagementServiceTest {
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-23T01:00:00Z"), ZoneId.of("Asia/Seoul"));
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 11, 23, 10, 0);
 
+    @Mock com.greenlink.shopcore.application.audit.service.AuditRecorder audit;
     @Mock ShopAdminMemberRepository memberRepository;
     @Mock ShopBrandRepository brandRepository;
     @Mock ShopBrandMemberRepository brandMemberRepository;
@@ -68,7 +69,7 @@ class ShopAdminManagementServiceTest {
     void setUp() {
         service = new ShopAdminManagementService(memberRepository, brandRepository, brandMemberRepository,
             identityVerifier, identityRegistrar, accessGranter, new ManagementGuard(memberRepository),
-            new MemberApprovalWriter(memberRepository, brandMemberRepository), CLOCK);
+            new MemberApprovalWriter(memberRepository, brandMemberRepository, audit), audit, CLOCK);
     }
 
     private static final ManagementActor SUPER = new ManagementActor(99L, null, ShopRole.SUPER_ADMIN);
@@ -511,6 +512,13 @@ class ShopAdminManagementServiceTest {
         order.verify(accessGranter).changeRole(10L, ShopRole.PARTNER_ADMIN);
         order.verify(memberRepository).save(m);
         verify(brandMemberRepository).unassignAllByMemberId(1L, NOW);
+        org.mockito.ArgumentCaptor<com.greenlink.shopcore.application.audit.dto.AuditEntry> audited =
+            org.mockito.ArgumentCaptor.forClass(com.greenlink.shopcore.application.audit.dto.AuditEntry.class);
+        verify(audit).record(audited.capture());
+        assertThat(audited.getValue().action()).isEqualTo(com.greenlink.shopcore.domain.audit.model.AuditAction.MEMBER_ROLE);
+        assertThat(audited.getValue().companyId()).isEqualTo(7L);
+        assertThat(audited.getValue().targetId()).isEqualTo(1L);
+        assertThat(audited.getValue().summary()).isEqualTo("브랜드관리자 → 파트너관리자");
     }
 
     @Test

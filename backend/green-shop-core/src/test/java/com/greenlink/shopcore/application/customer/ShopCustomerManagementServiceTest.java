@@ -46,6 +46,7 @@ class ShopCustomerManagementServiceTest {
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 5, 10, 0);
     private static final ManagementActor BRAND_ADMIN = new ManagementActor(9L, 7L, ShopRole.BRAND_ADMIN);
 
+    @Mock com.greenlink.shopcore.application.audit.service.AuditRecorder audit;
     @Mock ShopCustomerRepository customerRepository;
     @Mock ShopOrderRepository orderRepository;
     @Mock BrandAccessUseCase brandAccess;
@@ -56,7 +57,7 @@ class ShopCustomerManagementServiceTest {
     @BeforeEach
     void setUp() {
         service = new ShopCustomerManagementService(customerRepository, orderRepository, brandAccess, identityVerifier,
-            Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE));
+            Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE), audit);
     }
 
     private static ShopCustomer customer(long id, String memo) {

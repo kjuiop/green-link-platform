@@ -41,6 +41,7 @@ class AiSettingServiceTest {
     private static final String DEFAULT_MODEL = "claude-haiku-5-5";
     private static final String KEY = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz1234";
 
+    @Mock com.greenlink.shopcore.application.audit.service.AuditRecorder audit;
     @Mock CompanyAiSettingRepository repository;
     @Mock SecretCipher cipher;
     @Mock AiEventReader reader;
@@ -53,7 +54,7 @@ class AiSettingServiceTest {
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
-        service = new AiSettingService(repository, cipher, reader, clock, DEFAULT_MODEL);
+        service = new AiSettingService(repository, cipher, reader, clock, DEFAULT_MODEL, audit);
     }
 
     private static void assertCode(Throwable t, ShopErrorCode code) {
@@ -87,6 +88,12 @@ class AiSettingServiceTest {
         assertThat(summary.keyLast4()).isEqualTo("1234");
         assertThat(summary.verification().ok()).isTrue();
         assertThat(summary.toString()).doesNotContain(KEY).doesNotContain("v1:encrypted");
+        org.mockito.ArgumentCaptor<com.greenlink.shopcore.application.audit.dto.AuditEntry> audited =
+            org.mockito.ArgumentCaptor.forClass(com.greenlink.shopcore.application.audit.dto.AuditEntry.class);
+        verify(audit).recordAfterCommit(audited.capture());
+        assertThat(audited.getValue().summary()).isEqualTo("키 등록 · 모델 " + DEFAULT_MODEL + "(기본) · 사용")
+            .doesNotContain(KEY).doesNotContain("1234");
+        assertThat(audited.getValue().companyId()).isEqualTo(7L);
     }
 
     @Test

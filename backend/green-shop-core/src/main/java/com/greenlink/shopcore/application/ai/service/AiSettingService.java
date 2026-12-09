@@ -1,5 +1,8 @@
 package com.greenlink.shopcore.application.ai.service;
 
+import com.greenlink.shopcore.application.audit.dto.AuditEntry;
+import com.greenlink.shopcore.application.audit.service.AuditRecorder;
+import com.greenlink.shopcore.domain.audit.model.AuditAction;
 import com.greenlink.shopcore.application.ai.dto.AiCredentials;
 import com.greenlink.shopcore.application.ai.dto.AiSettingSummary;
 import com.greenlink.shopcore.application.ai.dto.AiVerification;
@@ -32,9 +35,12 @@ public class AiSettingService implements AiSettingUseCase {
     private final AiEventReader reader;
     private final Clock clock;
     private final String defaultModel;
+    private final AuditRecorder audit;
 
     public AiSettingService(CompanyAiSettingRepository repository, SecretCipher cipher, AiEventReader reader,
-                            Clock clock, @Value("${shop.ai.default-model:claude-haiku-5-5}") String defaultModel) {
+                            Clock clock, @Value("${shop.ai.default-model:claude-haiku-5-5}") String defaultModel,
+                            AuditRecorder audit) {
+        this.audit = audit;
         this.repository = repository;
         this.cipher = cipher;
         this.reader = reader;
@@ -60,7 +66,9 @@ public class AiSettingService implements AiSettingUseCase {
                 throw new ShopBusinessException(ShopErrorCode.AI_KEY_INVALID);
             }
             existing.changeOptions(normalizedModel, enabled, actor.adminId(), now);
-            return AiSettingSummary.from(repository.save(existing));
+            AiSettingSummary summary = AiSettingSummary.from(repository.save(existing));
+            audit.recordAfterCommit(entry(AuditAction.AI_SETTING_PUT, companyId, options(normalizedModel, enabled)));
+            return summary;
         }
 
         String key = apiKey.trim();
@@ -79,7 +87,10 @@ public class AiSettingService implements AiSettingUseCase {
             existing.replaceKey(encrypted, last4, normalizedModel, enabled, actor.adminId(), now);
             saved = existing;
         }
-        return AiSettingSummary.from(repository.save(saved)).withVerification(verification);
+        AiSettingSummary summary = AiSettingSummary.from(repository.save(saved)).withVerification(verification);
+        audit.recordAfterCommit(entry(AuditAction.AI_SETTING_PUT, companyId, "키 " + (existing == null ? "등록" : "교체")
+            + " · " + options(normalizedModel, enabled)));
+        return summary;
     }
 
     @Override
@@ -121,6 +132,16 @@ public class AiSettingService implements AiSettingUseCase {
     public void delete(ManagementActor actor, Long companyId) {
         authorize(actor, companyId);
         repository.deleteByCompanyId(companyId);
+        audit.recordAfterCommit(entry(AuditAction.AI_SETTING_DELETE, companyId, null));
+    }
+
+    /** 키 값은 기록하지 않는다. 저장소가 자체 트랜잭션이라 저장 직후 따로 기록. */
+    private static AuditEntry entry(AuditAction action, Long companyId, String summary) {
+        return AuditEntry.of(action, companyId, null, "AI_SETTING", companyId, summary);
+    }
+
+    private String options(String model, boolean enabled) {
+        return "모델 " + (model != null ? model : defaultModel + "(기본)") + " · " + (enabled ? "사용" : "사용 안 함");
     }
 
     private static String normalizeModel(String model) {

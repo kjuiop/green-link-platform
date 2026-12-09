@@ -1,5 +1,9 @@
 package com.greenlink.shopcore.application.customer.service;
 
+import com.greenlink.shopcore.application.audit.dto.AuditEntry;
+import com.greenlink.shopcore.application.audit.dto.AuditText;
+import com.greenlink.shopcore.application.audit.service.AuditRecorder;
+import com.greenlink.shopcore.domain.audit.model.AuditAction;
 import com.greenlink.shopcore.application.auth.port.IdentityVerifier;
 import com.greenlink.shopcore.application.brand.usecase.BrandAccessUseCase;
 import com.greenlink.shopcore.application.common.ManagementActor;
@@ -37,9 +41,12 @@ public class ShopCustomerManagementService implements ShopCustomerManagementUseC
     private final BrandAccessUseCase brandAccess;
     private final IdentityVerifier identityVerifier;
     private final Clock clock;
+    private final AuditRecorder audit;
 
     public ShopCustomerManagementService(ShopCustomerRepository customerRepository, ShopOrderRepository orderRepository,
-                                         BrandAccessUseCase brandAccess, IdentityVerifier identityVerifier, Clock clock) {
+                                         BrandAccessUseCase brandAccess, IdentityVerifier identityVerifier, Clock clock,
+                                         AuditRecorder audit) {
+        this.audit = audit;
         this.customerRepository = customerRepository;
         this.orderRepository = orderRepository;
         this.brandAccess = brandAccess;
@@ -76,7 +83,10 @@ public class ShopCustomerManagementService implements ShopCustomerManagementUseC
         requireAccess(actor, brandId);
         ShopCustomer customer = find(brandId, customerId);
         customer.updateMemo(memo, actor.adminId(), adminName(actor.adminId()), LocalDateTime.now(clock));
-        return detail(customerRepository.saveMemo(customer));
+        ShopCustomer saved = customerRepository.saveMemo(customer);
+        audit.record(AuditEntry.of(AuditAction.CUSTOMER_MEMO, null, brandId, "CUSTOMER", customerId,
+            AuditText.clip(memo, 30)));
+        return detail(saved);
     }
 
     private CustomerDetailView detail(ShopCustomer customer) {
