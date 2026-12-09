@@ -15,6 +15,9 @@ import com.greenlink.core.application.orderhistory.dto.OrderHistoryResult;
 import com.greenlink.core.domain.order.model.OrderSearchCondition;
 import com.greenlink.core.application.order.dto.IdempotentOrderResult;
 import com.greenlink.core.application.order.usecase.CreateOrderIdempotentlyUseCase;
+import com.greenlink.core.application.order.usecase.CheckDuplicateOrderUseCase;
+import com.greenlink.core.application.order.dto.DuplicateOrderCandidate;
+import com.greenlink.admin.adapter.in.web.dto.DuplicateCheckRequest;
 import com.greenlink.core.application.order.usecase.DeleteOrderUseCase;
 import com.greenlink.core.application.order.usecase.GetOrderUseCase;
 import com.greenlink.core.application.order.usecase.GetOrdersUseCase;
@@ -61,6 +64,7 @@ public class OrderController {
     private final DecidePriceAdjustmentUseCase decidePriceAdjustmentUseCase;
     private final GetPriceAdjustmentsUseCase getPriceAdjustmentsUseCase;
     private final PreviewOrderAmountUseCase previewOrderAmountUseCase;
+    private final CheckDuplicateOrderUseCase checkDuplicateOrderUseCase;
 
     public OrderController(GetOrdersUseCase getOrdersUseCase,
                            GetOrderUseCase getOrderUseCase,
@@ -74,7 +78,8 @@ public class OrderController {
                            RequestPriceAdjustmentUseCase requestPriceAdjustmentUseCase,
                            DecidePriceAdjustmentUseCase decidePriceAdjustmentUseCase,
                            GetPriceAdjustmentsUseCase getPriceAdjustmentsUseCase,
-                           PreviewOrderAmountUseCase previewOrderAmountUseCase) {
+                           PreviewOrderAmountUseCase previewOrderAmountUseCase,
+                           CheckDuplicateOrderUseCase checkDuplicateOrderUseCase) {
         this.getOrdersUseCase = getOrdersUseCase;
         this.getOrderUseCase = getOrderUseCase;
         this.createOrderUseCase = createOrderUseCase;
@@ -88,6 +93,7 @@ public class OrderController {
         this.decidePriceAdjustmentUseCase = decidePriceAdjustmentUseCase;
         this.getPriceAdjustmentsUseCase = getPriceAdjustmentsUseCase;
         this.previewOrderAmountUseCase = previewOrderAmountUseCase;
+        this.checkDuplicateOrderUseCase = checkDuplicateOrderUseCase;
     }
 
     @GetMapping
@@ -183,7 +189,32 @@ public class OrderController {
         CreateOrderCommand cmd = req.toCommand(orderingCompanyId);
         // 같은 Idempotency-Key 재요청이면 새로 만들지 않고 기존 주문을 200 으로 돌려준다(응답 끊김 후 재시도·더블클릭)
         IdempotentOrderResult result = createOrderUseCase.create(cmd, requestKey);
+        if (!result.replayed()) {
+            // 주문은 이미 저장됐다 — 이력 기록 실패로 500 을 주면 사용자가 실패로 오해하므로 로그만 남긴다
+            try {
+                checkDuplicateOrderUseCase.recordIgnoredWarning(result.order().id(), req.similarOrderNumbers());
+            } catch (RuntimeException e) {
+                log.warn("비슷한 주문 경고 이력 기록 실패 orderId={}", result.order().id(), e);
+            }
+        }
         return ResponseEntity.status(result.replayed() ? HttpStatus.OK : HttpStatus.CREATED).body(result.order());
+    }
+
+    /** 저장 전 비슷한 주문(중복 의심) 확인. 같은 발주사 주문만 비교한다(#1062). */
+    @PostMapping("/check-duplicate")
+    public ResponseEntity<List<DuplicateOrderCandidate>> checkDuplicate(Authentication auth,
+                                                                        @RequestBody @Valid DuplicateCheckRequest req) {
+        Long orderingCompanyId;
+        if (hasRole(auth, "ROLE_SUPER_ADMIN")) {
+            orderingCompanyId = req.orderingCompanyId();
+        } else if (hasRole(auth, "ROLE_ORDERING")
+                && auth instanceof org.springframework.security.authentication.UsernamePasswordAuthenticationToken token
+                && token.getDetails() instanceof Long cid) {
+            orderingCompanyId = cid;
+        } else {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+        return ResponseEntity.ok(checkDuplicateOrderUseCase.check(req.toCommand(orderingCompanyId)));
     }
 
     @PostMapping("/amount-preview")
