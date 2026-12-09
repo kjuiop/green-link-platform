@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { Dialog } from '@base-ui/react/dialog'
 import { Button } from '@/components/ui/button'
 import { fetchVendorCandidates, reassignOrder } from '@/lib/api/orderApi'
 import type { AdminOrderDetail, VendorCandidate } from '@/types/order'
@@ -56,52 +57,61 @@ export function ReassignVendor({ brandId, orderId, onDone }: {
     }
   }
 
-  if (!open) {
-    return (
+  return (
+    <>
       <Button size="sm" variant="outline" className="mt-2" onClick={load}>
         다른 수주사로 재발주
       </Button>
-    )
-  }
-
-  return (
-    <div className="mt-2 rounded-md border border-gray-200 bg-white p-2">
-      <div className="mb-1 flex items-center justify-between">
-        <p className="text-xs font-medium text-gray-600">같은 상품을 이 배송 지역에 보낼 수 있는 수주사</p>
-        <button type="button" className="text-xs text-gray-400 hover:text-gray-600" onClick={() => setOpen(false)}>닫기</button>
-      </div>
-      {candidates === null && !error && <p className="py-2 text-xs text-gray-400">불러오는 중…</p>}
-      {candidates !== null && candidates.length === 0 && (
-        <p className="py-2 text-xs text-gray-500">이 지역에 같은 상품을 받을 수 있는 다른 수주사가 없어요.</p>
-      )}
-      {candidates !== null && candidates.length > 0 && (
-        <table className="w-full text-xs">
-          <thead>
-            <tr className="text-left text-gray-400">
-              <th className="py-1 font-normal">수주사</th>
-              <th className="py-1 text-right font-normal">상품 금액</th>
-              <th className="py-1 text-right font-normal">처음보다</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {candidates.map((c) => (
-              <tr key={c.companyId} className="border-t border-gray-100">
-                <td className="py-1.5">{c.companyName}</td>
-                <td className="py-1.5 text-right">{won(c.totalAmount)}</td>
-                <td className="py-1.5 text-right">{differenceText(c.difference)}</td>
-                <td className="py-1.5 pl-2 text-right">
-                  <Button size="sm" variant="outline" className="h-6 px-2 text-xs" disabled={busy} onClick={() => choose(c)}>
-                    선택
-                  </Button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
-      <p className="mt-1 text-[11px] text-gray-400">상품 금액은 수주사 수수료를 포함한 온우림 결제 금액이에요. 고객 결제 금액은 바뀌지 않아요.</p>
-    </div>
+      <Dialog.Root open={open} onOpenChange={(next) => { if (!next && !busy) setOpen(false) }}>
+        <Dialog.Portal>
+          <Dialog.Backdrop className="fixed inset-0 z-[60] bg-black/30" />
+          <Dialog.Popup className="fixed top-1/2 left-1/2 z-[60] flex max-h-[85vh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg bg-white p-4 shadow-xl">
+            <Dialog.Title className="text-base font-semibold">수주사 선택</Dialog.Title>
+            <Dialog.Description className="mt-1 text-xs text-gray-500">
+              같은 상품을 이 배송 지역에 보낼 수 있는 수주사예요. 선택하면 그 수주사로 다시 발주돼요.
+            </Dialog.Description>
+            <div className="mt-3 min-h-0 flex-1 overflow-y-auto">
+              {candidates === null && !error && <p className="py-6 text-center text-sm text-gray-400">불러오는 중…</p>}
+              {candidates !== null && candidates.length === 0 && (
+                <p className="py-6 text-center text-sm text-gray-500">이 지역에 같은 상품을 받을 수 있는 다른 수주사가 없어요.</p>
+              )}
+              {candidates !== null && candidates.length > 0 && (
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-gray-400">
+                      <th className="py-1.5 font-normal">수주사</th>
+                      <th className="py-1.5 text-right font-normal">상품 금액</th>
+                      <th className="py-1.5 text-right font-normal">처음보다</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {candidates.map((c) => (
+                      <tr key={c.companyId} className="border-t border-gray-100">
+                        <td className="py-2">{c.companyName}</td>
+                        <td className="py-2 text-right">{won(c.totalAmount)}</td>
+                        <td className="py-2 text-right">{differenceText(c.difference)}</td>
+                        <td className="py-2 pl-2 text-right">
+                          <Button size="sm" variant="outline" disabled={busy} onClick={() => choose(c)}>
+                            선택
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
+            </div>
+            <p className="mt-3 text-[11px] text-gray-400">
+              상품 금액은 수주사 수수료를 포함한 온우림 결제 금액이에요. 고객 결제 금액은 바뀌지 않아요.
+            </p>
+            <div className="mt-3 flex justify-end">
+              <Dialog.Close render={<Button size="sm" variant="outline" disabled={busy} />}>닫기</Dialog.Close>
+            </div>
+          </Dialog.Popup>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </>
   )
 }
