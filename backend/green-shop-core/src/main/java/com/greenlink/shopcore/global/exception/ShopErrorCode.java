@@ -57,6 +57,7 @@ public enum ShopErrorCode implements ErrorCode {
     MENU_NOT_FOUND(404, "SHOP_MENU_001", "메뉴를 찾을 수 없습니다."),
     MENU_INVALID(400, "SHOP_MENU_002", "메뉴 입력값을 확인해주세요. (이름 1~100자, 주소는 /로 시작, 항목은 역할 1개 이상, 그룹 아래에는 그룹을 둘 수 없습니다.)"),
     MENU_PROTECTED(409, "SHOP_MENU_003", "메뉴 관리 화면은 삭제하거나 슈퍼관리자 접근을 제거할 수 없습니다."),
+    MENU_API_PATTERN_INVALID(400, "SHOP_MENU_005", "API 경로는 '[GET|POST|PUT|PATCH|DELETE ]/api/...' 형식이어야 해요. (최대 200자, 메뉴당 20개, 그룹에는 넣을 수 없고 /api/auth·/api/shop 경로는 안 돼요)"),
     MENU_HAS_CHILDREN(409, "SHOP_MENU_004", "하위 메뉴가 있는 그룹은 삭제할 수 없습니다. 하위 메뉴를 먼저 옮기거나 삭제해주세요."),
     ORDER_INFO_INVALID(400, "SHOP_ORDER_001", "주문자·받는 분 정보를 확인해주세요. (이름·주소는 필수, 휴대폰은 올바른 번호여야 합니다.)"),
     ORDER_ITEM_INVALID(400, "SHOP_ORDER_002", "주문 상품을 확인해주세요. (1~10개 상품, 수량은 1~99, 같은 상품은 한 번만 담을 수 있습니다.)"),

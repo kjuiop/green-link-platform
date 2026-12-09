@@ -15,7 +15,10 @@ public enum SiteSettingKey {
         "^(test|live)_[a-z]*ck_[A-Za-z0-9_]+$"),
     TOSS_SECRET_KEY("토스페이먼츠", "시크릿 키",
         "결제 승인·취소. 클라이언트 키와 같은 세트(test_gsk_… / live_gsk_…), 테스트·운영 키를 섞지 마세요", true, true,
-        "^(test|live)_[a-z]*sk_[A-Za-z0-9_]+$");
+        "^(test|live)_[a-z]*sk_[A-Za-z0-9_]+$"),
+    MENU_API_UNMAPPED_MODE("권한", "메뉴에 연결 안 된 API",
+        "ALLOW_LOG = 허용하고 로그만 남김(기본), DENY = 거절. 메뉴 관리에서 모든 API 경로를 연결한 뒤 DENY 로 바꾸세요", false, false,
+        "^(ALLOW_LOG|DENY)$");
 
     private final String provider;
     private final String label;
