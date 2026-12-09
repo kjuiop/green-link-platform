@@ -128,3 +128,11 @@ export interface OrderPayment {
   /** 토스 상점관리자에서 찾을 때 쓰는 결제 키 앞부분 */
   paymentKeyHint: string | null
 }
+
+/** 거절 주문 재발주 후보(#1072). totalAmount = 온우림 결제 금액(상품 + 수주사 수수료), difference = 지금 대비 */
+export interface VendorCandidate {
+  companyId: number
+  companyName: string
+  totalAmount: number
+  difference: number
+}

@@ -1,5 +1,8 @@
 package com.greenlink.admin.adapter.in.web;
 
+import com.greenlink.admin.adapter.in.web.dto.ShopReassignOrderRequest;
+import com.greenlink.core.application.shopservice.dto.ShopVendorCandidate;
+import com.greenlink.core.application.shopservice.usecase.ReassignShopOrderUseCase;
 import com.greenlink.admin.adapter.in.web.dto.ShopServiceOrderRequest;
 import com.greenlink.admin.security.InternalSecretVerifier;
 import com.greenlink.core.application.shopservice.dto.ShopCatalogProductPage;
@@ -32,13 +35,16 @@ public class InternalShopServiceController {
     private final PlaceShopOrderUseCase placeOrderUseCase;
     private final GetShopOrderStatusUseCase statusUseCase;
     private final SendShopVerificationSmsUseCase verificationSmsUseCase;
+    private final ReassignShopOrderUseCase reassignUseCase;
 
     public InternalShopServiceController(InternalSecretVerifier secretVerifier,
                                          GetShopCatalogUseCase catalogUseCase,
                                          GetShopCatalogSnapshotUseCase snapshotUseCase,
                                          PlaceShopOrderUseCase placeOrderUseCase,
                                          GetShopOrderStatusUseCase statusUseCase,
-                                         SendShopVerificationSmsUseCase verificationSmsUseCase) {
+                                         SendShopVerificationSmsUseCase verificationSmsUseCase,
+                                         ReassignShopOrderUseCase reassignUseCase) {
+        this.reassignUseCase = reassignUseCase;
         this.secretVerifier = secretVerifier;
         this.catalogUseCase = catalogUseCase;
         this.snapshotUseCase = snapshotUseCase;
@@ -90,6 +96,26 @@ public class InternalShopServiceController {
                                              @PathVariable String externalRef) {
         secretVerifier.require(secret);
         return statusUseCase.getStatus(externalRef);
+    }
+
+    /** 거절된 주문을 다시 발주할 수 있는 수주업체(#1072). sido·sigungu 는 shop 주문의 배송 지역. */
+    @GetMapping("/orders/{externalRef}/vendor-candidates")
+    public List<ShopVendorCandidate> vendorCandidates(@RequestHeader(value = SECRET_HEADER, required = false) String secret,
+                                                      @PathVariable String externalRef,
+                                                      @RequestParam(required = false) String sido,
+                                                      @RequestParam(required = false) String sigungu) {
+        secretVerifier.require(secret);
+        return reassignUseCase.candidates(externalRef, sido, sigungu);
+    }
+
+    /** 거절된 주문의 수주업체를 바꿔 발주대기로(#1072). */
+    @PostMapping("/orders/{externalRef}/reassign")
+    public ShopOrderResult reassign(@RequestHeader(value = SECRET_HEADER, required = false) String secret,
+                                    @PathVariable String externalRef,
+                                    @RequestBody @Valid ShopReassignOrderRequest req) {
+        secretVerifier.require(secret);
+        return reassignUseCase.reassign(externalRef, req.vendorCompanyId(), req.expectedTotalAmount(), req.sido(),
+            req.sigungu());
     }
 
     /** shop 고객 휴대폰 인증 문자 발송(정해진 문구만). */

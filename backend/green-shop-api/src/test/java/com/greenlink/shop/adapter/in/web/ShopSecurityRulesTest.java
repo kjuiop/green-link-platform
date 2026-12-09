@@ -150,6 +150,9 @@ class ShopSecurityRulesTest {
         @Bean com.greenlink.shopcore.application.order.usecase.ShopDashboardUseCase shopDashboardUseCase() {
             return mock(com.greenlink.shopcore.application.order.usecase.ShopDashboardUseCase.class);
         }
+        @Bean com.greenlink.shopcore.application.order.usecase.ShopOrderReassignUseCase shopOrderReassignUseCase() {
+            return mock(com.greenlink.shopcore.application.order.usecase.ShopOrderReassignUseCase.class);
+        }
         @Bean com.greenlink.shopcore.application.order.usecase.ShopOrderHandOffUseCase shopOrderHandOffUseCase() {
             return mock(com.greenlink.shopcore.application.order.usecase.ShopOrderHandOffUseCase.class);
         }

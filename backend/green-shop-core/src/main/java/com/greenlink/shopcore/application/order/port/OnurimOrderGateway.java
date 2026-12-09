@@ -21,6 +21,14 @@ public interface OnurimOrderGateway {
         }
     }
 
+    /** 거절된 주문을 다시 발주할 수 있는 수주사(#1072). totalAmount = 발주사가 내는 금액(수수료 포함), difference = 지금 대비. */
+    java.util.List<VendorCandidate> vendorCandidates(String externalRef, String sido, String sigungu);
+
+    record VendorCandidate(Long companyId, String companyName, long totalAmount, long difference) {}
+
+    /** 거절된 주문의 수주사를 바꿔 발주대기로(#1072). 실패는 {@link OnurimOrderException}(포인트 부족 code=POINT_001 등). */
+    void reassign(String externalRef, Long vendorCompanyId, long expectedTotalAmount, String sido, String sigungu);
+
     /** retryable: 연결 실패·온우림 장애(5xx·429)처럼 다시 해 볼 만한 실패. code 는 온우림 오류 코드(SHOPSVC_xxx), 없으면 null. */
     class OnurimOrderException extends RuntimeException {
         private final boolean retryable;

@@ -16,6 +16,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { fetchBrands } from '@/lib/api/brandApi'
+import { ReassignVendor } from '@/components/orders/ReassignVendor'
 import { fetchOrder, fetchOrders, markTestPayment, retryOnurimOrder } from '@/lib/api/orderApi'
 import { useSession } from '@/lib/useSession'
 import type { Brand } from '@/types/brand'
@@ -454,10 +455,13 @@ function OrdersView() {
                             고객에게는 &quot;확인 중이에요&quot;로 보여요. 사유는 온우림 주문 화면에서 확인해 주세요.
                           </p>
                         )}
-                        {detail.onurimStatus === 'REJECTED' && (
-                          <p className="mt-1 text-gray-500">
-                            온우림에서 수주사를 바꿔 다시 발주하면 진행 상태가 여기에 자동으로 반영돼요.
-                          </p>
+                        {detail.onurimStatus === 'REJECTED' && brandId !== null && (
+                          <ReassignVendor
+                            key={detail.id}
+                            brandId={brandId}
+                            orderId={detail.id}
+                            onDone={(next) => { setDetail(next); setReloadKey((k) => k + 1) }}
+                          />
                         )}
                         <p className="mt-1 text-xs text-gray-400">
                           {detail.onurimCheckedAt ? `온우림 확인 ${dateTime(detail.onurimCheckedAt)}` : '온우림 진행 상태 확인 전'}
