@@ -147,6 +147,19 @@ pr-iterate 실행 시 이 기능이 포함된 PR은 QA 단계를 건너뛰고 SQ
 - 브랜치 전략: `main` (배포) / `develop` (개발) / `feature/*` (기능)
 - 커밋 메시지: `[#이슈번호] feat:`, `fix:`, `refactor:`, `docs:` prefix 사용
 
+## 리뷰 규칙
+
+PR 리뷰(`/pr-review`, `/pr-iterate`, reviewer 에이전트)와 구현 시 아래를 반드시 확인한다.
+
+- **트랜잭션 적용 확인** (#1053 운영 신규 발주 장애)
+  - 같은 클래스 안 호출(`this.x()`), 유스케이스 인터페이스 default 메서드, private/final 메서드로 `@Transactional` 메서드를 부르면 프록시를 거치지 않아 트랜잭션이 없다
+  - 유스케이스 인터페이스에 default 오버로드를 만들지 않는다. 필요하면 서비스에 `@Transactional` 로 직접 구현한다
+  - 저장 여러 단계(저장 → 하위 행 교체 → 이력)가 한 트랜잭션인지, 파생 delete·`@Modifying` 쿼리가 트랜잭션 안에서 도는지
+  - 자동 검사: `DefaultMethodTransactionTest`(green-link-core·green-shop-core) — 실패하면 규칙 위반
+- **외부 API 호출은 트랜잭션 밖** (MMS·S3·토스·Claude 등)
+- **주문 상태 변경**은 단위 테스트(허용·거부·정상 회귀)를 함께 작성
+- **dev 확인** 시 응답만 보지 말고 하위 행(주문 상품 등)까지 DB 에 저장됐는지 확인
+
 ## AWS 자격증명 규칙
 
 - **로컬 개발**: `AWS_PROFILE=green-link` 환경변수로 백엔드 실행 → `AWS_PROFILE=green-link make back`
