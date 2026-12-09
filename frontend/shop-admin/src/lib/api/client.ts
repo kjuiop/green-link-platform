@@ -1,7 +1,8 @@
 import { clearSession, getSession } from '@/lib/session'
 
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly code: string, message: string) {
+  /** data: 오류 응답 본문 전체(예: 비슷한 주문 후보) */
+  constructor(readonly status: number, readonly code: string, message: string, readonly data?: unknown) {
     super(message)
   }
 }
@@ -42,7 +43,7 @@ export async function apiFetch<T>(
     }
     const err = (await res.json().catch(() => null)) as { code?: string; message?: string } | null
     if (res.status === 503 && !err?.code) throw new ApiError(503, 'NETWORK', NETWORK_MESSAGE)
-    throw new ApiError(res.status, err?.code ?? 'UNKNOWN', err?.message ?? '요청을 처리하지 못했습니다.')
+    throw new ApiError(res.status, err?.code ?? 'UNKNOWN', err?.message ?? '요청을 처리하지 못했습니다.', err ?? undefined)
   }
 
   if (res.status === 204) return undefined as T

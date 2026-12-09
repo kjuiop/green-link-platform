@@ -4,12 +4,16 @@ import { useEffect, useMemo, useState } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { ApiError } from '@/lib/api/client'
 import { receiveOrder, searchIntakeCustomers, searchIntakeProducts } from '@/lib/api/orderApi'
 import { formatPhone, formatPhoneInput } from '@/lib/phone'
 import {
+  DUPLICATE_FIELD_LABEL,
   ORDER_CHANNEL_LABEL,
   PAYMENT_TERMS_LABEL,
   type AdminOrderDetail,
+  type DuplicateCandidate,
+  type DuplicateField,
   type EventKind,
   type IntakeCustomer,
   type IntakeProduct,
@@ -52,6 +56,20 @@ function localDate(offsetDays: number): string {
   const d = new Date()
   d.setDate(d.getDate() + offsetDays)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** [오늘]: 다음 정각(23시 이후면 23:50) */
+function nextHour(): { hour: string; minute: string } {
+  const h = new Date().getHours() + 1
+  return h > 23 ? { hour: '23', minute: '50' } : { hour: String(h).padStart(2, '0'), minute: '00' }
+}
+
+/** 오늘 날짜인데 이미 지난 시각인지 */
+function isPastToday(date: string, hour: string, minute: string): boolean {
+  if (date !== localDate(0)) return false
+  const at = new Date()
+  at.setHours(Number(hour), Number(minute), 0, 0)
+  return at.getTime() < Date.now()
 }
 
 function digits(v: string) {
@@ -122,6 +140,7 @@ export function NewOrderDialog({ brandId, onSaved }: { brandId: number; onSaved:
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [invalid, setInvalid] = useState<Set<Field>>(new Set())
+  const [duplicates, setDuplicates] = useState<DuplicateCandidate[] | null>(null)
 
   const [channel, setChannel] = useState<OrderChannel>('PHONE')
   const [eventKind, setEventKind] = useState<EventKind>('FUNERAL')
@@ -200,6 +219,7 @@ export function NewOrderDialog({ brandId, onSaved }: { brandId: number; onSaved:
 
   function reset() {
     setError('')
+    setDuplicates(null)
     setInvalid(new Set())
     setChannel('PHONE')
     setEventKind('FUNERAL')
@@ -302,7 +322,15 @@ export function NewOrderDialog({ brandId, onSaved }: { brandId: number; onSaved:
     return bad
   }
 
-  async function save() {
+  function pickToday() {
+    const t = nextHour()
+    setDeliveryDate(localDate(0))
+    setHour(t.hour)
+    setMinute(t.minute)
+  }
+
+  /** acknowledged: 비슷한 주문 비교창에서 [확인하고 계속 접수]를 눌렀다 */
+  async function save(acknowledged = false) {
     if (busy) return
     const bad = validate()
     setInvalid(bad)
@@ -310,6 +338,8 @@ export function NewOrderDialog({ brandId, onSaved }: { brandId: number; onSaved:
       setError('빨간 칸을 확인해 주세요.')
       return
     }
+    if (!acknowledged && isPastToday(deliveryDate, hour, minute)
+      && !window.confirm(`지난 시각(${hour}:${minute})이에요. 그대로 저장할까요?`)) return
     const body: ReceiveOrderBody = {
       channel,
       customerId: customer?.id ?? null,
@@ -341,6 +371,7 @@ export function NewOrderDialog({ brandId, onSaved }: { brandId: number; onSaved:
         quantity: toNumber(l.quantity) ?? 1,
         unitPrice: toNumber(l.unitPrice),
       })),
+      duplicateAcknowledged: acknowledged,
     }
     setBusy(true)
     setError('')
@@ -349,6 +380,12 @@ export function NewOrderDialog({ brandId, onSaved }: { brandId: number; onSaved:
       setOpen(false)
       onSaved(saved)
     } catch (e) {
+      if (e instanceof ApiError && e.code === 'SHOP_ORDER_020') {
+        const candidates = (e.data as { candidates?: DuplicateCandidate[] } | undefined)?.candidates ?? []
+        setDuplicates(candidates)
+        setError('비슷한 주문이 있어요. 비교해 보고 계속할지 정해 주세요.')
+        return
+      }
       // 입력은 그대로 두고, 같은 고유키로 다시 저장할 수 있게 한다
       setError(e instanceof Error ? e.message : '저장하지 못했습니다.')
     } finally {
@@ -561,7 +598,7 @@ export function NewOrderDialog({ brandId, onSaved }: { brandId: number; onSaved:
                       onChange={(e) => setDeliveryDate(e.target.value)}
                     />
                   </FieldLabel>
-                  <Button size="sm" variant="outline" onClick={() => setDeliveryDate(localDate(0))}>오늘</Button>
+                  <Button size="sm" variant="outline" onClick={pickToday}>오늘</Button>
                   <Button size="sm" variant="outline" onClick={() => setDeliveryDate(localDate(1))}>내일</Button>
                   <FieldLabel label="시각">
                     <span className="flex items-center gap-1">
@@ -668,11 +705,137 @@ export function NewOrderDialog({ brandId, onSaved }: { brandId: number; onSaved:
             <div className="flex items-center gap-2 border-t border-gray-100 px-4 py-3">
               <p className="min-w-0 flex-1 text-sm text-red-600" role="alert">{error}</p>
               <Button variant="outline" disabled={busy} onClick={requestClose}>취소</Button>
-              <Button disabled={busy} onClick={save}>{busy ? '저장 중…' : '주문 저장'}</Button>
+              <Button disabled={busy} onClick={() => save()}>{busy ? '저장 중…' : '주문 저장'}</Button>
             </div>
+            <DuplicateCompare
+              candidates={duplicates}
+              busy={busy}
+              current={{
+                ordererName: ordererName.trim(),
+                ordererPhone,
+                receiverName: receiverName.trim(),
+                receiverPhone,
+                place: [placeName.trim(), address.trim()].filter(Boolean).join(' · '),
+                deliveryAt: deliveryDate ? `${deliveryDate} ${hour}:${minute}` : '',
+                items: lines.map((l) => l.name.trim()).filter(Boolean).join(', '),
+                ribbonRight: ribbonRight.trim(),
+                total,
+              }}
+              onBack={() => setDuplicates(null)}
+              onContinue={async () => {
+                await save(true)
+              }}
+            />
           </Dialog.Popup>
         </Dialog.Portal>
       </Dialog.Root>
     </>
+  )
+}
+
+interface CurrentOrder {
+  ordererName: string
+  ordererPhone: string
+  receiverName: string
+  receiverPhone: string
+  place: string
+  deliveryAt: string
+  items: string
+  ribbonRight: string
+  total: number
+}
+
+const COMPARE_ROWS: { label: string; field: DuplicateField | null; old: (c: DuplicateCandidate) => string; now: (o: CurrentOrder) => string }[] = [
+  { label: '배송일시', field: null, old: (c) => c.deliveryAt.replace('T', ' ').slice(0, 16), now: (o) => o.deliveryAt },
+  {
+    label: '받는 분',
+    field: 'RECIPIENT',
+    old: (c) => [c.receiverName, formatPhone(c.receiverPhone)].filter(Boolean).join(' · '),
+    now: (o) => [o.receiverName, o.receiverPhone].filter(Boolean).join(' · '),
+  },
+  {
+    label: '주문자',
+    field: 'ORDERER_PHONE',
+    old: (c) => `${c.ordererName} · ${formatPhone(c.ordererPhone)}`,
+    now: (o) => `${o.ordererName} · ${o.ordererPhone}`,
+  },
+  { label: '장소', field: 'PLACE', old: (c) => [c.placeName, c.deliveryAddress].filter(Boolean).join(' · '), now: (o) => o.place },
+  { label: '상품', field: 'PRODUCT', old: (c) => c.itemSummary, now: (o) => o.items },
+  { label: '리본 문구', field: 'RIBBON', old: (c) => c.ribbonRight ?? '', now: (o) => o.ribbonRight },
+  { label: '금액', field: null, old: (c) => won(c.totalAmount), now: (o) => won(o.total) },
+]
+
+/** 비슷한 주문 비교창(#1083). 기존 주문 | 새 주문, 일치 항목 강조 */
+function DuplicateCompare({ candidates, current, busy, onBack, onContinue }: {
+  candidates: DuplicateCandidate[] | null
+  current: CurrentOrder
+  busy: boolean
+  onBack: () => void
+  onContinue: () => void
+}) {
+  return (
+    <Dialog.Root open={candidates !== null} onOpenChange={(next) => { if (!next && !busy) onBack() }}>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="fixed inset-0 z-[70] bg-black/40" />
+        <Dialog.Popup className="fixed top-1/2 left-1/2 z-[70] flex max-h-[90vh] w-[calc(100%-1rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg bg-white shadow-xl">
+          <div className="border-b border-gray-100 px-4 py-3">
+            <Dialog.Title className="text-base font-semibold">비슷한 주문이 있어요</Dialog.Title>
+            <Dialog.Description className="mt-1 text-xs text-gray-500">
+              같은 날 배송되는 주문 중 받는 분·주문자·장소·상품·리본이 여러 개 같아요. 같은 주문을 두 번 넣는 건 아닌지 확인해 주세요.
+            </Dialog.Description>
+          </div>
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3">
+            {(candidates ?? []).map((c) => (
+              <div key={c.orderId} className="rounded-md border border-amber-200">
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-amber-50 px-3 py-2 text-sm">
+                  <span>
+                    <span className="font-medium">{c.orderNo}</span>
+                    <span className="ml-2 text-xs text-gray-500">{ORDER_CHANNEL_LABEL[c.channel] ?? c.channel}</span>
+                  </span>
+                  <span className="text-xs text-amber-700">
+                    {c.matched.map((m) => DUPLICATE_FIELD_LABEL[m]).join('·')} 일치
+                  </span>
+                </div>
+                <table className="w-full table-fixed text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-gray-400">
+                      <th className="w-20 px-3 py-1.5 font-normal" />
+                      <th className="px-2 py-1.5 font-normal">기존 주문</th>
+                      <th className="px-2 py-1.5 font-normal">새 주문</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {COMPARE_ROWS.map((r) => {
+                      const hit = r.field !== null && c.matched.includes(r.field)
+                      return (
+                        <tr key={r.label} className={`border-t border-gray-100 ${hit ? 'bg-yellow-50' : ''}`}>
+                          <td className="px-3 py-1.5 text-xs text-gray-500">{r.label}</td>
+                          <td className="break-words px-2 py-1.5">{r.old(c) || '-'}</td>
+                          <td className="break-words px-2 py-1.5">{r.now(current) || '-'}</td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+                <div className="border-t border-gray-100 px-3 py-2 text-right">
+                  <a
+                    className="text-xs text-blue-600 underline"
+                    href={`/orders?keyword=${encodeURIComponent(c.orderNo)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    기존 주문 보기(새 탭)
+                  </a>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-gray-100 px-4 py-3">
+            <Button variant="outline" disabled={busy} onClick={onBack}>돌아가서 수정</Button>
+            <Button disabled={busy} onClick={onContinue}>{busy ? '저장 중…' : '확인하고 계속 접수'}</Button>
+          </div>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
   )
 }
