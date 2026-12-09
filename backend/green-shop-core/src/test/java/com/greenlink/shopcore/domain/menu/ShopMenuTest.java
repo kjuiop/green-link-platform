@@ -85,4 +85,48 @@ class ShopMenuTest {
         assertThat(ShopMenu.of(1L, null, "m", "/settings/menus", null, 1, SUPER).isProtected()).isTrue();
         assertThat(ShopMenu.of(2L, null, "m", "/settings/companies", null, 1, SUPER).isProtected()).isFalse();
     }
+
+    // ── API 경로 패턴(#1064) ──
+
+    @Test
+    void API_패턴을_정규화하고_중복을_없앤다() {
+        ShopMenu m = ShopMenu.create(null, "고객", "/customers", null, 1, java.util.Set.of(com.greenlink.shopcore.domain.auth.ShopRole.PARTNER_ADMIN),
+            java.util.List.of("get /api/brands/*/customers", "GET /api/brands/*/customers", " ", "/api/brands/*/customers/**"));
+        org.assertj.core.api.Assertions.assertThat(m.getApiPatterns())
+            .containsExactly("GET /api/brands/*/customers", "/api/brands/*/customers/**");
+        org.assertj.core.api.Assertions.assertThat(m.matchesApi("GET", "/api/brands/1/customers")).isTrue();
+    }
+
+    @Test
+    void 그룹에는_API_패턴을_둘_수_없다() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> ShopMenu.create(null, "설정", null, null, 1, java.util.Set.of(),
+                java.util.List.of("/api/x")))
+            .isInstanceOf(com.greenlink.shopcore.global.exception.ShopBusinessException.class);
+    }
+
+    @Test
+    void API_패턴은_20개까지() {
+        java.util.List<String> many = java.util.stream.IntStream.range(0, 21).mapToObj(i -> "/api/x" + i).toList();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> ShopMenu.create(null, "고객", "/customers", null, 1,
+                java.util.Set.of(com.greenlink.shopcore.domain.auth.ShopRole.PARTNER_ADMIN), many))
+            .isInstanceOf(com.greenlink.shopcore.global.exception.ShopBusinessException.class);
+    }
+
+    @Test
+    void 수정할_때_패턴을_안_주면_기존_패턴을_유지하고_주면_바꾼다() {
+        ShopMenu m = ShopMenu.of(3L, null, "고객", "/customers", null, 1,
+            java.util.Set.of(com.greenlink.shopcore.domain.auth.ShopRole.PARTNER_ADMIN), java.util.List.of("/api/a"));
+        org.assertj.core.api.Assertions.assertThat(m.withContent("고객", "/customers", null, m.getRoles()).getApiPatterns())
+            .containsExactly("/api/a");
+        org.assertj.core.api.Assertions.assertThat(m.withContent("고객", "/customers", null, m.getRoles(), java.util.List.of()).getApiPatterns())
+            .isEmpty();
+        org.assertj.core.api.Assertions.assertThat(m.withPlacement(null, 9).getApiPatterns()).containsExactly("/api/a");
+    }
+
+    @Test
+    void DB의_잘못된_패턴은_매칭에서_빠진다() {
+        ShopMenu m = ShopMenu.of(3L, null, "고객", "/customers", null, 1,
+            java.util.Set.of(com.greenlink.shopcore.domain.auth.ShopRole.PARTNER_ADMIN), java.util.List.of("bad", "/api/a"));
+        org.assertj.core.api.Assertions.assertThat(m.getApiPatterns()).containsExactly("/api/a");
+    }
 }

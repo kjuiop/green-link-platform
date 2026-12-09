@@ -34,12 +34,13 @@ class MenuManagementServiceTest {
     private static final Set<ShopRole> PARTNER = Set.of(ShopRole.PARTNER_ADMIN);
 
     @Mock ShopMenuRepository menuRepository;
+    @Mock org.springframework.context.ApplicationEventPublisher eventPublisher;
 
     private MenuManagementService service;
 
     @BeforeEach
     void setUp() {
-        service = new MenuManagementService(menuRepository);
+        service = new MenuManagementService(menuRepository, eventPublisher);
     }
 
     private void assertCode(Runnable call, ErrorCode expected) {
@@ -213,5 +214,44 @@ class MenuManagementServiceTest {
         assertCode(() -> service.reorder(List.of(new MenuPlacement(13L, 10L, 1))), ShopErrorCode.MENU_INVALID);
         assertCode(() -> service.reorder(List.of(new MenuPlacement(11L, 11L, 1))), ShopErrorCode.MENU_INVALID);
         verify(menuRepository, never()).saveAll(any());
+    }
+
+    // ── API 경로 패턴(#1064) ──
+
+    @Test
+    void 수정하면_API_패턴을_저장하고_권한_캐시_갱신을_알린다() {
+        ShopMenu current = ShopMenu.of(5L, null, "고객", "/customers", null, 1, PARTNER, java.util.List.of("/api/old"));
+        given(menuRepository.findById(5L)).willReturn(java.util.Optional.of(current));
+
+        service.update(5L, new com.greenlink.shopcore.application.menu.dto.MenuCommand("고객", "/customers", null, null, null,
+            PARTNER, java.util.List.of("/api/brands/*/customers/**")));
+
+        org.mockito.ArgumentCaptor<ShopMenu> saved = org.mockito.ArgumentCaptor.forClass(ShopMenu.class);
+        verify(menuRepository).save(saved.capture());
+        assertThat(saved.getValue().getApiPatterns()).containsExactly("/api/brands/*/customers/**");
+        verify(eventPublisher).publishEvent(any(com.greenlink.shopcore.application.menu.dto.ShopMenusChangedEvent.class));
+    }
+
+    @Test
+    void 패턴_없이_수정하면_기존_패턴을_유지한다() {
+        ShopMenu current = ShopMenu.of(5L, null, "고객", "/customers", null, 1, PARTNER, java.util.List.of("/api/old"));
+        given(menuRepository.findById(5L)).willReturn(java.util.Optional.of(current));
+
+        service.update(5L, new com.greenlink.shopcore.application.menu.dto.MenuCommand("고객 관리", "/customers", null, null, null, PARTNER));
+
+        org.mockito.ArgumentCaptor<ShopMenu> saved = org.mockito.ArgumentCaptor.forClass(ShopMenu.class);
+        verify(menuRepository).save(saved.capture());
+        assertThat(saved.getValue().getApiPatterns()).containsExactly("/api/old");
+    }
+
+    @Test
+    void 잘못된_패턴이면_저장하지_않고_알리지도_않는다() {
+        ShopMenu current = ShopMenu.of(5L, null, "고객", "/customers", null, 1, PARTNER, java.util.List.of());
+        given(menuRepository.findById(5L)).willReturn(java.util.Optional.of(current));
+
+        assertCode(() -> service.update(5L, new com.greenlink.shopcore.application.menu.dto.MenuCommand("고객", "/customers", null, null, null,
+            PARTNER, java.util.List.of("/api/auth/login"))), ShopErrorCode.MENU_API_PATTERN_INVALID);
+        verify(menuRepository, never()).save(any());
+        verify(eventPublisher, never()).publishEvent(any(Object.class));
     }
 }

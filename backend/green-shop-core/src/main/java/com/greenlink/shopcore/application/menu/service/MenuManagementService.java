@@ -9,6 +9,8 @@ import com.greenlink.shopcore.domain.menu.model.ShopMenu;
 import com.greenlink.shopcore.domain.menu.port.ShopMenuRepository;
 import com.greenlink.shopcore.global.exception.ShopBusinessException;
 import com.greenlink.shopcore.global.exception.ShopErrorCode;
+import com.greenlink.shopcore.application.menu.dto.ShopMenusChangedEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,9 +24,11 @@ import java.util.Map;
 public class MenuManagementService implements MenuManagementUseCase {
 
     private final ShopMenuRepository menuRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
-    public MenuManagementService(ShopMenuRepository menuRepository) {
+    public MenuManagementService(ShopMenuRepository menuRepository, ApplicationEventPublisher eventPublisher) {
         this.menuRepository = menuRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     @Override
@@ -36,15 +40,17 @@ public class MenuManagementService implements MenuManagementUseCase {
     @Override
     public Long create(MenuCommand cmd) {
         ShopMenu menu = ShopMenu.create(cmd.parentId(), cmd.name(), cmd.url(), cmd.icon(),
-            cmd.sortOrder() == null ? 0 : cmd.sortOrder(), cmd.roles());
+            cmd.sortOrder() == null ? 0 : cmd.sortOrder(), cmd.roles(), cmd.apiPatterns());
         requireGroupParent(cmd.parentId());
-        return menuRepository.save(menu).getId();
+        Long id = menuRepository.save(menu).getId();
+        changed();
+        return id;
     }
 
     @Override
     public void update(Long id, MenuCommand cmd) {
         ShopMenu current = find(id);
-        ShopMenu next = current.withContent(cmd.name(), cmd.url(), cmd.icon(), cmd.roles());
+        ShopMenu next = current.withContent(cmd.name(), cmd.url(), cmd.icon(), cmd.roles(), cmd.apiPatterns());
         if (current.isProtected()
             && (!current.getUrl().equals(next.getUrl()) || !next.isVisibleTo(ShopRole.SUPER_ADMIN))) {
             throw new ShopBusinessException(ShopErrorCode.MENU_PROTECTED);
@@ -56,6 +62,7 @@ public class MenuManagementService implements MenuManagementUseCase {
             next = next.withPlacement(parentId, sortOrder);
         }
         menuRepository.save(next);
+        changed();
     }
 
     @Override
@@ -68,6 +75,7 @@ public class MenuManagementService implements MenuManagementUseCase {
             throw new ShopBusinessException(ShopErrorCode.MENU_HAS_CHILDREN);
         }
         menuRepository.deleteById(id);
+        changed();
     }
 
     @Override
@@ -88,6 +96,12 @@ public class MenuManagementService implements MenuManagementUseCase {
             updated.add(menu.withPlacement(p.parentId(), p.sortOrder()));
         }
         menuRepository.saveAll(updated);
+        changed();
+    }
+
+    /** 커밋 뒤 API 권한 캐시가 다시 읽도록 알린다. */
+    private void changed() {
+        eventPublisher.publishEvent(new ShopMenusChangedEvent());
     }
 
     private ShopMenu find(Long id) {

@@ -106,8 +106,16 @@ class ShopSecurityRulesTest {
         ShopCustomerPlaceController.class, ShopAdminSiteSettingController.class, ShopCustomerVendorController.class,
         ShopAdminCustomerController.class, ShopAdminConversationController.class,
         ShopCustomerPhoneVerificationController.class, ShopCustomerAuthController.class,
-        ShopCustomerPaymentController.class})
+        ShopCustomerPaymentController.class,
+        com.greenlink.shop.security.ShopMenuAuthorizationManager.class, com.greenlink.shop.security.MenuApiAccessCache.class})
     static class TestConfig {
+        // 메뉴 권한(#1064): 기본은 연결된 메뉴 없음 + 미연결 허용(ALLOW_LOG) → 기존 규칙 테스트는 그대로
+        @Bean com.greenlink.shopcore.domain.menu.port.ShopMenuRepository shopMenuRepository() {
+            return mock(com.greenlink.shopcore.domain.menu.port.ShopMenuRepository.class);
+        }
+        @Bean com.greenlink.shopcore.application.sitesetting.usecase.SiteSettingQuery siteSettingQuery() {
+            return mock(com.greenlink.shopcore.application.sitesetting.usecase.SiteSettingQuery.class);
+        }
         @Bean java.time.Clock clock() { return java.time.Clock.systemDefaultZone(); }
         @Bean ShopLoginUseCase shopLoginUseCase() { return mock(ShopLoginUseCase.class); }
         @Bean RefreshTokenUseCase refreshTokenUseCase() { return mock(RefreshTokenUseCase.class); }
@@ -210,6 +218,9 @@ class ShopSecurityRulesTest {
     @Autowired com.greenlink.shopcore.application.vendor.usecase.CustomerVendorQueryUseCase customerVendorQueryUseCase;
     @Autowired com.greenlink.shopcore.application.sitesetting.usecase.SiteSettingUseCase siteSettingUseCase;
     @Autowired AiSettingUseCase aiSettingUseCase;
+    @Autowired com.greenlink.shopcore.domain.menu.port.ShopMenuRepository shopMenuRepository;
+    @Autowired com.greenlink.shopcore.application.sitesetting.usecase.SiteSettingQuery siteSettingQuery;
+    @Autowired com.greenlink.shop.security.MenuApiAccessCache menuApiAccessCache;
 
     MockMvc mvc;
 
@@ -221,6 +232,10 @@ class ShopSecurityRulesTest {
             saleSettingQueryUseCase, orderUseCase, orderManagementUseCase, aiReadUseCase, aiInterpretUseCase, aiSettingUseCase,
             conversationLogUseCase, placeSearchUseCase, siteSettingUseCase, customerVendorQueryUseCase, handOffUseCase, customerUseCase, conversationQueryUseCase,
             phoneVerificationUseCase, customerAuthUseCase, kakaoAuthUseCase, accountUseCase, paymentUseCase);
+        org.mockito.Mockito.reset(shopMenuRepository, siteSettingQuery);
+        when(shopMenuRepository.findAll()).thenReturn(List.of());
+        when(siteSettingQuery.value(any())).thenReturn(java.util.Optional.empty());
+        menuApiAccessCache.onMenusChanged(new com.greenlink.shopcore.application.menu.dto.ShopMenusChangedEvent());
         when(menusUseCase.getMenus(any())).thenReturn(List.of());
         when(managementUseCase.list(any(), any(), any())).thenReturn(List.of());
         when(brandUseCase.list(any(), any())).thenReturn(List.of());
@@ -1718,5 +1733,92 @@ class ShopSecurityRulesTest {
             .andExpect(status().is(402))
             .andExpect(jsonPath("$.code").value("SHOP_PAY_005"))
             .andExpect(jsonPath("$.message").value("카드 한도가 초과되었습니다."));
+    }
+
+    // ── 메뉴 기반 API 권한(#1064) ──
+
+    private void menus(com.greenlink.shopcore.domain.menu.model.ShopMenu... menus) {
+        when(shopMenuRepository.findAll()).thenReturn(List.of(menus));
+        menuApiAccessCache.onMenusChanged(new com.greenlink.shopcore.application.menu.dto.ShopMenusChangedEvent());
+    }
+
+    private static com.greenlink.shopcore.domain.menu.model.ShopMenu menu(long id, String url, Set<ShopRole> roles, String... patterns) {
+        return com.greenlink.shopcore.domain.menu.model.ShopMenu.of(id, null, "메뉴" + id, url, null, (int) id, roles, List.of(patterns));
+    }
+
+    @Test
+    void 메뉴_권한이_있는_역할은_그_메뉴_API를_쓸_수_있다() throws Exception {
+        when(customerUseCase.list(any(), eq(1L), any(), any(), eq(0), eq(20))).thenReturn(
+            new com.greenlink.shopcore.application.customer.dto.CustomerListView(List.of(), 0, 0, 20));
+        menus(menu(12, "/customers", Set.of(ShopRole.BRAND_ADMIN, ShopRole.PARTNER_ADMIN), "/api/brands/*/customers/**", "GET /api/brands/*/customers"));
+
+        mvc.perform(get("/api/brands/1/customers").header("Authorization", brandAdmin())).andExpect(status().isOk());
+    }
+
+    @Test
+    void 메뉴_권한이_없는_역할은_403이고_서비스를_부르지_않는다() throws Exception {
+        menus(menu(12, "/customers", Set.of(ShopRole.PARTNER_ADMIN), "/api/brands/*/customers/**", "/api/brands/*/customers"));
+
+        mvc.perform(get("/api/brands/1/customers").header("Authorization", brandAdmin()))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("SHOP_AUTH_403"));
+        mvc.perform(put("/api/brands/1/customers/55/memo").header("Authorization", brandAdmin())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"memo\":\"x\"}"))
+            .andExpect(status().isForbidden());
+        verifyNoInteractions(customerUseCase);
+    }
+
+    @Test
+    void 메뉴_권한을_다시_주면_배포_없이_바로_열린다() throws Exception {
+        when(customerUseCase.list(any(), eq(1L), any(), any(), eq(0), eq(20))).thenReturn(
+            new com.greenlink.shopcore.application.customer.dto.CustomerListView(List.of(), 0, 0, 20));
+        menus(menu(12, "/customers", Set.of(ShopRole.PARTNER_ADMIN), "/api/brands/*/customers"));
+        mvc.perform(get("/api/brands/1/customers").header("Authorization", brandAdmin())).andExpect(status().isForbidden());
+
+        menus(menu(12, "/customers", Set.of(ShopRole.PARTNER_ADMIN, ShopRole.BRAND_ADMIN), "/api/brands/*/customers"));
+        mvc.perform(get("/api/brands/1/customers").header("Authorization", brandAdmin())).andExpect(status().isOk());
+    }
+
+    @Test
+    void 슈퍼관리자는_메뉴_권한과_무관하게_통과한다() throws Exception {
+        when(customerUseCase.list(any(), eq(1L), any(), any(), eq(0), eq(20))).thenReturn(
+            new com.greenlink.shopcore.application.customer.dto.CustomerListView(List.of(), 0, 0, 20));
+        menus(menu(12, "/customers", Set.of(ShopRole.PARTNER_ADMIN), "/api/brands/*/customers"));
+
+        mvc.perform(get("/api/brands/1/customers").header("Authorization", superAdmin())).andExpect(status().isOk());
+    }
+
+    @Test
+    void 메뉴에_없는_API는_미연결_모드가_DENY면_거절하고_기본은_허용한다() throws Exception {
+        when(customerUseCase.list(any(), eq(1L), any(), any(), eq(0), eq(20))).thenReturn(
+            new com.greenlink.shopcore.application.customer.dto.CustomerListView(List.of(), 0, 0, 20));
+        menus(menu(1, "/dashboard", Set.of(ShopRole.BRAND_ADMIN), "/api/brands/*/dashboard"));
+        mvc.perform(get("/api/brands/1/customers").header("Authorization", brandAdmin())).andExpect(status().isOk());
+
+        when(siteSettingQuery.value(com.greenlink.shopcore.domain.sitesetting.model.SiteSettingKey.MENU_API_UNMAPPED_MODE))
+            .thenReturn(java.util.Optional.of("DENY"));
+        mvc.perform(get("/api/brands/1/customers").header("Authorization", brandAdmin())).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void 공통_API는_메뉴와_무관하고_미연결_DENY여도_열려_있다() throws Exception {
+        when(siteSettingQuery.value(any())).thenReturn(java.util.Optional.of("DENY"));
+        menus(menu(1, "/dashboard", Set.of(ShopRole.SUPER_ADMIN), "/api/brands/*/dashboard"));
+
+        mvc.perform(get("/api/menus").header("Authorization", brandAdmin())).andExpect(status().isOk());
+        mvc.perform(get("/api/brands").header("Authorization", brandAdmin())).andExpect(status().isOk());
+    }
+
+    @Test
+    void 정식_토큰이_아니면_메뉴_권한이_있어도_거절한다() throws Exception {
+        menus(menu(12, "/customers", Set.of(ShopRole.PARTNER_ADMIN, ShopRole.BRAND_ADMIN), "/api/brands/*/customers"));
+        mvc.perform(get("/api/brands/1/customers").header("Authorization", limited())).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void 슈퍼_전용_API는_메뉴에서_역할을_줘도_슈퍼만_된다() throws Exception {
+        menus(menu(10, "/settings/menus", Set.of(ShopRole.SUPER_ADMIN, ShopRole.PARTNER_ADMIN), "/api/admin/menus/**", "/api/admin/menus"));
+        mvc.perform(get("/api/admin/menus").header("Authorization", partnerAdmin())).andExpect(status().isForbidden());
+        mvc.perform(get("/api/admin/menus").header("Authorization", superAdmin())).andExpect(status().isOk());
     }
 }
