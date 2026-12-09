@@ -110,7 +110,7 @@ public class ShopOrder {
 
     /** 운영자용 지연: 발주 완료인데 꽃집이 아직 배송 완료하지 않았고(수락 대기·준비 중·미확인) 배송 일시가 지났다. */
     public boolean isDelayed(LocalDateTime now) {
-        if (status != ShopOrderStatus.ORDERED || progress.isFinal()) {
+        if (status != ShopOrderStatus.ORDERED || !progress.isOpen()) {
             return false;
         }
         return details.deliveryAt() != null && details.deliveryAt().isBefore(now);

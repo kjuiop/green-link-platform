@@ -158,4 +158,53 @@ class ShopOrderProgressServiceTest {
 
         verify(pointLedger, never()).earnForDelivery(any(), any());
     }
+
+    // ── 수주거절 후 계속 추적(#1070) ──
+
+    private ShopOrder rejectedAt(LocalDateTime checkedAt) {
+        ShopOrder o = ordered();
+        o.applyProgress(new OnurimProgress("REJECTED", null, null, checkedAt, "처음가게"));
+        return o;
+    }
+
+    @Test
+    void 수주거절_주문도_열면_다시_확인하고_수주사를_바꿔_발주대기가_되면_반영한다() {
+        ShopOrder o = rejectedAt(NOW.minusMinutes(2));
+        given(orderRepository.findById(5L)).willReturn(Optional.of(o));
+        given(gateway.status("S-20261205-ABC234")).willReturn(Optional.of(
+            new OnurimOrderGateway.Status("PENDING", null, null, "새가게")));
+
+        service().refresh(5L);
+
+        assertThat(o.getProgress().status()).isEqualTo("PENDING");
+        assertThat(o.getProgress().vendorName()).isEqualTo("새가게");
+        assertThat(o.customerProgress()).isEqualTo(com.greenlink.shopcore.domain.order.model.CustomerProgress.WAITING);
+        verify(orderRepository).save(o);
+    }
+
+    @Test
+    void 수주거절_후_다른_가게가_배송_완료하면_한_번_적립한다() {
+        ShopOrder o = rejectedAt(NOW.minusMinutes(2));
+        given(orderRepository.findById(5L)).willReturn(Optional.of(o));
+        given(gateway.status("S-20261205-ABC234")).willReturn(Optional.of(
+            new OnurimOrderGateway.Status("DELIVERED", NOW.minusHours(2), NOW.minusMinutes(1), "새가게")));
+
+        service().refresh(5L);
+        service().refresh(5L);
+
+        assertThat(o.getProgress().status()).isEqualTo("DELIVERED");
+        verify(pointLedger).earnForDelivery(o, NOW);
+    }
+
+    @Test
+    void 배송_완료와_취소는_열어도_다시_묻지_않는다() {
+        for (String settled : List.of("DELIVERED", "CANCELLED")) {
+            ShopOrder o = ordered();
+            o.applyProgress(new OnurimProgress(settled, null, null, NOW.minusHours(1)));
+            given(orderRepository.findById(5L)).willReturn(Optional.of(o));
+
+            service().refresh(5L);
+        }
+        verify(gateway, never()).status(any());
+    }
 }

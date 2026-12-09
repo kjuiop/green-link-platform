@@ -16,8 +16,8 @@ public record AdminOrderDetailResponse(Long id, String orderNo, String status, l
                                        LocalDateTime paidAt, String onurimOrderNumber, int orderAttempts,
                                        LocalDateTime nextAttemptAt, String orderFailReason, boolean testPaymentEnabled,
                                        String onurimStatus, LocalDateTime onurimAcceptedAt,
-                                       LocalDateTime onurimCompletedAt, LocalDateTime onurimCheckedAt, boolean delayed,
-                                       Payment payment) {
+                                       LocalDateTime onurimCompletedAt, LocalDateTime onurimCheckedAt,
+                                       String onurimVendorName, boolean delayed, Payment payment) {
 
     /** 결제 승인 정보. 테스트 결제·결제 전이면 null. 결제 키는 토스 상점관리자 조회용으로 앞부분만 */
     public record Payment(String provider, String method, long amount, LocalDateTime approvedAt, String paymentKeyHint) {
@@ -49,6 +49,6 @@ public record AdminOrderDetailResponse(Long id, String orderNo, String status, l
             o.getItems().stream().map(Item::from).toList(),
             h.paidAt(), h.onurimOrderNumber(), h.attempts(), h.nextAttemptAt(), h.failReason(), testPaymentEnabled,
             o.getProgress().status(), o.getProgress().acceptedAt(), o.getProgress().completedAt(),
-            o.getProgress().checkedAt(), o.isDelayed(now), Payment.from(o.getPayment()));
+            o.getProgress().checkedAt(), o.getProgress().vendorName(), o.isDelayed(now), Payment.from(o.getPayment()));
     }
 }

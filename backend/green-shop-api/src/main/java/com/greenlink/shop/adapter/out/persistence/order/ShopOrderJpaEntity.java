@@ -154,6 +154,10 @@ public class ShopOrderJpaEntity {
     @Column(name = "onurim_checked_at")
     private LocalDateTime onurimCheckedAt;
 
+    /** 온우림 주문의 현재 수주사 이름(#1070, 거절 후 바뀔 수 있음) */
+    @Column(name = "onurim_vendor_name", length = 100)
+    private String onurimVendorName;
+
     @Column(name = "expires_at", nullable = false)
     private LocalDateTime expiresAt;
 
@@ -225,6 +229,7 @@ public class ShopOrderJpaEntity {
         this.onurimAcceptedAt = p.acceptedAt();
         this.onurimCompletedAt = p.completedAt();
         this.onurimCheckedAt = p.checkedAt();
+        this.onurimVendorName = p.vendorName();
         if (this.id == null && this.items.isEmpty()) {
             o.getItems().forEach(i -> this.items.add(ShopOrderItemJpaEntity.from(this, i)));
         }
@@ -240,7 +245,8 @@ public class ShopOrderJpaEntity {
             items.stream().map(ShopOrderItemJpaEntity::toDomain).toList())
             .withHandOff(new OnurimHandOff(paidAt, onurimOrderId, onurimOrderNumber, orderAttempts, nextAttemptAt,
                 orderFailReason))
-            .withProgress(new OnurimProgress(onurimStatus, onurimAcceptedAt, onurimCompletedAt, onurimCheckedAt))
+            .withProgress(new OnurimProgress(onurimStatus, onurimAcceptedAt, onurimCompletedAt, onurimCheckedAt,
+                onurimVendorName))
             .withCustomer(customerId)
             .withPayment(paymentKey == null ? null : new ShopOrderPayment(paymentProvider, paymentKey, paymentMethod,
                 paidAmount == null ? totalAmount : paidAmount, paymentApprovedAt));

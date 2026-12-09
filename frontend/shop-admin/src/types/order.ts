@@ -33,6 +33,8 @@ export interface AdminOrderRow {
   itemSummary: string
   /** 온우림 진행 상태(PENDING·ACCEPTED·DELIVERED·REJECTED·CANCELLED), 미확인 null */
   onurimStatus: string | null
+  /** 온우림 주문의 현재 수주사(거절 후 바꾸면 상품의 수주사와 달라짐), 미확인 null */
+  onurimVendorName: string | null
   delayed: boolean
 }
 
@@ -85,6 +87,7 @@ export interface AdminOrderDetail {
   onurimAcceptedAt: string | null
   onurimCompletedAt: string | null
   onurimCheckedAt: string | null
+  onurimVendorName: string | null
   delayed: boolean
   /** 토스 결제 정보. 결제 전·테스트 결제는 null */
   payment: OrderPayment | null

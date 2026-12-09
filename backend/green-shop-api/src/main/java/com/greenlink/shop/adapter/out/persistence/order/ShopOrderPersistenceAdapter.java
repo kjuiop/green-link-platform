@@ -165,8 +165,9 @@ class ShopOrderPersistenceAdapter implements ShopOrderRepository {
     public List<ShopOrder> findProgressDue(LocalDateTime from, LocalDateTime to, LocalDateTime checkedBefore, int limit) {
         Specification<ShopOrderJpaEntity> spec = (root, query, cb) -> cb.and(
             cb.equal(root.get("status"), ShopOrderStatus.ORDERED),
+            // 수주거절도 계속 조회 — 수주사를 바꿔 되살아날 수 있다(#1070). 배송 완료·취소만 멈춘다
             cb.or(cb.isNull(root.get("onurimStatus")),
-                root.get("onurimStatus").in(OnurimProgress.PENDING, OnurimProgress.ACCEPTED)),
+                root.get("onurimStatus").in(OnurimProgress.PENDING, OnurimProgress.ACCEPTED, OnurimProgress.REJECTED)),
             cb.between(root.get("deliveryAt"), from, to),
             cb.or(cb.isNull(root.get("onurimCheckedAt")), cb.lessThanOrEqualTo(root.get("onurimCheckedAt"), checkedBefore)));
         return jpaRepository.findAll(spec, PageRequest.of(0, limit, Sort.by(Sort.Direction.ASC, "onurimCheckedAt")))
