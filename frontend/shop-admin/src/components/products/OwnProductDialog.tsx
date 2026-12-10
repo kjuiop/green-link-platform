@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ProductPhoto } from './ProductPhoto'
 import { ApiError } from '@/lib/api/client'
+import { compressImage } from '@/lib/imageCompress'
 import { createOwnProduct, deleteOwnProductPhoto, updateOwnProduct, uploadOwnProductPhoto } from '@/lib/api/ownProductApi'
 import {
   OWN_PRODUCT_CATEGORIES,
@@ -66,8 +67,11 @@ interface Props {
   onPhotoChanged: (saved: OwnProduct) => void
 }
 
+const TOO_LARGE = '사진이 너무 커요. 더 작은 사진을 골라 주세요.'
+
 function photoError(e: unknown): string {
-  if (e instanceof ApiError && e.code === 'SHOP_PRODUCT_005') return '사진은 10MB 이하 jpg·png 파일만 올릴 수 있어요.'
+  if (e instanceof ApiError && e.status === 413) return TOO_LARGE
+  if (e instanceof ApiError && e.code === 'SHOP_PRODUCT_005') return '사진을 읽지 못했어요. 다른 jpg·png 사진을 골라 주세요.'
   if (e instanceof ApiError && e.code === 'SHOP_PRODUCT_006') return '사진 저장소가 아직 준비되지 않았어요. 잠시 후 다시 시도해 주세요.'
   return e instanceof Error ? e.message : '사진을 저장하지 못했습니다.'
 }
@@ -80,19 +84,28 @@ export function OwnProductDialog({ brandId, product, onClose, onSaved, onPhotoCh
   const [saving, setSaving] = useState(false)
   const [photoUrl, setPhotoUrl] = useState<string | null>(product?.photoUrl ?? null)
   const [photoBusy, setPhotoBusy] = useState(false)
+  const [photoStep, setPhotoStep] = useState<'shrink' | 'save'>('save')
   const [photoMessage, setPhotoMessage] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
 
   async function pickPhoto(file: File | undefined) {
     if (!file || product === null || photoBusy) return
     if (!(OWN_PRODUCT_PHOTO.types as readonly string[]).includes(file.type) || file.size > OWN_PRODUCT_PHOTO.maxBytes) {
-      setPhotoMessage('사진은 10MB 이하 jpg·png 파일만 올릴 수 있어요.')
+      setPhotoMessage('사진은 30MB 이하 jpg·png 파일만 올릴 수 있어요.')
       return
     }
     setPhotoBusy(true)
+    setPhotoStep('shrink')
     setPhotoMessage('')
     try {
-      const saved = await uploadOwnProductPhoto(brandId, product.id, file)
+      // 화면 요청은 Vercel 프록시(4.5MB 상한)를 거치므로 줄여서 보낸다. 줄이지 못하면 원본 그대로(아래 크기 검사)
+      const upload = await compressImage(file)
+      if (upload.size > OWN_PRODUCT_PHOTO.uploadMaxBytes) {
+        setPhotoMessage(TOO_LARGE)
+        return
+      }
+      setPhotoStep('save')
+      const saved = await uploadOwnProductPhoto(brandId, product.id, upload)
       setPhotoUrl(saved.photoUrl)
       onPhotoChanged(saved)
     } catch (e) {
@@ -104,6 +117,7 @@ export function OwnProductDialog({ brandId, product, onClose, onSaved, onPhotoCh
 
   async function removePhoto() {
     if (product === null || photoBusy || !window.confirm('대표 사진을 지울까요?')) return
+    setPhotoStep('save')
     setPhotoBusy(true)
     setPhotoMessage('')
     try {
@@ -173,13 +187,13 @@ export function OwnProductDialog({ brandId, product, onClose, onSaved, onPhotoCh
                       onChange={(e) => { void pickPhoto(e.target.files?.[0]); e.target.value = '' }} />
                     <div className="flex gap-1">
                       <Button size="sm" variant="outline" disabled={photoBusy} onClick={() => fileRef.current?.click()}>
-                        {photoBusy ? '저장 중…' : photoUrl ? '사진 바꾸기' : '사진 올리기'}
+                        {photoBusy ? (photoStep === 'shrink' ? '사진 줄이는 중…' : '저장 중…') : photoUrl ? '사진 바꾸기' : '사진 올리기'}
                       </Button>
                       {photoUrl && (
                         <Button size="sm" variant="outline" disabled={photoBusy} onClick={removePhoto}>지우기</Button>
                       )}
                     </div>
-                    <p className="text-xs text-gray-400">jpg·png 10MB까지 · 고르면 바로 저장돼요</p>
+                    <p className="text-xs text-gray-400">jpg·png 30MB까지 · 고르면 줄여서 바로 저장돼요</p>
                   </div>
                 </div>
               )}
