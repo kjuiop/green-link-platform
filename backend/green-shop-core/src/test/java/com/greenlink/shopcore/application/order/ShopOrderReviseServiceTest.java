@@ -154,7 +154,7 @@ class ShopOrderReviseServiceTest {
 
     @Test
     void 자체_상품_이름이_바뀐_뒤_리본만_고쳐도_줄은_접수_때_값_그대로다() {
-        // 접수 때 "자체 근조 9 / 특대", 지금 상품은 이름·규격·판매가가 바뀜
+        // 접수 때 "근조 바구니 / 대 / 70,000", 지금 상품은 "자체 근조 9 / 특대 / 90,000"
         ShopOrderItem kept = ShopOrderItem.restore(1L, null, null, null, null, "근조 바구니", "대", 1, 70000L, null,
             70000L, 9L);
         ShopOrder o = saved(List.of(kept));
