@@ -197,10 +197,16 @@ class ShopOrderDispatchTest {
     }
 
     @Test
-    void 온우림에서_취소된_직원_주문은_고객_주문도_취소할_수_있다() {
+    void 온우림에서_취소된_직원_주문은_고객_주문도_취소할_수_있고_확인_필요에서_빠진다() {
         ShopOrder o = dispatchedStaff(OnurimProgress.CANCELLED);
+        assertThat(com.greenlink.shopcore.domain.order.model.ShopOrderProgressFilter.ATTENTION.matches(o, NOW)).isTrue();
+
         o.changeStatus(ShopOrderStatusChange.CANCEL);
+
         assertThat(o.getOrderStatus()).isEqualTo(ShopCustomerOrderStatus.CANCELLED);
+        assertThat(com.greenlink.shopcore.domain.order.model.ShopOrderProgressFilter.ATTENTION.matches(o, NOW)).isFalse();
+        // 거절·취소 필터는 그대로(직접 찾아볼 때)
+        assertThat(com.greenlink.shopcore.domain.order.model.ShopOrderProgressFilter.REJECTED_OR_CANCELLED.matches(o, NOW)).isTrue();
     }
 
     @Test
