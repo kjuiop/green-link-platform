@@ -21,7 +21,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -50,10 +49,11 @@ final class OrderWriteSupport {
     }
 
     /**
-     * 상품 줄 만들기. 자체 상품(#1099)은 같은 브랜드 상품만, 사용 중지 상품은 keepOwnIds(수정 전 주문에 이미 있던 자체 상품)일 때만
-     * 받는다 — 중지 때문에 기존 주문 수정이 막히지 않게. 새 접수는 빈 집합.
+     * 상품 줄 만들기. existing 은 수정 전 주문 줄(새 접수는 빈 목록).
+     * 자체 상품(#1099)은 같은 브랜드 상품만, 사용 중지 상품은 이미 주문에 있던 상품일 때만 받는다 — 중지 때문에 기존 주문 수정이 막히지 않게.
+     * 이미 주문에 있던 자체 상품·판매 설정 줄은 접수 때 스냅샷을 그대로 두고 수량·단가만 바꾼다(#1101).
      */
-    List<ShopOrderItem> buildItems(Long brandId, List<ReceiveOrderCommand.Line> lines, Set<Long> keepOwnIds) {
+    List<ShopOrderItem> buildItems(Long brandId, List<ReceiveOrderCommand.Line> lines, List<ShopOrderItem> existing) {
         if (lines == null || lines.isEmpty() || lines.size() > ShopOrder.MAX_ITEMS
             || lines.stream().anyMatch(java.util.Objects::isNull)
             || lines.stream().anyMatch(l -> !l.isDirect() && l.isOwn())) {
@@ -70,10 +70,15 @@ final class OrderWriteSupport {
         Map<Long, OwnProduct> owns = ownIds.isEmpty() ? Map.of()
             : ownProductRepository.findAllByIdInAndBrandId(ownIds, brandId).stream()
                 .collect(Collectors.toMap(OwnProduct::getId, Function.identity()));
+        // 한 주문 안에서 판매 설정·자체 상품은 중복이 없어 id 로 기존 줄을 찾는다
+        Map<Long, ShopOrderItem> keptOwn = existing.stream().filter(i -> i.getOwnProductId() != null)
+            .collect(Collectors.toMap(ShopOrderItem::getOwnProductId, Function.identity(), (a, b) -> a));
+        Map<Long, ShopOrderItem> keptSetting = existing.stream().filter(i -> !i.isDirect())
+            .collect(Collectors.toMap(ShopOrderItem::getSaleSettingId, Function.identity(), (a, b) -> a));
         List<ShopOrderItem> items = new ArrayList<>();
         for (ReceiveOrderCommand.Line line : lines) {
             if (line.isOwn()) {
-                items.add(ownItem(owns.get(line.ownProductId()), line, keepOwnIds));
+                items.add(ownItem(owns.get(line.ownProductId()), line, keptOwn.get(line.ownProductId())));
                 continue;
             }
             if (line.isDirect()) {
@@ -87,16 +92,21 @@ final class OrderWriteSupport {
             if (setting == null) {
                 throw new ShopBusinessException(ShopErrorCode.SALE_SETTING_NOT_FOUND);
             }
-            items.add(ShopOrderItem.of(setting, line.quantity(), line.unitPrice()));
+            ShopOrderItem kept = keptSetting.get(setting.getId());
+            items.add(kept != null ? ShopOrderItem.keep(kept, line.quantity(), line.unitPrice())
+                : ShopOrderItem.of(setting, line.quantity(), line.unitPrice()));
         }
         return items;
     }
 
-    private static ShopOrderItem ownItem(OwnProduct product, ReceiveOrderCommand.Line line, Set<Long> keepOwnIds) {
+    private static ShopOrderItem ownItem(OwnProduct product, ReceiveOrderCommand.Line line, ShopOrderItem kept) {
         if (product == null) {
             throw new ShopBusinessException(ShopErrorCode.OWN_PRODUCT_NOT_FOUND);
         }
-        if (!product.isActive() && !keepOwnIds.contains(product.getId())) {
+        if (kept != null) {
+            return ShopOrderItem.keep(kept, line.quantity(), line.unitPrice());
+        }
+        if (!product.isActive()) {
             throw new ShopBusinessException(ShopErrorCode.OWN_PRODUCT_INACTIVE);
         }
         return ShopOrderItem.own(product, line.quantity(), line.unitPrice());

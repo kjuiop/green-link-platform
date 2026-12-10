@@ -153,6 +153,122 @@ class ShopOrderReviseServiceTest {
     }
 
     @Test
+    void 자체_상품_이름이_바뀐_뒤_리본만_고쳐도_줄은_접수_때_값_그대로다() {
+        // 접수 때 "근조 바구니 / 대 / 70,000", 지금 상품은 "자체 근조 9 / 특대 / 90,000"
+        ShopOrderItem kept = ShopOrderItem.restore(1L, null, null, null, null, "근조 바구니", "대", 1, 70000L, null,
+            70000L, 9L);
+        ShopOrder o = saved(List.of(kept));
+        given(orderRepository.findByIdAndBrandId(5L, 1L)).willReturn(Optional.of(o));
+        given(ownProductRepository.findAllByIdInAndBrandId(List.of(9L), 1L)).willReturn(List.of(own(9L, true, 90000L)));
+        given(orderRepository.save(o)).willReturn(o);
+
+        ShopOrder r = service.revise(ACTOR, 1L, 5L, withLines(command("02-555-1234", "근조", 70000),
+            List.of(new ReceiveOrderCommand.Line(null, null, null, 1, 70000L, 9L))), 3L);
+
+        assertThat(r.getItems()).singleElement().satisfies(i -> {
+            assertThat(i.getName()).isEqualTo("근조 바구니");
+            assertThat(i.getSpec()).isEqualTo("대");
+            assertThat(i.getOwnProductId()).isEqualTo(9L);
+        });
+        // 리본만 바뀌었으면 "상품" 변경이 없다
+        ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
+        verify(audit).record(entry.capture());
+        assertThat(entry.getValue().summary()).isEqualTo("S-20261209-AAA111 수정: 리본 오른쪽");
+    }
+
+    @Test
+    void 이름이_바뀐_자체_상품만_있고_아무것도_안_고치면_저장하지_않는다() {
+        ShopOrderItem kept = ShopOrderItem.restore(1L, null, null, null, null, "근조 바구니", "대", 1, 70000L, null,
+            70000L, 9L);
+        ShopOrder o = saved(List.of(kept));
+        given(orderRepository.findByIdAndBrandId(5L, 1L)).willReturn(Optional.of(o));
+        given(ownProductRepository.findAllByIdInAndBrandId(List.of(9L), 1L)).willReturn(List.of(own(9L, true, 90000L)));
+
+        service.revise(ACTOR, 1L, 5L, withLines(command("02-555-1234", "삼가 고인의 명복을 빕니다", 70000),
+            List.of(new ReceiveOrderCommand.Line(null, null, null, 1, 70000L, 9L))), 3L);
+
+        verify(orderRepository, never()).save(any());
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void 기존_줄_수량을_바꾸면_이름은_그대로_두고_상품과_합계가_바뀐다() {
+        ShopOrderItem kept = ShopOrderItem.restore(1L, null, null, null, null, "근조 바구니", "대", 1, 70000L, null,
+            70000L, 9L);
+        ShopOrder o = saved(List.of(kept));
+        given(orderRepository.findByIdAndBrandId(5L, 1L)).willReturn(Optional.of(o));
+        given(ownProductRepository.findAllByIdInAndBrandId(List.of(9L), 1L)).willReturn(List.of(own(9L, true, 90000L)));
+        given(orderRepository.save(o)).willReturn(o);
+
+        // 단가를 비우면 지금 판매가(90,000)가 아니라 기존 줄 단가(70,000)
+        ShopOrder r = service.revise(ACTOR, 1L, 5L, withLines(command("02-555-1234", "삼가 고인의 명복을 빕니다", 70000),
+            List.of(new ReceiveOrderCommand.Line(null, null, null, 2, null, 9L))), 3L);
+
+        assertThat(r.getItems()).singleElement().satisfies(i -> {
+            assertThat(i.getName()).isEqualTo("근조 바구니");
+            assertThat(i.getQuantity()).isEqualTo(2);
+            assertThat(i.getUnitPrice()).isEqualTo(70000L);
+        });
+        ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
+        verify(audit).record(entry.capture());
+        assertThat(entry.getValue().summary()).isEqualTo("S-20261209-AAA111 수정: 상품, 합계 70,000원→140,000원");
+    }
+
+    @Test
+    void 새로_넣은_자체_상품_줄은_지금_상품_값으로_남긴다() {
+        given(orderRepository.findByIdAndBrandId(5L, 1L)).willReturn(Optional.of(saved()));
+        given(ownProductRepository.findAllByIdInAndBrandId(List.of(9L), 1L)).willReturn(List.of(own(9L, true, 90000L)));
+        given(orderRepository.save(any())).willAnswer(inv -> inv.getArgument(0));
+
+        ShopOrder r = service.revise(ACTOR, 1L, 5L, withLines(command("02-555-1234", "삼가 고인의 명복을 빕니다", 70000),
+            List.of(new ReceiveOrderCommand.Line(null, null, null, 1, null, 9L))), 3L);
+
+        assertThat(r.getItems()).singleElement().satisfies(i -> {
+            assertThat(i.getName()).isEqualTo("자체 근조 9");
+            assertThat(i.getSpec()).isEqualTo("특대");
+            assertThat(i.getUnitPrice()).isEqualTo(90000L);
+        });
+    }
+
+    @Test
+    void 판매_설정_이름_수주사가_바뀌어도_기존_줄은_접수_때_값_그대로다() {
+        ShopOrderItem kept = ShopOrderItem.restore(1L, 3L, 100L, 200L, "꽃집A", "근조 3단", null, 1, 70000L, 50000L,
+            70000L, null);
+        ShopOrder o = saved(List.of(kept));
+        given(orderRepository.findByIdAndBrandId(5L, 1L)).willReturn(Optional.of(o));
+        given(saleSettingRepository.findAllByIdInAndBrandId(List.of(3L), 1L)).willReturn(List.of(
+            com.greenlink.shopcore.domain.salesetting.model.BrandSaleSetting.of(3L, 1L, 100L, 300L, 80000L, true,
+                "꽃집B", "근조 3단(신)", "FUNERAL", 0, null, 60000L, true, false, true, true, NOW.minusDays(1))));
+        given(orderRepository.save(o)).willReturn(o);
+
+        ShopOrder r = service.revise(ACTOR, 1L, 5L, withLines(command("02-555-1234", "근조", 70000),
+            List.of(new ReceiveOrderCommand.Line(3L, null, null, 1, 70000L))), 3L);
+
+        assertThat(r.getItems()).singleElement().satisfies(i -> {
+            assertThat(i.getName()).isEqualTo("근조 3단");
+            assertThat(i.getVendorCompanyId()).isEqualTo(200L);
+            assertThat(i.getVendorName()).isEqualTo("꽃집A");
+            assertThat(i.getOnurimPrice()).isEqualTo(50000L);
+            assertThat(i.getUnitPrice()).isEqualTo(70000L);
+        });
+        ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
+        verify(audit).record(entry.capture());
+        assertThat(entry.getValue().summary()).isEqualTo("S-20261209-AAA111 수정: 리본 오른쪽");
+    }
+
+    @Test
+    void 기존_판매_설정이_다른_브랜드로_빠졌으면_수정도_거부한다() {
+        ShopOrderItem kept = ShopOrderItem.restore(1L, 3L, 100L, 200L, "꽃집A", "근조 3단", null, 1, 70000L, 50000L,
+            70000L, null);
+        given(orderRepository.findByIdAndBrandId(5L, 1L)).willReturn(Optional.of(saved(List.of(kept))));
+        given(saleSettingRepository.findAllByIdInAndBrandId(List.of(3L), 1L)).willReturn(List.of());
+
+        assertCode(() -> service.revise(ACTOR, 1L, 5L, withLines(command("02-555-1234", "근조", 70000),
+            List.of(new ReceiveOrderCommand.Line(3L, null, null, 1, 70000L))), 3L), ShopErrorCode.SALE_SETTING_NOT_FOUND);
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
     void 수정에서도_중지된_자체_상품을_새_줄로_넣을_수는_없다() {
         ShopOrderItem kept = ShopOrderItem.restore(1L, null, null, null, null, "자체 근조 9", "특대", 1, 70000L, null,
             70000L, 9L);

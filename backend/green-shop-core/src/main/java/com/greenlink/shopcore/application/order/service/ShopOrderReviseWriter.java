@@ -57,10 +57,8 @@ public class ShopOrderReviseWriter {
         if (expectedVersion == null || !expectedVersion.equals(order.getVersion())) {
             throw new ShopBusinessException(ShopErrorCode.ORDER_REVISE_CONFLICT);
         }
-        // 이 주문에 이미 있던 자체 상품은 그 사이 중지됐어도 그대로 둘 수 있다(#1099)
-        java.util.Set<Long> keepOwnIds = order.getItems().stream().map(ShopOrderItem::getOwnProductId)
-            .filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet());
-        List<ShopOrderItem> items = support.buildItems(brandId, command.items(), keepOwnIds);
+        // 이미 있던 줄은 접수 때 스냅샷 유지(#1101), 자체 상품은 그 사이 중지됐어도 그대로 둘 수 있다(#1099)
+        List<ShopOrderItem> items = support.buildItems(brandId, command.items(), order.getItems());
         ShopOrderIntake edit = new ShopOrderIntake(command.channel(), null, null, command.eventAt(), command.cardMessage(),
             command.vendorMemo(), command.internalMemo(), command.paymentTerms(), command.adjustmentAmount(),
             command.adjustmentReason(), null);

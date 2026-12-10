@@ -62,7 +62,7 @@ public class ShopOrderIntakeWriter {
 
     @Transactional
     public ShopOrder write(ShopBrand brand, ReceiveOrderCommand command, ShopOrderIntake intake, LocalDateTime now) {
-        List<ShopOrderItem> items = support.buildItems(brand.getId(), command.items(), java.util.Set.of());
+        List<ShopOrderItem> items = support.buildItems(brand.getId(), command.items(), List.of());
         ShopCustomer chosen = command.customerId() == null ? null
             : customerRepository.findByIdAndBrandId(command.customerId(), brand.getId())
                 .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.CUSTOMER_NOT_FOUND));
