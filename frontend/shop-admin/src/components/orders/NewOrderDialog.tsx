@@ -4,6 +4,7 @@ import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } f
 import { Dialog } from '@base-ui/react/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { ProductPhoto } from '@/components/products/ProductPhoto'
 import { ApiError } from '@/lib/api/client'
 import { fetchIntakeCustomerContext, fetchOrder, receiveOrder, reviseOrder, searchIntakeCustomers, searchIntakeOwnProducts, searchIntakeProducts } from '@/lib/api/orderApi'
 import { formatPhone, formatPhoneInput } from '@/lib/phone'
@@ -693,11 +694,14 @@ export function NewOrderDialog({
                     const added = lines.some((l) => l.ownProductId === p.ownProductId)
                     return (
                       <div key={`own-${p.ownProductId}`} className="flex items-center justify-between gap-2 border-b border-gray-50 px-3 py-1.5 text-sm">
+                        <div className="flex min-w-0 items-center gap-2">
+                        <ProductPhoto url={p.photoUrl} alt="" className="size-8" />
                         <div className="min-w-0">
                           <span className="mr-1 rounded bg-violet-100 px-1.5 py-0.5 text-[11px] font-medium text-violet-700">자체</span>
                           <span className="font-medium">{p.name}</span>
                           {p.spec && <span className="ml-1 text-xs text-gray-500">{p.spec}</span>}
                           <div className="truncate text-xs text-gray-400">{[p.category, p.code].filter(Boolean).join(' · ')}</div>
+                        </div>
                         </div>
                         <div className="flex shrink-0 items-center gap-2">
                           <span className="text-gray-600">{won(p.salePrice)}</span>

@@ -51,12 +51,13 @@ class OwnProductManagementServiceTest {
     @Mock AuditRecorder audit;
     @Mock BrandAccessUseCase brandAccess;
     @Mock IdentityVerifier identityVerifier;
+    @Mock com.greenlink.shopcore.application.ownproduct.port.ProductPhotoStorage photoStorage;
     OwnProductManagementService service;
 
     @BeforeEach
     void setUp() {
         service = new OwnProductManagementService(repository, new OwnProductWriter(repository, audit), brandAccess,
-            identityVerifier, Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE));
+            identityVerifier, photoStorage, Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE));
         lenient().when(identityVerifier.getAccount(10L))
             .thenReturn(new com.greenlink.shopcore.application.auth.dto.VerifiedIdentity(10L, "staff", "김관리", 7L, "회사", true, true, true, false));
         lenient().when(repository.save(any())).thenAnswer(inv -> withId(inv.getArgument(0), 3L));
@@ -65,7 +66,7 @@ class OwnProductManagementServiceTest {
     private static OwnProduct withId(OwnProduct p, long id) {
         return OwnProduct.restore(id, p.getBrandId(), p.getCode(), p.getName(), p.getCategory(), p.getSpec(),
             p.getSalePrice(), p.getCost(), p.getMemo(), p.isActive(), p.getCreatedAt(), p.getUpdatedAt(),
-            p.getUpdatedByName());
+            p.getUpdatedByName(), p.getPhotoKey());
     }
 
     private static OwnProduct.Fields fields(String code, long price) {
@@ -192,5 +193,109 @@ class OwnProductManagementServiceTest {
     void 수정자_이름을_못_가져와도_저장한다() {
         given(identityVerifier.getAccount(10L)).willThrow(new RuntimeException("down"));
         assertThat(service.create(ACTOR, 1L, fields(null, 1000L)).getUpdatedByName()).isNull();
+    }
+
+    private static OwnProduct withPhoto(String key) {
+        return OwnProduct.restore(3L, 1L, "W-01", "근조 3단", OwnProductCategory.FUNERAL_WREATH, "특대", 120000L, null,
+            null, true, NOW.minusDays(1), NOW.minusDays(1), "이직원", key);
+    }
+
+    private static final byte[] IMAGE = {1, 2, 3};
+
+    @Test
+    void 사진을_처음_올리면_저장하고_사진_등록을_남긴다() {
+        given(repository.findByIdAndBrandId(3L, 1L)).willReturn(Optional.of(withPhoto(null)));
+        given(photoStorage.store(1L, IMAGE)).willReturn("shop/own-products/1/new.jpg");
+
+        OwnProduct p = service.uploadPhoto(ACTOR, 1L, 3L, IMAGE);
+
+        assertThat(p.getPhotoKey()).isEqualTo("shop/own-products/1/new.jpg");
+        assertThat(p.getUpdatedByName()).isEqualTo("김관리");
+        AuditEntry e = auditEntry();
+        assertThat(e.action()).isEqualTo(AuditAction.PRODUCT_PHOTO);
+        assertThat(e.summary()).isEqualTo("근조 3단(W-01) 사진 등록");
+        verify(photoStorage, never()).delete(any());
+    }
+
+    @Test
+    void 사진을_바꾸면_저장_후_예전_사진을_지운다() {
+        given(repository.findByIdAndBrandId(3L, 1L)).willReturn(Optional.of(withPhoto("shop/own-products/1/old.jpg")));
+        given(photoStorage.store(1L, IMAGE)).willReturn("shop/own-products/1/new.jpg");
+
+        service.uploadPhoto(ACTOR, 1L, 3L, IMAGE);
+
+        assertThat(auditEntry().summary()).isEqualTo("근조 3단(W-01) 사진 변경");
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(repository, photoStorage);
+        order.verify(repository).save(any());
+        order.verify(photoStorage).delete("shop/own-products/1/old.jpg");
+    }
+
+    @Test
+    void 저장이_실패하면_방금_올린_사진을_지우고_예외를_그대로_던진다() {
+        given(repository.findByIdAndBrandId(3L, 1L)).willReturn(Optional.of(withPhoto("shop/own-products/1/old.jpg")));
+        given(photoStorage.store(1L, IMAGE)).willReturn("shop/own-products/1/new.jpg");
+        willThrow(new IllegalStateException("db down")).given(repository).save(any());
+
+        assertThatThrownBy(() -> service.uploadPhoto(ACTOR, 1L, 3L, IMAGE)).isInstanceOf(IllegalStateException.class);
+
+        verify(photoStorage).delete("shop/own-products/1/new.jpg");
+        verify(photoStorage, never()).delete("shop/own-products/1/old.jpg");
+    }
+
+    @Test
+    void 예전_사진_삭제가_실패해도_바꾸기는_성공이다() {
+        given(repository.findByIdAndBrandId(3L, 1L)).willReturn(Optional.of(withPhoto("shop/own-products/1/old.jpg")));
+        given(photoStorage.store(1L, IMAGE)).willReturn("shop/own-products/1/new.jpg");
+        willThrow(new RuntimeException("s3")).given(photoStorage).delete("shop/own-products/1/old.jpg");
+
+        assertThat(service.uploadPhoto(ACTOR, 1L, 3L, IMAGE).getPhotoKey()).isEqualTo("shop/own-products/1/new.jpg");
+    }
+
+    @Test
+    void 빈_파일이나_10MB_넘는_파일은_올리지_않는다() {
+        assertCode(() -> service.uploadPhoto(ACTOR, 1L, 3L, new byte[0]), ShopErrorCode.OWN_PRODUCT_PHOTO_INVALID);
+        assertCode(() -> service.uploadPhoto(ACTOR, 1L, 3L, null), ShopErrorCode.OWN_PRODUCT_PHOTO_INVALID);
+        assertCode(() -> service.uploadPhoto(ACTOR, 1L, 3L, new byte[10 * 1024 * 1024 + 1]),
+            ShopErrorCode.OWN_PRODUCT_PHOTO_INVALID);
+        org.mockito.Mockito.verifyNoInteractions(photoStorage);
+    }
+
+    @Test
+    void 다른_브랜드_상품이면_올리기_전에_거부한다() {
+        given(repository.findByIdAndBrandId(3L, 2L)).willReturn(Optional.empty());
+        assertCode(() -> service.uploadPhoto(ACTOR, 2L, 3L, IMAGE), ShopErrorCode.OWN_PRODUCT_NOT_FOUND);
+        org.mockito.Mockito.verifyNoInteractions(photoStorage);
+    }
+
+    @Test
+    void 브랜드_접근이_없으면_올리지_않는다() {
+        willThrow(new ShopBusinessException(ShopErrorCode.BRAND_ACCESS_DENIED)).given(brandAccess)
+            .requireAccess(10L, ShopRole.BRAND_ADMIN, 7L, 2L);
+        assertCode(() -> service.uploadPhoto(ACTOR, 2L, 3L, IMAGE), ShopErrorCode.BRAND_ACCESS_DENIED);
+        org.mockito.Mockito.verifyNoInteractions(photoStorage);
+    }
+
+    @Test
+    void 저장소가_준비되지_않았으면_상품은_그대로다() {
+        given(repository.findByIdAndBrandId(3L, 1L)).willReturn(Optional.of(withPhoto(null)));
+        willThrow(new ShopBusinessException(ShopErrorCode.OWN_PRODUCT_PHOTO_UNAVAILABLE)).given(photoStorage)
+            .store(1L, IMAGE);
+        assertCode(() -> service.uploadPhoto(ACTOR, 1L, 3L, IMAGE), ShopErrorCode.OWN_PRODUCT_PHOTO_UNAVAILABLE);
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void 사진을_지우면_감사_후_파일을_지우고_없으면_아무것도_안_한다() {
+        given(repository.findByIdAndBrandId(3L, 1L)).willReturn(Optional.of(withPhoto("shop/own-products/1/old.jpg")));
+        OwnProduct p = service.deletePhoto(ACTOR, 1L, 3L);
+        assertThat(p.getPhotoKey()).isNull();
+        assertThat(auditEntry().summary()).isEqualTo("근조 3단(W-01) 사진 삭제");
+        verify(photoStorage).delete("shop/own-products/1/old.jpg");
+
+        org.mockito.Mockito.clearInvocations(repository, photoStorage, audit);
+        given(repository.findByIdAndBrandId(3L, 1L)).willReturn(Optional.of(withPhoto(null)));
+        service.deletePhoto(ACTOR, 1L, 3L);
+        verify(repository, never()).save(any());
+        org.mockito.Mockito.verifyNoInteractions(photoStorage, audit);
     }
 }

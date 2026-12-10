@@ -5,6 +5,7 @@ import com.greenlink.shopcore.application.common.ManagementActor;
 import com.greenlink.shopcore.application.order.dto.IntakeCustomerContext;
 import com.greenlink.shopcore.application.order.dto.IntakeCustomerOption;
 import com.greenlink.shopcore.application.order.dto.IntakeOwnProductOption;
+import com.greenlink.shopcore.application.ownproduct.port.ProductPhotoStorage;
 import com.greenlink.shopcore.application.order.dto.IntakeProductOption;
 import com.greenlink.shopcore.application.order.usecase.ShopOrderIntakeLookupUseCase;
 import com.greenlink.shopcore.domain.customer.model.ShopCustomer;
@@ -40,13 +41,16 @@ public class ShopOrderIntakeLookupService implements ShopOrderIntakeLookupUseCas
     private final ShopCustomerRepository customerRepository;
     private final BrandSaleSettingRepository saleSettingRepository;
     private final ShopOrderRepository orderRepository;
+    private final ProductPhotoStorage photoStorage;
     private final OwnProductRepository ownProductRepository;
 
     public ShopOrderIntakeLookupService(BrandAccessUseCase brandAccess, ShopCustomerRepository customerRepository,
                                         BrandSaleSettingRepository saleSettingRepository,
                                         ShopOrderRepository orderRepository,
-                                        OwnProductRepository ownProductRepository) {
+                                        OwnProductRepository ownProductRepository,
+                                        ProductPhotoStorage photoStorage) {
         this.brandAccess = brandAccess;
+        this.photoStorage = photoStorage;
         this.ownProductRepository = ownProductRepository;
         this.orderRepository = orderRepository;
         this.customerRepository = customerRepository;
@@ -93,7 +97,7 @@ public class ShopOrderIntakeLookupService implements ShopOrderIntakeLookupUseCas
         return ownProductRepository.search(brandId, new OwnProductFilter(null, null, true, kw.isEmpty() ? null : kw),
                 0, PRODUCT_LIMIT).items().stream()
             .map(p -> new IntakeOwnProductOption(p.getId(), p.getCode(), p.getName(), p.getCategory().label(),
-                p.getSpec(), p.getSalePrice()))
+                p.getSpec(), p.getSalePrice(), photoStorage.urlOf(p.getPhotoKey())))
             .toList();
     }
 

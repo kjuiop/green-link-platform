@@ -111,6 +111,8 @@ public enum ShopErrorCode implements ErrorCode {
     OWN_PRODUCT_INVALID(400, "SHOP_PRODUCT_002", "상품 정보를 확인해 주세요. (상품명 100자, 상품코드 30자, 규격 50자, 메모 500자, 판매가·원가 0~1억원, 카테고리 필수)"),
     OWN_PRODUCT_CODE_DUPLICATE(409, "SHOP_PRODUCT_003", "이미 쓰고 있는 상품코드예요."),
     OWN_PRODUCT_INACTIVE(409, "SHOP_PRODUCT_004", "사용 중지된 자체 상품이에요. 상품 관리에서 다시 사용으로 바꾼 뒤 접수해 주세요."),
+    OWN_PRODUCT_PHOTO_INVALID(400, "SHOP_PRODUCT_005", "사진은 10MB 이하 jpg·png 파일만 올릴 수 있어요."),
+    OWN_PRODUCT_PHOTO_UNAVAILABLE(503, "SHOP_PRODUCT_006", "사진 저장소가 아직 준비되지 않았거나 저장하지 못했어요. 잠시 후 다시 시도해 주세요."),
     CONVERSATION_NOT_FOUND(404, "SHOP_CONVERSATION_001", "상담 기록을 찾을 수 없습니다."),
 
     PLACE_QUERY_INVALID(400, "SHOP_PLACE_001", "찾을 장소 이름을 1~100자로 입력해주세요."),

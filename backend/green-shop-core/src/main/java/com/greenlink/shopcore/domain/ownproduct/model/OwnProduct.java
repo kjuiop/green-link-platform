@@ -34,6 +34,8 @@ public class OwnProduct {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private String updatedByName;
+    /** 대표 사진 저장 key(#1103). 주문에는 남기지 않는다 — 고를 때 보는 용도 */
+    private String photoKey;
 
     /** 입력값(정리 전). 서비스가 받은 값을 그대로 넘기면 {@link #create}·{@link #update} 가 검증·정리한다 */
     public record Fields(String code, String name, OwnProductCategory category, String spec, Long salePrice,
@@ -80,6 +82,28 @@ public class OwnProduct {
         active = value;
         touch(adminName, now);
         return true;
+    }
+
+    /** 대표 사진 교체(#1103). 예전 key 를 돌려준다(없으면 null) */
+    public String changePhoto(String key, String adminName, LocalDateTime now) {
+        if (key == null || key.isBlank()) {
+            throw new ShopBusinessException(ShopErrorCode.OWN_PRODUCT_PHOTO_INVALID);
+        }
+        String before = photoKey;
+        photoKey = key;
+        touch(adminName, now);
+        return before;
+    }
+
+    /** 대표 사진 지우기. 지운 key, 사진이 없었으면 null(변화 없음) */
+    public String clearPhoto(String adminName, LocalDateTime now) {
+        String before = photoKey;
+        if (before == null) {
+            return null;
+        }
+        photoKey = null;
+        touch(adminName, now);
+        return before;
     }
 
     /** 가격대(만원 단위): 3만원 미만→3, 3~9만원대→3~9, 10·20·30만원대, 40만원 이상→40 */
@@ -152,7 +176,17 @@ public class OwnProduct {
     public static OwnProduct restore(Long id, Long brandId, String code, String name, OwnProductCategory category,
                                      String spec, long salePrice, Long cost, String memo, boolean active,
                                      LocalDateTime createdAt, LocalDateTime updatedAt, String updatedByName) {
+        return restore(id, brandId, code, name, category, spec, salePrice, cost, memo, active, createdAt, updatedAt,
+            updatedByName, null);
+    }
+
+    @SuppressWarnings("java:S107")
+    public static OwnProduct restore(Long id, Long brandId, String code, String name, OwnProductCategory category,
+                                     String spec, long salePrice, Long cost, String memo, boolean active,
+                                     LocalDateTime createdAt, LocalDateTime updatedAt, String updatedByName,
+                                     String photoKey) {
         OwnProduct p = new OwnProduct();
+        p.photoKey = photoKey;
         p.id = id;
         p.brandId = brandId;
         p.code = code;
@@ -184,4 +218,5 @@ public class OwnProduct {
     public LocalDateTime getCreatedAt() { return createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
     public String getUpdatedByName() { return updatedByName; }
+    public String getPhotoKey() { return photoKey; }
 }

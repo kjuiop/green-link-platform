@@ -348,6 +348,8 @@ export interface IntakeOwnProduct {
   category: string
   spec: string | null
   salePrice: number
+  /** 대표 사진(#1103). 없으면 null */
+  photoUrl: string | null
 }
 
 export type DuplicateField = 'RECIPIENT' | 'ORDERER_PHONE' | 'PLACE' | 'PRODUCT' | 'RIBBON'
