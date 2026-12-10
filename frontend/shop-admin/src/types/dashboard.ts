@@ -14,4 +14,8 @@ export interface DashboardSummary {
   exposedProducts: number
   reverseMarginProducts: number
   recentOrders: AdminOrderRow[]
+  /** 처리할 주문(#1089) — 주문 관리 카드와 같은 숫자 */
+  todayDelivery: number
+  unchecked: number
+  notDispatched: number
 }

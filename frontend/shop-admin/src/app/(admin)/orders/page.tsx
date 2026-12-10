@@ -19,7 +19,8 @@ import { fetchBrands } from '@/lib/api/brandApi'
 import { ReassignVendor } from '@/components/orders/ReassignVendor'
 import { NewOrderDialog } from '@/components/orders/NewOrderDialog'
 import { formatPhone } from '@/lib/phone'
-import { checkOrder, fetchOrder, fetchOrders, markTestPayment, retryOnurimOrder } from '@/lib/api/orderApi'
+import { checkOrder, fetchOrder, fetchOrderSummary, fetchOrders, markTestPayment, retryOnurimOrder } from '@/lib/api/orderApi'
+import { useMediaQuery } from '@/lib/useMediaQuery'
 import { useSession } from '@/lib/useSession'
 import type { Brand } from '@/types/brand'
 import {
@@ -29,6 +30,7 @@ import {
   ORDER_TABS,
   parseOrderTab,
   type OrderChannel,
+  type OrderSummary,
   type OrderTab,
   PAYMENT_TERMS_LABEL,
   ORDER_PROGRESS_OPTIONS,
@@ -42,6 +44,12 @@ import {
 } from '@/types/order'
 
 const SELECT_CLASS = 'h-8 rounded-md border border-gray-200 bg-white px-2 text-sm'
+const SUMMARY_CARDS: { key: keyof OrderSummary; label: string; tone: string }[] = [
+  { key: 'todayDelivery', label: '오늘 배송', tone: 'text-blue-600' },
+  { key: 'unchecked', label: '미확인', tone: 'text-amber-600' },
+  { key: 'notDispatched', label: '미발주', tone: 'text-gray-900' },
+  { key: 'attention', label: '온우림 확인 필요', tone: 'text-red-600' },
+]
 const DATE_CLASS = 'h-8 rounded-md border border-gray-200 bg-white px-2 text-sm'
 /** 직원이 고를 수 있는 접수 경로 필터 */
 const CHANNEL_OPTIONS: OrderChannel[] = ['PHONE', 'SMS', 'KAKAO', 'SHOP', 'AI_FLOWER', 'OTHER']
@@ -136,13 +144,18 @@ function OrdersView() {
   const [keywordInput, setKeywordInput] = useState(() => searchParams.get('keyword') ?? '')
   const [keyword, setKeyword] = useState(() => searchParams.get('keyword') ?? '')
   // 상태 탭: ?tab= 가 있으면 그것, 대시보드·고객 관리 링크(?status·progress·keyword)로 오면 전체, 아니면 접수
+  // ?unchecked=1·?delivery=today 는 대시보드 '처리할 주문' 카드에서(#1089)
   const [tab, setTab] = useState<OrderTab>(() =>
     parseOrderTab(searchParams.get('tab'))
-      ?? (searchParams.get('status') || searchParams.get('progress') || searchParams.get('keyword') ? 'ALL' : 'RECEIVED'))
+      ?? (searchParams.get('status') || searchParams.get('progress') || searchParams.get('keyword')
+        || searchParams.get('unchecked') === '1' ? 'ALL' : 'RECEIVED'))
   const [channel, setChannel] = useState<OrderChannel | 'ALL'>('ALL')
-  const [deliveryFrom, setDeliveryFrom] = useState('')
-  const [deliveryTo, setDeliveryTo] = useState('')
-  const [uncheckedOnly, setUncheckedOnly] = useState(false)
+  const [deliveryFrom, setDeliveryFrom] = useState(() => (searchParams.get('delivery') === 'today' ? localDate(0) : ''))
+  const [deliveryTo, setDeliveryTo] = useState(() => (searchParams.get('delivery') === 'today' ? localDate(0) : ''))
+  const [uncheckedOnly, setUncheckedOnly] = useState(() => searchParams.get('unchecked') === '1')
+  const [summary, setSummary] = useState<OrderSummary | null>(null)
+  // 넓은 화면은 상세를 목록 오른쪽 패널로, 좁은 화면은 Sheet 로
+  const wide = useMediaQuery('(min-width: 1280px)')
   const [page, setPage] = useState(0)
 
   const [data, setData] = useState<AdminOrderPage | null>(null)
@@ -185,6 +198,16 @@ function OrdersView() {
       .catch((e) => { if (!cancelled) setLoadError(errorMessage(e, '주문 목록을 불러오지 못했습니다.')) })
     return () => { cancelled = true }
   }, [brandId, status, progress, keyword, tab, channel, deliveryFrom, deliveryTo, uncheckedOnly, page, reloadKey])
+
+  // 요약 카드: 브랜드가 바뀌거나 목록을 다시 읽을 때(저장·확인·재발주 후) 같이 갱신
+  useEffect(() => {
+    if (brandId === null) return
+    let cancelled = false
+    fetchOrderSummary(brandId)
+      .then((result) => { if (!cancelled) setSummary(result) })
+      .catch(() => { if (!cancelled) setSummary(null) })
+    return () => { cancelled = true }
+  }, [brandId, reloadKey])
 
   useEffect(() => {
     if (brandId === null || selectedId === null) return
@@ -282,6 +305,22 @@ function OrdersView() {
     resetView()
   }
 
+  /** 요약 카드: 다른 조건을 비우고 그 카드의 조건만 건다(카드 숫자 = 목록 건수) */
+  function applyCard(card: keyof OrderSummary) {
+    applyFilter(() => {
+      setStatus(card === 'notDispatched' ? 'NOT_DISPATCHED' : 'ALL')
+      setProgress(card === 'attention' ? 'ATTENTION' : 'ALL')
+      setKeywordInput('')
+      setKeyword('')
+      setChannel('ALL')
+      setTab(card === 'todayDelivery' || card === 'notDispatched' ? 'RECEIVED' : 'ALL')
+      const day = card === 'todayDelivery' ? localDate(0) : ''
+      setDeliveryFrom(day)
+      setDeliveryTo(day)
+      setUncheckedOnly(card === 'unchecked')
+    })
+  }
+
   function setDeliveryDay(day: string) {
     applyFilter(() => {
       setDeliveryFrom(day)
@@ -304,254 +343,8 @@ function OrdersView() {
     resetView()
   }
 
-  const items = data?.items ?? []
-  const totalPages = data ? Math.max(1, Math.ceil(data.total / data.size)) : 1
-
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <h1 className="text-xl font-bold">주문 관리</h1>
-          {brandId !== null && <NewOrderDialog brandId={brandId} onSaved={onOrderSaved} />}
-        </div>
-        {brands && brands.length > 0 && (
-          <select
-            aria-label="브랜드 선택"
-            className={SELECT_CLASS}
-            value={brandId ?? ''}
-            onChange={(e) => changeBrand(e.target.value)}
-          >
-            {brands.map((b) => (
-              <option key={b.id} value={b.id}>{b.name}</option>
-            ))}
-          </select>
-        )}
-      </div>
-
-      {brandsError ? (
-        <p className="py-8 text-center text-sm text-red-500">브랜드 목록을 불러오지 못했습니다.</p>
-      ) : brands === null ? (
-        <Skeleton className="h-24 w-full" />
-      ) : brands.length === 0 ? (
-        <Card>
-          <CardContent>
-            <p className="py-8 text-center text-sm text-gray-400">
-              브랜드가 없습니다. 브랜드 관리에서 브랜드를 먼저 만드세요.
-            </p>
-          </CardContent>
-        </Card>
-      ) : (
-        <>
-          <Card>
-            <CardContent className="space-y-3">
-              <div className="flex flex-wrap items-center gap-1 border-b border-gray-100 pb-2" role="tablist" aria-label="주문 상태 탭">
-                {ORDER_TABS.map((t) => (
-                  <button
-                    key={t.value}
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === t.value}
-                    onClick={() => applyFilter(() => setTab(t.value))}
-                    className={`rounded-md px-3 py-1.5 text-sm ${
-                      tab === t.value ? 'bg-gray-900 font-medium text-white' : 'text-gray-600 hover:bg-gray-100'
-                    }`}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-                {data && data.uncheckedCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => applyFilter(() => setUncheckedOnly((v) => !v))}
-                    className={`ml-2 rounded-full px-2.5 py-1 text-xs font-medium ${
-                      uncheckedOnly ? 'bg-amber-500 text-white' : 'bg-amber-100 text-amber-800'
-                    }`}
-                  >
-                    미확인 {data.uncheckedCount}건{uncheckedOnly ? ' · 보는 중' : ''}
-                  </button>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <select
-                  aria-label="접수 경로 필터"
-                  className={SELECT_CLASS}
-                  value={channel}
-                  onChange={(e) => applyFilter(() => setChannel(e.target.value as OrderChannel | 'ALL'))}
-                >
-                  <option value="ALL">전체 경로</option>
-                  {CHANNEL_OPTIONS.map((c) => (
-                    <option key={c} value={c}>{ORDER_CHANNEL_LABEL[c]}</option>
-                  ))}
-                </select>
-                <span className="text-xs text-gray-500">배송일</span>
-                <Button size="sm" variant={deliveryFrom === localDate(0) && deliveryTo === localDate(0) ? 'default' : 'outline'} onClick={() => setDeliveryDay(localDate(0))}>오늘</Button>
-                <Button size="sm" variant={deliveryFrom === localDate(1) && deliveryTo === localDate(1) ? 'default' : 'outline'} onClick={() => setDeliveryDay(localDate(1))}>내일</Button>
-                <input
-                  type="date"
-                  aria-label="배송일 시작"
-                  className={DATE_CLASS}
-                  value={deliveryFrom}
-                  onChange={(e) => applyFilter(() => setDeliveryFrom(e.target.value))}
-                />
-                <span className="text-gray-400">~</span>
-                <input
-                  type="date"
-                  aria-label="배송일 끝"
-                  className={DATE_CLASS}
-                  value={deliveryTo}
-                  onChange={(e) => applyFilter(() => setDeliveryTo(e.target.value))}
-                />
-                {(deliveryFrom || deliveryTo) && (
-                  <Button size="sm" variant="ghost" onClick={() => applyFilter(() => { setDeliveryFrom(''); setDeliveryTo('') })}>
-                    날짜 지우기
-                  </Button>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <select
-                  aria-label="상태 필터"
-                  className={SELECT_CLASS}
-                  value={status}
-                  onChange={(e) => changeStatus(e.target.value as OrderStatusFilter)}
-                >
-                  {ORDER_STATUS_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>{o.label}</option>
-                  ))}
-                </select>
-                <select
-                  aria-label="진행 필터"
-                  className={SELECT_CLASS}
-                  value={progress}
-                  onChange={(e) => changeProgress(e.target.value as OrderProgressFilter)}
-                >
-                  {ORDER_PROGRESS_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>{o.label}</option>
-                  ))}
-                </select>
-                <Input
-                  className="min-w-40 flex-1 sm:max-w-72"
-                  placeholder="주문번호·주문자·받는 분·장소·전화 검색"
-                  aria-label="주문 검색"
-                  value={keywordInput}
-                  onChange={(e) => setKeywordInput(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && submitKeyword()}
-                />
-                <Button size="sm" variant="outline" onClick={submitKeyword}>검색</Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="ml-auto"
-                  onClick={() => { resetView(); setReloadKey((k) => k + 1) }}
-                >
-                  새로고침
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent>
-              {loadError ? (
-                <p className="py-8 text-center text-sm text-red-500">{loadError}</p>
-              ) : data === null ? (
-                <div className="space-y-2">
-                  <Skeleton className="h-10 w-full" />
-                  <Skeleton className="h-10 w-full" />
-                  <Skeleton className="h-10 w-full" />
-                </div>
-              ) : items.length === 0 ? (
-                <p className="py-8 text-center text-sm text-gray-400">
-                  {data.total === 0 && !keyword && status === 'ALL' && tab === 'ALL'
-                    ? '접수된 주문이 없습니다.'
-                    : '조건에 맞는 주문이 없습니다.'}
-                </p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <p className="mb-2 text-sm text-gray-600">
-                    {data.total.toLocaleString('ko-KR')}건 · 합계 <span className="font-semibold">{won(data.totalAmount)}</span>
-                  </p>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>주문번호</TableHead>
-                        <TableHead>상태</TableHead>
-                        <TableHead>접수일시</TableHead>
-                        <TableHead>배송일시</TableHead>
-                        <TableHead>주문자</TableHead>
-                        <TableHead>받는 분</TableHead>
-                        <TableHead>상품</TableHead>
-                        <TableHead>수주사</TableHead>
-                        <TableHead className="text-right">금액</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {items.map((o) => (
-                        <TableRow
-                          key={o.id}
-                          className={`cursor-pointer ${o.unchecked ? 'bg-amber-50 hover:bg-amber-100' : 'hover:bg-gray-50'}`}
-                          tabIndex={0}
-                          onClick={() => openDetail(o.id)}
-                          onKeyDown={(e) => e.key === 'Enter' && openDetail(o.id)}
-                        >
-                          <TableCell className="whitespace-nowrap font-medium">
-                            {o.orderNo}
-                            {o.unchecked && (
-                              <span className="ml-1 rounded bg-amber-500 px-1.5 py-0.5 text-[11px] font-medium text-white">미확인</span>
-                            )}
-                          </TableCell>
-                          <TableCell>
-                            <StatusBadge status={o.status} />
-                            {o.status === 'ORDERED' && <ProgressBadge status={o.onurimStatus} delayed={o.delayed} />}
-                          </TableCell>
-                          <TableCell className="whitespace-nowrap">{dateTime(o.createdAt)}</TableCell>
-                          <TableCell className="whitespace-nowrap">{dateTime(o.deliveryAt)}</TableCell>
-                          <TableCell className="whitespace-nowrap">
-                            {o.ordererName}
-                            {o.channel !== 'AI_FLOWER' && (
-                              <span className="ml-1 text-xs text-gray-400">{ORDER_CHANNEL_LABEL[o.channel]}</span>
-                            )}
-                          </TableCell>
-                          <TableCell className="whitespace-nowrap">{o.receiverName}</TableCell>
-                          <TableCell>{o.itemSummary}</TableCell>
-                          <TableCell className="whitespace-nowrap">
-                            {o.onurimVendorName ?? o.vendorName ?? '-'}
-                            {vendorChanged(o.vendorName, o.onurimVendorName) && (
-                              <span className="ml-1 text-xs text-orange-600">변경</span>
-                            )}
-                          </TableCell>
-                          <TableCell className="whitespace-nowrap text-right">{won(o.totalAmount)}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              )}
-
-              {data && data.total > 0 && (
-                <div className="mt-3 flex items-center justify-between text-xs text-gray-500">
-                  <span>총 {data.total.toLocaleString('ko-KR')}건</span>
-                  <div className="flex items-center gap-2">
-                    <Button size="sm" variant="outline" disabled={page === 0} onClick={() => movePage(-1)}>
-                      이전
-                    </Button>
-                    <span>{page + 1} / {totalPages}</span>
-                    <Button size="sm" variant="outline" disabled={page + 1 >= totalPages} onClick={() => movePage(1)}>
-                      다음
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </>
-      )}
-
-      <Sheet open={selectedId !== null} onOpenChange={(open) => { if (!open) closeDetail() }}>
-        <SheetContent className="overflow-y-auto data-[side=right]:sm:max-w-lg">
-          <SheetHeader>
-            <SheetTitle>주문 상세</SheetTitle>
-          </SheetHeader>
-          <div className="px-4 pb-6">
+  const detailBody = (
+    <>
             {detailError ? (
               <p className="py-8 text-center text-sm text-red-500">{detailError}</p>
             ) : detail === null ? (
@@ -752,6 +545,280 @@ function OrdersView() {
                 </div>
               </div>
             )}
+    </>
+  )
+
+  const items = data?.items ?? []
+  const totalPages = data ? Math.max(1, Math.ceil(data.total / data.size)) : 1
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <h1 className="text-xl font-bold">주문 관리</h1>
+          {brandId !== null && <NewOrderDialog brandId={brandId} onSaved={onOrderSaved} />}
+        </div>
+        {brands && brands.length > 0 && (
+          <select
+            aria-label="브랜드 선택"
+            className={SELECT_CLASS}
+            value={brandId ?? ''}
+            onChange={(e) => changeBrand(e.target.value)}
+          >
+            {brands.map((b) => (
+              <option key={b.id} value={b.id}>{b.name}</option>
+            ))}
+          </select>
+        )}
+      </div>
+
+      {brandsError ? (
+        <p className="py-8 text-center text-sm text-red-500">브랜드 목록을 불러오지 못했습니다.</p>
+      ) : brands === null ? (
+        <Skeleton className="h-24 w-full" />
+      ) : brands.length === 0 ? (
+        <Card>
+          <CardContent>
+            <p className="py-8 text-center text-sm text-gray-400">
+              브랜드가 없습니다. 브랜드 관리에서 브랜드를 먼저 만드세요.
+            </p>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="xl:flex xl:items-start xl:gap-4">
+         <div className="min-w-0 flex-1 space-y-4">
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+            {SUMMARY_CARDS.map((c) => {
+              const n = summary?.[c.key]
+              return (
+                <button
+                  key={c.key}
+                  type="button"
+                  onClick={() => applyCard(c.key)}
+                  className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-left transition-colors hover:bg-gray-50"
+                >
+                  <span className="block text-xs text-gray-500">{c.label}</span>
+                  <span className={`text-xl font-bold ${n ? c.tone : 'text-gray-300'}`}>{n ?? '-'}</span>
+                  <span className="ml-0.5 text-xs text-gray-400">건</span>
+                </button>
+              )
+            })}
+          </div>
+          <Card>
+            <CardContent className="space-y-3">
+              <div className="flex flex-wrap items-center gap-1 border-b border-gray-100 pb-2" role="tablist" aria-label="주문 상태 탭">
+                {ORDER_TABS.map((t) => (
+                  <button
+                    key={t.value}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === t.value}
+                    onClick={() => applyFilter(() => setTab(t.value))}
+                    className={`rounded-md px-3 py-1.5 text-sm ${
+                      tab === t.value ? 'bg-gray-900 font-medium text-white' : 'text-gray-600 hover:bg-gray-100'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="접수 경로 필터"
+                  className={SELECT_CLASS}
+                  value={channel}
+                  onChange={(e) => applyFilter(() => setChannel(e.target.value as OrderChannel | 'ALL'))}
+                >
+                  <option value="ALL">전체 경로</option>
+                  {CHANNEL_OPTIONS.map((c) => (
+                    <option key={c} value={c}>{ORDER_CHANNEL_LABEL[c]}</option>
+                  ))}
+                </select>
+                <span className="text-xs text-gray-500">배송일</span>
+                <Button size="sm" variant={deliveryFrom === localDate(0) && deliveryTo === localDate(0) ? 'default' : 'outline'} onClick={() => setDeliveryDay(localDate(0))}>오늘</Button>
+                <Button size="sm" variant={deliveryFrom === localDate(1) && deliveryTo === localDate(1) ? 'default' : 'outline'} onClick={() => setDeliveryDay(localDate(1))}>내일</Button>
+                <input
+                  type="date"
+                  aria-label="배송일 시작"
+                  className={DATE_CLASS}
+                  value={deliveryFrom}
+                  onChange={(e) => applyFilter(() => setDeliveryFrom(e.target.value))}
+                />
+                <span className="text-gray-400">~</span>
+                <input
+                  type="date"
+                  aria-label="배송일 끝"
+                  className={DATE_CLASS}
+                  value={deliveryTo}
+                  onChange={(e) => applyFilter(() => setDeliveryTo(e.target.value))}
+                />
+                {(deliveryFrom || deliveryTo) && (
+                  <Button size="sm" variant="ghost" onClick={() => applyFilter(() => { setDeliveryFrom(''); setDeliveryTo('') })}>
+                    날짜 지우기
+                  </Button>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="상태 필터"
+                  className={SELECT_CLASS}
+                  value={status}
+                  onChange={(e) => changeStatus(e.target.value as OrderStatusFilter)}
+                >
+                  {ORDER_STATUS_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>{o.label}</option>
+                  ))}
+                </select>
+                <select
+                  aria-label="진행 필터"
+                  className={SELECT_CLASS}
+                  value={progress}
+                  onChange={(e) => changeProgress(e.target.value as OrderProgressFilter)}
+                >
+                  {ORDER_PROGRESS_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>{o.label}</option>
+                  ))}
+                </select>
+                <Input
+                  className="min-w-40 flex-1 sm:max-w-72"
+                  placeholder="주문번호·주문자·받는 분·장소·전화 검색"
+                  aria-label="주문 검색"
+                  value={keywordInput}
+                  onChange={(e) => setKeywordInput(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && submitKeyword()}
+                />
+                <Button size="sm" variant="outline" onClick={submitKeyword}>검색</Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="ml-auto"
+                  onClick={() => { resetView(); setReloadKey((k) => k + 1) }}
+                >
+                  새로고침
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent>
+              {loadError ? (
+                <p className="py-8 text-center text-sm text-red-500">{loadError}</p>
+              ) : data === null ? (
+                <div className="space-y-2">
+                  <Skeleton className="h-10 w-full" />
+                  <Skeleton className="h-10 w-full" />
+                  <Skeleton className="h-10 w-full" />
+                </div>
+              ) : items.length === 0 ? (
+                <p className="py-8 text-center text-sm text-gray-400">
+                  {data.total === 0 && !keyword && status === 'ALL' && tab === 'ALL'
+                    ? '접수된 주문이 없습니다.'
+                    : '조건에 맞는 주문이 없습니다.'}
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <p className="mb-2 text-sm text-gray-600">
+                    {data.total.toLocaleString('ko-KR')}건 · 합계 <span className="font-semibold">{won(data.totalAmount)}</span>
+                  </p>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>주문번호</TableHead>
+                        <TableHead>상태</TableHead>
+                        <TableHead>접수일시</TableHead>
+                        <TableHead>배송일시</TableHead>
+                        <TableHead>주문자</TableHead>
+                        <TableHead>받는 분</TableHead>
+                        <TableHead>상품</TableHead>
+                        <TableHead>수주사</TableHead>
+                        <TableHead className="text-right">금액</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {items.map((o) => (
+                        <TableRow
+                          key={o.id}
+                          className={`cursor-pointer ${
+                            selectedId === o.id ? 'bg-gray-100' : o.unchecked ? 'bg-amber-50 hover:bg-amber-100' : 'hover:bg-gray-50'
+                          }`}
+                          tabIndex={0}
+                          onClick={() => openDetail(o.id)}
+                          onKeyDown={(e) => e.key === 'Enter' && openDetail(o.id)}
+                        >
+                          <TableCell className="whitespace-nowrap font-medium">
+                            {o.orderNo}
+                            {o.unchecked && (
+                              <span className="ml-1 rounded bg-amber-500 px-1.5 py-0.5 text-[11px] font-medium text-white">미확인</span>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            <StatusBadge status={o.status} />
+                            {o.status === 'ORDERED' && <ProgressBadge status={o.onurimStatus} delayed={o.delayed} />}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap">{dateTime(o.createdAt)}</TableCell>
+                          <TableCell className="whitespace-nowrap">{dateTime(o.deliveryAt)}</TableCell>
+                          <TableCell className="whitespace-nowrap">
+                            {o.ordererName}
+                            {o.channel !== 'AI_FLOWER' && (
+                              <span className="ml-1 text-xs text-gray-400">{ORDER_CHANNEL_LABEL[o.channel]}</span>
+                            )}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap">{o.receiverName}</TableCell>
+                          <TableCell>{o.itemSummary}</TableCell>
+                          <TableCell className="whitespace-nowrap">
+                            {o.onurimVendorName ?? o.vendorName ?? '-'}
+                            {vendorChanged(o.vendorName, o.onurimVendorName) && (
+                              <span className="ml-1 text-xs text-orange-600">변경</span>
+                            )}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap text-right">{won(o.totalAmount)}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+
+              {data && data.total > 0 && (
+                <div className="mt-3 flex items-center justify-between text-xs text-gray-500">
+                  <span>총 {data.total.toLocaleString('ko-KR')}건</span>
+                  <div className="flex items-center gap-2">
+                    <Button size="sm" variant="outline" disabled={page === 0} onClick={() => movePage(-1)}>
+                      이전
+                    </Button>
+                    <span>{page + 1} / {totalPages}</span>
+                    <Button size="sm" variant="outline" disabled={page + 1 >= totalPages} onClick={() => movePage(1)}>
+                      다음
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+         </div>
+          {wide && selectedId !== null && (
+            <aside
+              aria-label="주문 상세"
+              className="sticky top-4 max-h-[calc(100vh-2rem)] w-[30rem] shrink-0 overflow-y-auto rounded-lg border border-gray-200 bg-white px-4 pb-6"
+            >
+              <div className="sticky top-0 z-10 -mx-4 mb-2 flex items-center justify-between border-b border-gray-100 bg-white px-4 py-3">
+                <span className="text-sm font-semibold">주문 상세</span>
+                <Button size="sm" variant="ghost" onClick={closeDetail}>닫기</Button>
+              </div>
+              {detailBody}
+            </aside>
+          )}
+        </div>
+      )}
+
+      <Sheet open={selectedId !== null && !wide} onOpenChange={(open) => { if (!open) closeDetail() }}>
+        <SheetContent className="overflow-y-auto data-[side=right]:sm:max-w-lg">
+          <SheetHeader>
+            <SheetTitle>주문 상세</SheetTitle>
+          </SheetHeader>
+          <div className="px-4 pb-6">
+            {detailBody}
           </div>
         </SheetContent>
       </Sheet>

@@ -75,6 +75,14 @@ export interface AdminOrderPage {
   uncheckedCount: number
 }
 
+/** 처리할 주문 요약(#1089). 숫자마다 목록의 같은 조건 */
+export interface OrderSummary {
+  todayDelivery: number
+  unchecked: number
+  notDispatched: number
+  attention: number
+}
+
 /** 상태 탭 = 고객 주문 상태(#1085). ALL 은 전체 */
 export type OrderTab = 'ALL' | CustomerOrderStatus
 

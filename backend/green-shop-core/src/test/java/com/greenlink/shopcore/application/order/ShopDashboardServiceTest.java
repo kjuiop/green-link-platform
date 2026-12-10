@@ -77,6 +77,10 @@ class ShopDashboardServiceTest {
         given(saleSettingRepository.findAllByBrandId(1L)).willReturn(List.of(
             product(60000L, 50000), product(60000L, 60000), product(null, 50000)));
         given(orderRepository.search(1L, by(null, null), 0, 5)).willReturn(new ShopOrderPage(List.of(), 0, 0, 5));
+        given(orderRepository.count(1L, com.greenlink.shopcore.domain.order.model.OrderSummary.todayDeliverySearch(NOW))).willReturn(8L);
+        given(orderRepository.count(1L, com.greenlink.shopcore.domain.order.model.OrderSummary.notDispatchedSearch(NOW))).willReturn(9L);
+        given(orderRepository.count(1L, com.greenlink.shopcore.domain.order.model.OrderSummary.attentionSearch(NOW))).willReturn(6L);
+        given(orderRepository.countUnchecked(1L)).willReturn(2L);
 
         ShopDashboard d = service.summary(ACTOR, 1L);
 
@@ -89,6 +93,7 @@ class ShopDashboardServiceTest {
         assertThat(d.exposedProducts()).isEqualTo(1);
         assertThat(d.reverseMarginProducts()).isEqualTo(1);
         assertThat(d.recentOrders()).isEmpty();
+        assertThat(d.work()).isEqualTo(new com.greenlink.shopcore.domain.order.model.OrderSummary(8, 2, 9, 6));
     }
 
     @Test
