@@ -248,6 +248,7 @@ class ShopSecurityRulesTest {
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderCheckUseCase orderCheckUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderStatusChangeUseCase statusChangeUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderReviseUseCase reviseUseCase;
+    @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderIntakeLookupUseCase intakeLookupUseCase;
 
     MockMvc mvc;
 
@@ -991,6 +992,27 @@ class ShopSecurityRulesTest {
         mvc.perform(post("/api/brands/1/orders/5/check").header("Authorization", brandAdmin()))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.orderNo").value("S-20261202-ABC234"));
+    }
+
+    @Test
+    void 주문_팝업_고객_거래_정보는_인증이_필요하고_최근_판매가를_준다() throws Exception {
+        mvc.perform(get("/api/brands/1/orders/intake/customers/5")).andExpect(status().isUnauthorized());
+        verifyNoInteractions(intakeLookupUseCase);
+        var now = java.time.LocalDateTime.of(2026, 12, 10, 10, 0);
+        when(intakeLookupUseCase.customerContext(any(), eq(1L), eq(5L))).thenReturn(
+            new com.greenlink.shopcore.application.order.dto.IntakeCustomerContext(5L, "BUSINESS", "한빛건설(주)",
+                com.greenlink.shopcore.domain.order.model.PaymentTerms.MONTHLY, "리본 확인",
+                List.of(new com.greenlink.shopcore.application.order.dto.IntakeCustomerContext.RecentOrder(9L,
+                    "S-1", now, now.plusDays(1), "근조 3단", 85000L, "NOT_DISPATCHED", "RECEIVED")),
+                List.of(new com.greenlink.shopcore.domain.order.model.RecentPrices.Price(11L, "근조 3단", null, 85000L,
+                    now, "S-1"))));
+
+        mvc.perform(get("/api/brands/1/orders/intake/customers/5").header("Authorization", brandAdmin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.paymentTerms").value("MONTHLY"))
+            .andExpect(jsonPath("$.recentOrders[0].orderNo").value("S-1"))
+            .andExpect(jsonPath("$.recentPrices[0].saleSettingId").value(11))
+            .andExpect(jsonPath("$.recentPrices[0].unitPrice").value(85000));
     }
 
     @Test

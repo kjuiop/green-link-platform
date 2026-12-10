@@ -2,6 +2,7 @@ import type {
   AdminOrderDetail,
   AdminOrderPage,
   IntakeCustomer,
+  IntakeCustomerContext,
   IntakeProduct,
   OrderChannel,
   OrderProgressFilter,
@@ -109,6 +110,11 @@ export function receiveOrder(brandId: number, body: ReceiveOrderBody, idempotenc
 /** 신규 주문 팝업 고객 검색(#1081) — 이름·전화 2자 이상 */
 export function searchIntakeCustomers(brandId: number, q: string): Promise<IntakeCustomer[]> {
   return apiFetch<IntakeCustomer[]>(`${base(brandId)}/intake/customers?${new URLSearchParams({ q })}`)
+}
+
+/** 신규 주문 팝업에서 고른 고객의 결제조건·메모·최근 주문·상품별 최근 판매가(#1097) */
+export function fetchIntakeCustomerContext(brandId: number, customerId: number): Promise<IntakeCustomerContext> {
+  return apiFetch<IntakeCustomerContext>(`${base(brandId)}/intake/customers/${customerId}`)
 }
 
 /** 신규 주문 팝업 판매 상품 검색(#1081) — 숨긴 상품 포함, 노출 상품 먼저 */
