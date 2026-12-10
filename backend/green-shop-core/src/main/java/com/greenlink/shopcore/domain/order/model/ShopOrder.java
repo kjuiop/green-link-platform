@@ -85,7 +85,7 @@ public class ShopOrder {
             return false;
         }
         checkedAt = now;
-        checkedByName = byName;
+        checkedByName = byName == null || byName.isBlank() ? null : byName.strip();
         return true;
     }
 

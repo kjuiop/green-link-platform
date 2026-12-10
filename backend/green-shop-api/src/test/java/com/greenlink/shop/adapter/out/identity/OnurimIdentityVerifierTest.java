@@ -100,7 +100,7 @@ class OnurimIdentityVerifierTest {
             .andExpect(header("X-Internal-Secret", "s3cret"))
             .andExpect(content().json("{\"adminIds\":[5,6]}"))
             .andRespond(withSuccess(
-                "[{\"adminId\":5,\"loginId\":\"shop01\",\"name\":\"홍길동\",\"companyId\":7,\"companyName\":\"테스트업체\"},"
+                "[{\"adminId\":5,\"loginId\":\"shop01\",\"name\":\" 홍길동\\n\",\"companyId\":7,\"companyName\":\"테스트업체\"},"
                 + "{\"adminId\":6,\"loginId\":\"shop02\",\"name\":\"김철수\",\"companyId\":null,\"companyName\":null}]",
                 MediaType.APPLICATION_JSON));
 

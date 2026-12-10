@@ -73,7 +73,7 @@ class ShopOrderCheckServiceTest {
         given(orderRepository.findByIdAndBrandId(5L, 1L)).willReturn(Optional.of(o));
         given(orderRepository.save(o)).willReturn(o);
         given(identityVerifier.getAccounts(List.of(10L)))
-            .willReturn(List.of(new AccountProfile(10L, "staff", "김직원", "회사", false, true, true)));
+            .willReturn(List.of(new AccountProfile(10L, "staff", "김직원\n", "회사", false, true, true)));
 
         ShopOrder checked = service.check(ACTOR, 1L, 5L);
 
