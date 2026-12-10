@@ -1,13 +1,14 @@
 'use client'
 
-import { useEffect, useImperativeHandle, useMemo, useState, type Ref } from 'react'
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ApiError } from '@/lib/api/client'
-import { fetchOrder, receiveOrder, reviseOrder, searchIntakeCustomers, searchIntakeProducts } from '@/lib/api/orderApi'
+import { fetchIntakeCustomerContext, fetchOrder, receiveOrder, reviseOrder, searchIntakeCustomers, searchIntakeProducts } from '@/lib/api/orderApi'
 import { formatPhone, formatPhoneInput } from '@/lib/phone'
 import {
+  CUSTOMER_ORDER_STATUS_LABEL,
   DUPLICATE_FIELD_LABEL,
   ORDER_CHANNEL_LABEL,
   PAYMENT_TERMS_LABEL,
@@ -16,6 +17,7 @@ import {
   type DuplicateField,
   type EventKind,
   type IntakeCustomer,
+  type IntakeCustomerContext,
   type IntakeProduct,
   type OrderChannel,
   type PaymentTerms,
@@ -23,6 +25,7 @@ import {
 } from '@/types/order'
 
 const won = (n: number) => `${n.toLocaleString('ko-KR')}원`
+const SEGMENT_LABEL: Record<IntakeCustomerContext['segment'], string> = { PERSONAL: '개인', BUSINESS: '기업', FLORIST: '화원' }
 
 /** 직원이 고를 수 있는 접수 경로(AI flower 는 고객이 직접 주문) */
 const CHANNELS: OrderChannel[] = ['PHONE', 'SMS', 'KAKAO', 'SHOP', 'OTHER']
@@ -164,6 +167,10 @@ export function NewOrderDialog({
   const [eventKind, setEventKind] = useState<EventKind>('FUNERAL')
 
   const [customer, setCustomer] = useState<IntakeCustomer | null>(null)
+  /** 고른 고객의 거래 정보(#1097). 늦게 온 응답은 지금 고른 고객 것이 아니면 버린다 */
+  const [context, setContext] = useState<IntakeCustomerContext | null>(null)
+  const [contextOpen, setContextOpen] = useState(false)
+  const contextRequest = useRef(0)
   const [customerQuery, setCustomerQuery] = useState('')
   const [customerResults, setCustomerResults] = useState<IntakeCustomer[] | null>(null)
   const [ordererName, setOrdererName] = useState('')
@@ -241,7 +248,7 @@ export function NewOrderDialog({
     setInvalid(new Set())
     setChannel('PHONE')
     setEventKind('FUNERAL')
-    setCustomer(null)
+    linkCustomer(null)
     setCustomerQuery('')
     setCustomerResults(null)
     setOrdererName('')
@@ -285,7 +292,8 @@ export function NewOrderDialog({
     setChannel(src.intake.channel === 'AI_FLOWER' ? 'PHONE' : src.intake.channel)
     setEventKind(src.eventKind ?? 'OTHER')
     if (src.customerId != null) {
-      setCustomer({ id: src.customerId, name: src.ordererName, phone: digits(src.ordererPhone), type: 'GUEST', lastOrderAt: null, segment: 'PERSONAL', companyName: null })
+      // 수정은 결제조건을 그대로 둔다. 복사는 결제조건을 안 가져오니 고객 기본값으로 채운다
+      linkCustomer({ id: src.customerId, name: src.ordererName, phone: digits(src.ordererPhone), type: 'GUEST', lastOrderAt: null, segment: 'PERSONAL', companyName: null }, !full)
     }
     setOrdererName(src.ordererName)
     setOrdererPhone(formatPhone(src.ordererPhone))
@@ -347,8 +355,37 @@ export function NewOrderDialog({
     setOpen(false)
   }
 
-  function chooseCustomer(c: IntakeCustomer) {
+  /**
+   * 고객 연결을 바꾸고 그 고객의 거래 정보를 불러온다. fillTerms: 결제조건이 비어 있으면 고객 기본값으로.
+   * 핸들러에서만 부른다(이펙트 안 setState 금지).
+   */
+  function linkCustomer(c: IntakeCustomer | null, fillTerms = false) {
     setCustomer(c)
+    setContext(null)
+    setContextOpen(false)
+    const req = ++contextRequest.current
+    if (!c) return
+    fetchIntakeCustomerContext(brandId, c.id)
+      .then((ctx) => {
+        if (contextRequest.current !== req) return
+        setContext(ctx)
+        if (fillTerms && ctx.paymentTerms) setPaymentTerms((cur) => cur || ctx.paymentTerms || '')
+      })
+      .catch(() => { /* 참고 정보라 못 불러와도 접수는 계속 */ })
+  }
+
+  /** 상품 줄과 같은 묶음의 최근 판매가(판매 상품은 판매설정, 직접 입력은 이름+규격) */
+  function recentPriceOf(l: Line) {
+    if (!context) return undefined
+    if (l.saleSettingId != null) return context.recentPrices.find((p) => p.saleSettingId === l.saleSettingId)
+    const name = l.name.trim()
+    if (!name) return undefined
+    const spec = l.spec.trim()
+    return context.recentPrices.find((p) => p.saleSettingId == null && p.name === name && (p.spec ?? '') === spec)
+  }
+
+  function chooseCustomer(c: IntakeCustomer) {
+    linkCustomer(c, !editing)
     setOrdererName(c.name)
     setOrdererPhone(formatPhone(c.phone))
     setCustomerQuery('')
@@ -359,7 +396,7 @@ export function NewOrderDialog({
     const next = formatPhoneInput(v)
     setOrdererPhone(next)
     // 고른 고객과 다른 번호면 고객 연결을 끊는다(다른 사람 주문으로 묶이지 않게)
-    if (customer && digits(next) !== digits(customer.phone)) setCustomer(null)
+    if (customer && digits(next) !== digits(customer.phone)) linkCustomer(null)
   }
 
   function addProduct(p: IntakeProduct) {
@@ -559,6 +596,41 @@ export function NewOrderDialog({
                     </div>
                   )}
                 </div>
+                {context && customer && context.customerId === customer.id && (
+                  <div className="rounded-md bg-gray-50 px-3 py-2 text-xs text-gray-600">
+                    <div className="flex flex-wrap items-center gap-x-1.5">
+                      <span>{SEGMENT_LABEL[context.segment]}</span>
+                      {context.companyName && <span>· {context.companyName}</span>}
+                      {context.paymentTerms && <span>· {PAYMENT_TERMS_LABEL[context.paymentTerms]}</span>}
+                      <span>· 최근 주문 {context.recentOrders.length}건</span>
+                      {(context.recentOrders.length > 0 || context.memo) && (
+                        <button type="button" className="ml-auto text-green-700 hover:underline" onClick={() => setContextOpen((v) => !v)}>
+                          {contextOpen ? '접기' : '펼치기'}
+                        </button>
+                      )}
+                    </div>
+                    {contextOpen && (
+                      <div className="mt-2 space-y-2">
+                        {context.memo && <p className="whitespace-pre-wrap rounded bg-amber-50 px-2 py-1 text-amber-800">메모 · {context.memo}</p>}
+                        {context.recentOrders.length > 0 && (
+                          <ul className="divide-y divide-gray-200">
+                            {context.recentOrders.map((o) => (
+                              <li key={o.id} className="flex items-center justify-between gap-2 py-1">
+                                <span className="min-w-0 truncate">
+                                  {o.createdAt.slice(5, 10)} · {o.itemSummary}
+                                </span>
+                                <span className="shrink-0 text-gray-500">
+                                  {won(o.totalAmount)}
+                                  {o.orderStatus && ` · ${CUSTOMER_ORDER_STATUS_LABEL[o.orderStatus]}`}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
                 <div className="grid gap-2 sm:grid-cols-2">
                   <FieldLabel label="주문자 / 거래처명" required>
                     <Input aria-label="주문자" className={bad('ordererName')} value={ordererName} onChange={(e) => setOrdererName(e.target.value)} />
@@ -655,6 +727,25 @@ export function NewOrderDialog({
                           {won((toNumber(l.unitPrice) ?? 0) * (toNumber(l.quantity) ?? 0))}
                         </span>
                       </div>
+                      {(() => {
+                        const recent = recentPriceOf(l)
+                        if (!recent) return null
+                        const same = toNumber(l.unitPrice) === recent.unitPrice
+                        return (
+                          <div className="mt-1 flex items-center gap-2 text-xs text-gray-500">
+                            <span>최근 {won(recent.unitPrice)} ({recent.orderedAt.slice(5, 10)})</span>
+                            {!same && (
+                              <button
+                                type="button"
+                                className="text-green-700 hover:underline"
+                                onClick={() => updateLine(l.key, { unitPrice: String(recent.unitPrice) })}
+                              >
+                                적용
+                              </button>
+                            )}
+                          </div>
+                        )
+                      })()}
                     </div>
                   ))}
                   <Button

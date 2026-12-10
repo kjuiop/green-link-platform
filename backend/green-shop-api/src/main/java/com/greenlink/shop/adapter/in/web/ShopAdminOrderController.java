@@ -155,6 +155,14 @@ public class ShopAdminOrderController {
         return intakeLookup.customers(principal.toActor(), brandId, q);
     }
 
+    /** 신규 주문 팝업에서 고른 고객의 결제조건·메모·최근 주문·상품별 최근 판매가(#1097) */
+    @GetMapping("/intake/customers/{customerId}")
+    public com.greenlink.shopcore.application.order.dto.IntakeCustomerContext intakeCustomerContext(
+            @PathVariable Long brandId, @PathVariable Long customerId,
+            @AuthenticationPrincipal ShopPrincipal principal) {
+        return intakeLookup.customerContext(principal.toActor(), brandId, customerId);
+    }
+
     /** 신규 주문 팝업 판매 상품 검색(#1081). 숨긴 상품도 포함 */
     @GetMapping("/intake/products")
     public java.util.List<IntakeProductOption> intakeProducts(@PathVariable Long brandId,

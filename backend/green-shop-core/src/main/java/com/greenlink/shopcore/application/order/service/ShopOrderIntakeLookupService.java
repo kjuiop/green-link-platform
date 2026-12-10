@@ -2,10 +2,17 @@ package com.greenlink.shopcore.application.order.service;
 
 import com.greenlink.shopcore.application.brand.usecase.BrandAccessUseCase;
 import com.greenlink.shopcore.application.common.ManagementActor;
+import com.greenlink.shopcore.application.order.dto.IntakeCustomerContext;
 import com.greenlink.shopcore.application.order.dto.IntakeCustomerOption;
 import com.greenlink.shopcore.application.order.dto.IntakeProductOption;
 import com.greenlink.shopcore.application.order.usecase.ShopOrderIntakeLookupUseCase;
+import com.greenlink.shopcore.domain.customer.model.ShopCustomer;
 import com.greenlink.shopcore.domain.customer.port.ShopCustomerRepository;
+import com.greenlink.shopcore.domain.order.model.RecentPrices;
+import com.greenlink.shopcore.domain.order.model.ShopOrder;
+import com.greenlink.shopcore.domain.order.port.ShopOrderRepository;
+import com.greenlink.shopcore.global.exception.ShopBusinessException;
+import com.greenlink.shopcore.global.exception.ShopErrorCode;
 import com.greenlink.shopcore.domain.salesetting.model.BrandSaleSetting;
 import com.greenlink.shopcore.domain.salesetting.port.BrandSaleSettingRepository;
 import org.springframework.stereotype.Service;
@@ -20,16 +27,22 @@ public class ShopOrderIntakeLookupService implements ShopOrderIntakeLookupUseCas
 
     static final int CUSTOMER_LIMIT = 10;
     static final int PRODUCT_LIMIT = 30;
+    static final int RECENT_ORDERS = 10;
+    /** 최근 판매가를 찾는 범위 */
+    static final int PRICE_SCAN_ORDERS = 50;
     private static final int KEYWORD_MIN = 2;
     private static final int KEYWORD_MAX = 50;
 
     private final BrandAccessUseCase brandAccess;
     private final ShopCustomerRepository customerRepository;
     private final BrandSaleSettingRepository saleSettingRepository;
+    private final ShopOrderRepository orderRepository;
 
     public ShopOrderIntakeLookupService(BrandAccessUseCase brandAccess, ShopCustomerRepository customerRepository,
-                                        BrandSaleSettingRepository saleSettingRepository) {
+                                        BrandSaleSettingRepository saleSettingRepository,
+                                        ShopOrderRepository orderRepository) {
         this.brandAccess = brandAccess;
+        this.orderRepository = orderRepository;
         this.customerRepository = customerRepository;
         this.saleSettingRepository = saleSettingRepository;
     }
@@ -64,6 +77,30 @@ public class ShopOrderIntakeLookupService implements ShopOrderIntakeLookupUseCas
             .map(s -> new IntakeProductOption(s.getId(), s.getName(), s.getCategory(), s.getVendorName(),
                 s.getSalePrice(), s.getOnurimPrice(), s.isDisplayYn()))
             .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public IntakeCustomerContext customerContext(ManagementActor actor, Long brandId, Long customerId) {
+        requireAccess(actor, brandId);
+        ShopCustomer c = customerRepository.findByIdAndBrandId(customerId, brandId)
+            .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.CUSTOMER_NOT_FOUND));
+        List<ShopOrder> orders = orderRepository.findRecentByCustomer(brandId, customerId, PRICE_SCAN_ORDERS);
+        List<IntakeCustomerContext.RecentOrder> recent = orders.stream().limit(RECENT_ORDERS)
+            .map(o -> new IntakeCustomerContext.RecentOrder(o.getId(), o.getOrderNo(), o.getCreatedAt(),
+                o.getDetails().deliveryAt(), itemSummary(o), o.getTotalAmount(), o.getStatus().name(),
+                o.getOrderStatus() == null ? null : o.getOrderStatus().name()))
+            .toList();
+        return new IntakeCustomerContext(c.getId(), c.getProfile().segment().name(), c.getProfile().companyName(),
+            c.getProfile().paymentTerms(), c.getMemo(), recent, RecentPrices.of(orders));
+    }
+
+    private static String itemSummary(ShopOrder o) {
+        if (o.getItems().isEmpty()) {
+            return "";
+        }
+        String first = o.getItems().get(0).getName();
+        return o.getItems().size() == 1 ? first : first + " 외 " + (o.getItems().size() - 1) + "건";
     }
 
     private void requireAccess(ManagementActor actor, Long brandId) {

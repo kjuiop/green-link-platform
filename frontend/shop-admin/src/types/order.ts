@@ -282,6 +282,35 @@ export interface ReceiveOrderBody {
   duplicateAcknowledged: boolean
 }
 
+/** 주문 팝업에서 고른 고객의 거래 정보(#1097). recentPrices 는 참고값 — 단가를 자동으로 바꾸지 않는다 */
+export interface IntakeCustomerContext {
+  customerId: number
+  segment: 'PERSONAL' | 'BUSINESS' | 'FLORIST'
+  companyName: string | null
+  paymentTerms: PaymentTerms | null
+  memo: string | null
+  /** 상태와 관계없이 최근 10건 */
+  recentOrders: {
+    id: number
+    orderNo: string
+    createdAt: string
+    deliveryAt: string | null
+    itemSummary: string
+    totalAmount: number
+    status: string
+    orderStatus: CustomerOrderStatus | null
+  }[]
+  /** 결제대기·만료·취소 제외. 판매 상품은 saleSettingId, 직접 입력은 이름+규격 기준 가장 최근 단가 */
+  recentPrices: {
+    saleSettingId: number | null
+    name: string
+    spec: string | null
+    unitPrice: number
+    orderedAt: string
+    orderNo: string
+  }[]
+}
+
 export interface IntakeCustomer {
   id: number
   name: string

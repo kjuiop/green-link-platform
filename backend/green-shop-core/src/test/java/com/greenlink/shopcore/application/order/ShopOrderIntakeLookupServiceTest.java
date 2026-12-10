@@ -42,11 +42,13 @@ class ShopOrderIntakeLookupServiceTest {
     @Mock BrandAccessUseCase brandAccess;
     @Mock ShopCustomerRepository customerRepository;
     @Mock BrandSaleSettingRepository saleSettingRepository;
+    @Mock com.greenlink.shopcore.domain.order.port.ShopOrderRepository orderRepository;
     ShopOrderIntakeLookupService service;
 
     @BeforeEach
     void setUp() {
-        service = new ShopOrderIntakeLookupService(brandAccess, customerRepository, saleSettingRepository);
+        service = new ShopOrderIntakeLookupService(brandAccess, customerRepository, saleSettingRepository,
+            orderRepository);
     }
 
     private static BrandSaleSetting setting(long id, String name, String category, String vendor, boolean displayed,
@@ -103,5 +105,63 @@ class ShopOrderIntakeLookupServiceTest {
         assertThatThrownBy(() -> service.products(BRAND_ADMIN, 2L, "근조")).isInstanceOf(ShopBusinessException.class);
         verify(customerRepository, never()).search(anyLong(), any(), any(), any(), anyInt(), anyInt());
         verify(saleSettingRepository, never()).findAllByBrandId(any());
+    }
+
+    // ---- 고객 거래 정보(#1097) ----
+
+    private static com.greenlink.shopcore.domain.order.model.ShopOrder order(long id, int items) {
+        var o = org.mockito.Mockito.mock(com.greenlink.shopcore.domain.order.model.ShopOrder.class,
+            org.mockito.Mockito.withSettings().strictness(org.mockito.quality.Strictness.LENIENT));
+        given(o.getId()).willReturn(id);
+        given(o.getOrderNo()).willReturn("S-" + id);
+        given(o.getCreatedAt()).willReturn(NOW.minusDays(id));
+        given(o.getStatus()).willReturn(com.greenlink.shopcore.domain.order.model.ShopOrderStatus.NOT_DISPATCHED);
+        given(o.getOrderStatus()).willReturn(com.greenlink.shopcore.domain.order.model.ShopCustomerOrderStatus.RECEIVED);
+        given(o.getTotalAmount()).willReturn(70000L * items);
+        var details = org.mockito.Mockito.mock(com.greenlink.shopcore.domain.order.model.ShopOrderDetails.class);
+        given(o.getDetails()).willReturn(details);
+        given(o.getItems()).willReturn(IntStream.range(0, items)
+            .mapToObj(i -> com.greenlink.shopcore.domain.order.model.ShopOrderItem.direct("근조 " + i, null, 1, 70000L))
+            .toList());
+        return o;
+    }
+
+    @Test
+    void 고객_거래_정보는_결제조건_메모_최근_10건과_최근_판매가를_준다() {
+        ShopCustomer c = ShopCustomer.restore(5L, 1L, 7L, "025551234", "한빛건설",
+                com.greenlink.shopcore.domain.customer.model.ShopCustomerType.GUEST, "리본 확인", null, null, null, NOW, NOW)
+            .withProfile(new com.greenlink.shopcore.domain.customer.model.CustomerProfile(
+                com.greenlink.shopcore.domain.customer.model.ShopCustomerSegment.BUSINESS, "한빛건설(주)", null, null,
+                null, com.greenlink.shopcore.domain.order.model.PaymentTerms.MONTHLY), 9L, null, NOW);
+        given(customerRepository.findByIdAndBrandId(5L, 1L)).willReturn(java.util.Optional.of(c));
+        List<com.greenlink.shopcore.domain.order.model.ShopOrder> orders = new java.util.ArrayList<>();
+        orders.add(order(1L, 2));
+        for (long i = 2; i <= 12; i++) orders.add(order(i, 1));
+        given(orderRepository.findRecentByCustomer(1L, 5L, 50)).willReturn(orders);
+
+        var ctx = service.customerContext(BRAND_ADMIN, 1L, 5L);
+
+        assertThat(ctx.segment()).isEqualTo("BUSINESS");
+        assertThat(ctx.companyName()).isEqualTo("한빛건설(주)");
+        assertThat(ctx.paymentTerms()).isEqualTo(com.greenlink.shopcore.domain.order.model.PaymentTerms.MONTHLY);
+        assertThat(ctx.memo()).isEqualTo("리본 확인");
+        assertThat(ctx.recentOrders()).hasSize(10);
+        assertThat(ctx.recentOrders().get(0).itemSummary()).isEqualTo("근조 0 외 1건");
+        assertThat(ctx.recentOrders().get(0).orderStatus()).isEqualTo("RECEIVED");
+        assertThat(ctx.recentPrices()).extracting(p -> p.name()).containsExactly("근조 0", "근조 1");
+        verify(brandAccess).requireAccess(11L, ShopRole.BRAND_ADMIN, 7L, 1L);
+    }
+
+    @Test
+    void 다른_브랜드_고객이거나_브랜드_권한이_없으면_거부한다() {
+        given(customerRepository.findByIdAndBrandId(5L, 1L)).willReturn(java.util.Optional.empty());
+        assertThatThrownBy(() -> service.customerContext(BRAND_ADMIN, 1L, 5L))
+            .isInstanceOfSatisfying(ShopBusinessException.class,
+                e -> assertThat(e.getErrorCode()).isEqualTo(ShopErrorCode.CUSTOMER_NOT_FOUND));
+
+        ShopBusinessException denied = new ShopBusinessException(ShopErrorCode.ACCESS_MANAGE_FORBIDDEN);
+        willThrow(denied).given(brandAccess).requireAccess(11L, ShopRole.BRAND_ADMIN, 7L, 2L);
+        assertThatThrownBy(() -> service.customerContext(BRAND_ADMIN, 2L, 5L)).isSameAs(denied);
+        verify(orderRepository, never()).findRecentByCustomer(anyLong(), anyLong(), anyInt());
     }
 }
