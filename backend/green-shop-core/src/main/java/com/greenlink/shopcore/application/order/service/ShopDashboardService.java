@@ -57,7 +57,8 @@ public class ShopDashboardService implements ShopDashboardUseCase {
             count(brandId, null, ShopOrderProgressFilter.PREPARING, now),
             settings.stream().filter(BrandSaleSetting::isExposedToCustomer).count(),
             settings.stream().filter(BrandSaleSetting::isReverseMargin).count(),
-            orderRepository.search(brandId, new ShopOrderSearch(null, null, null, now), 0, RECENT_SIZE).items());
+            orderRepository.search(brandId, new ShopOrderSearch(null, null, null, now), 0, RECENT_SIZE).items(),
+            OrderSummaryCounter.count(orderRepository, brandId, now));
     }
 
     private long count(Long brandId, ShopOrderStatus status, ShopOrderProgressFilter progress, LocalDateTime now) {

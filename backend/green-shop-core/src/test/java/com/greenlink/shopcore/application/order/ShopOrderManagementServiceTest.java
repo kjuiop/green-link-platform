@@ -91,6 +91,29 @@ class ShopOrderManagementServiceTest {
     }
 
     @Test
+    void 요약은_목록과_같은_조건으로_센다() {
+        java.time.LocalDate today = NOW.toLocalDate();
+        given(orderRepository.count(1L, new ShopOrderSearch(null, null, null, NOW, ShopCustomerOrderStatus.RECEIVED, null,
+            today, today, false, ShopOrderSort.RECENT))).willReturn(3L);
+        given(orderRepository.count(1L, new ShopOrderSearch(ShopOrderStatus.NOT_DISPATCHED, null, null, NOW,
+            ShopCustomerOrderStatus.RECEIVED, null, null, null, false, ShopOrderSort.RECENT))).willReturn(5L);
+        given(orderRepository.count(1L, new ShopOrderSearch(null, ShopOrderProgressFilter.ATTENTION, null, NOW))).willReturn(2L);
+        given(orderRepository.countUnchecked(1L)).willReturn(1L);
+
+        assertThat(service.summary(ACTOR, 1L))
+            .isEqualTo(new com.greenlink.shopcore.domain.order.model.OrderSummary(3, 1, 5, 2));
+        verify(brandAccess).requireAccess(6L, ShopRole.BRAND_ADMIN, 7L, 1L);
+    }
+
+    @Test
+    void 접근할_수_없는_브랜드면_요약도_세지_않는다() {
+        willThrow(new ShopBusinessException(ShopErrorCode.BRAND_ACCESS_DENIED))
+            .given(brandAccess).requireAccess(6L, ShopRole.BRAND_ADMIN, 7L, 2L);
+        assertThatThrownBy(() -> service.summary(ACTOR, 2L)).isInstanceOf(ShopBusinessException.class);
+        verifyNoInteractions(orderRepository);
+    }
+
+    @Test
     void 접수_보류_탭은_배송_가까운_순_나머지는_최신_접수순으로_조회한다() {
         given(orderRepository.search(any(), any(), anyInt(), anyInt())).willReturn(new ShopOrderPage(List.of(), 0, 0, 20));
         java.time.LocalDate d1 = java.time.LocalDate.of(2026, 12, 10);

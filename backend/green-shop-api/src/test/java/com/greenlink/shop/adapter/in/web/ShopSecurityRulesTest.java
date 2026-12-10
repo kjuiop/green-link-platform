@@ -931,7 +931,8 @@ class ShopSecurityRulesTest {
     @Test
     void 대시보드는_인증_필요하고_확인_필요_합계와_최근_주문을_연락처_없이_준다() throws Exception {
         when(dashboardUseCase.summary(any(), eq(1L))).thenReturn(new com.greenlink.shopcore.domain.order.model.ShopDashboard(
-            3, 180000, 1, 2, 4, 5, 6, 7, 8, 1, List.of(order())));
+            3, 180000, 1, 2, 4, 5, 6, 7, 8, 1, List.of(order()),
+            new com.greenlink.shopcore.domain.order.model.OrderSummary(2, 1, 4, 7)));
 
         mvc.perform(get("/api/brands/1/dashboard")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/brands/1/dashboard").header("Authorization", limited())).andExpect(status().isForbidden());
@@ -940,7 +941,24 @@ class ShopSecurityRulesTest {
             .andExpect(jsonPath("$.todayOrders").value(3))
             .andExpect(jsonPath("$.attention").value(7))
             .andExpect(jsonPath("$.recentOrders[0].orderNo").value("S-20261202-ABC234"))
-            .andExpect(jsonPath("$.recentOrders[0].ordererPhone").doesNotExist());
+            .andExpect(jsonPath("$.recentOrders[0].ordererPhone").doesNotExist())
+            .andExpect(jsonPath("$.todayDelivery").value(2))
+            .andExpect(jsonPath("$.unchecked").value(1))
+            .andExpect(jsonPath("$.notDispatched").value(4));
+    }
+
+    @Test
+    void 주문_요약은_인증이_필요하고_주문_관리_권한으로_본다() throws Exception {
+        when(orderManagementUseCase.summary(any(), eq(1L)))
+            .thenReturn(new com.greenlink.shopcore.domain.order.model.OrderSummary(2, 1, 4, 3));
+
+        mvc.perform(get("/api/brands/1/orders/summary")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/brands/1/orders/summary").header("Authorization", brandAdmin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.todayDelivery").value(2))
+            .andExpect(jsonPath("$.unchecked").value(1))
+            .andExpect(jsonPath("$.notDispatched").value(4))
+            .andExpect(jsonPath("$.attention").value(3));
     }
 
     @Test

@@ -6,6 +6,7 @@ import type {
   OrderChannel,
   OrderProgressFilter,
   OrderStatusFilter,
+  OrderSummary,
   OrderTab,
   ReceiveOrderBody,
   VendorCandidate,
@@ -39,6 +40,11 @@ export function fetchOrders(brandId: number, q: OrderQuery): Promise<AdminOrderP
   if (q.deliveryTo) params.set('deliveryTo', q.deliveryTo)
   if (q.uncheckedOnly) params.set('uncheckedOnly', 'true')
   return apiFetch<AdminOrderPage>(`${base(brandId)}?${params}`)
+}
+
+/** 주문 관리 요약 카드(#1089) */
+export function fetchOrderSummary(brandId: number): Promise<OrderSummary> {
+  return apiFetch<OrderSummary>(`${base(brandId)}/summary`)
 }
 
 /** 미확인 주문 확인(#1085). 이미 확인된 주문이면 그대로 돌려준다 */

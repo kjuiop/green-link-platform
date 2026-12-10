@@ -83,6 +83,13 @@ public class ShopAdminOrderController {
         return AdminOrderListResponse.from(managementUseCase.list(principal.toActor(), brandId, query, page, size), now());
     }
 
+    /** 주문 관리 요약 카드(#1089): 오늘 배송·미확인·미발주·온우림 확인 필요 */
+    @GetMapping("/summary")
+    public com.greenlink.shopcore.domain.order.model.OrderSummary summary(@PathVariable Long brandId,
+                                                                         @AuthenticationPrincipal ShopPrincipal principal) {
+        return managementUseCase.summary(principal.toActor(), brandId);
+    }
+
     /** 미확인 주문 확인(#1085). 이미 확인된 주문이면 그대로 돌려준다 */
     @PostMapping("/{orderId}/check")
     public AdminOrderDetailResponse check(@PathVariable Long brandId, @PathVariable Long orderId,
