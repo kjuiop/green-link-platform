@@ -119,7 +119,7 @@ public class ShopOrderDispatchService implements ShopOrderDispatchUseCase {
             throw translate(order, e);
         }
         log.info("shop.order.dispatch.ok orderNo={} onurimOrderNumber={}", order.getOrderNo(), placed.orderNumber());
-        return writer.recordDispatched(brandId, orderId, mapped, placed.orderId(), placed.orderNumber(), vendorName,
+        return writer.recordDispatched(brandId, orderId, order.getVersion(), mapped, placed.orderId(), placed.orderNumber(), vendorName,
                 LocalDateTime.now(clock))
             .orElseGet(() -> orderRepository.findByIdAndBrandId(orderId, brandId).orElse(order));
     }

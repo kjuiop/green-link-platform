@@ -264,6 +264,22 @@ class ShopOrderDispatchServiceTest {
     }
 
     @Test
+    void 발주_중_다른_관리자가_수정했으면_기록하되_감사_로그에_남긴다() {
+        ShopOrder revised = staffOrder(details("서울", "종로구"), ShopCustomerOrderStatus.RECEIVED);
+        ShopOrder revisedV4 = ShopOrder.restore(5L, 4L, ORDER_NO, 1L, 7L, ShopOrderStatus.NOT_DISPATCHED,
+            revised.getDetails(), revised.getTotalAmount(), null, revised.getCreatedAt(), revised.getItems())
+            .withIntake(revised.getIntake(), ShopCustomerOrderStatus.RECEIVED, NOW, "직원");
+        given(orderRepository.findByIdAndBrandId(5L, 1L)).willReturn(Optional.of(order), Optional.of(revisedV4));
+
+        ShopOrder result = service.dispatch(PARTNER, 1L, 5L, command(3L, 3L, 41L, 42L));
+
+        assertThat(result.getStatus()).isEqualTo(ShopOrderStatus.ORDERED);
+        ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
+        verify(audit).record(entry.capture());
+        assertThat(entry.getValue().summary()).contains("발주 중 수정됨");
+    }
+
+    @Test
     void 그사이_다른_요청이_먼저_기록했으면_그_결과를_돌려준다() {
         ShopOrder already = staffOrder(details("서울", "종로구"), ShopCustomerOrderStatus.RECEIVED);
         already.markDispatched(already.getItems().stream().map(i -> i.dispatchAs(P41)).toList(), 500L, "DF-500",
