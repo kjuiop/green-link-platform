@@ -33,7 +33,7 @@ public class ShopOrderCheckWriter {
         }
         ShopOrder saved = orderRepository.save(order);
         audit.record(AuditEntry.of(AuditAction.ORDER_CHECK, null, brandId, "ORDER", saved.getId(),
-            saved.getOrderNo() + (byName == null ? "" : " · " + byName)));
+            saved.getOrderNo() + (saved.getCheckedByName() == null ? "" : " · " + saved.getCheckedByName())));
         return saved;
     }
 }
