@@ -15,6 +15,7 @@ import com.greenlink.shopcore.domain.order.model.ShopOrder;
 import com.greenlink.shopcore.domain.order.model.ShopOrderIntake;
 import com.greenlink.shopcore.domain.order.model.ShopOrderItem;
 import com.greenlink.shopcore.domain.order.port.ShopOrderRepository;
+import com.greenlink.shopcore.domain.ownproduct.port.OwnProductRepository;
 import com.greenlink.shopcore.domain.salesetting.port.BrandSaleSettingRepository;
 import com.greenlink.shopcore.global.exception.ShopBusinessException;
 import com.greenlink.shopcore.global.exception.ShopErrorCode;
@@ -47,19 +48,21 @@ public class ShopOrderIntakeWriter {
 
     public ShopOrderIntakeWriter(ShopOrderRepository orderRepository, BrandSaleSettingRepository saleSettingRepository,
                                  ShopCustomerRepository customerRepository, ShopCustomerRegistry customerRegistry,
-                                 OrderNoGenerator orderNoGenerator, AuditRecorder audit) {
+                                 OrderNoGenerator orderNoGenerator, AuditRecorder audit,
+                                 OwnProductRepository ownProductRepository) {
         this.orderRepository = orderRepository;
         this.saleSettingRepository = saleSettingRepository;
         this.customerRepository = customerRepository;
         this.customerRegistry = customerRegistry;
         this.orderNoGenerator = orderNoGenerator;
         this.audit = audit;
-        this.support = new OrderWriteSupport(saleSettingRepository, customerRepository, customerRegistry);
+        this.support = new OrderWriteSupport(saleSettingRepository, customerRepository, customerRegistry,
+            ownProductRepository);
     }
 
     @Transactional
     public ShopOrder write(ShopBrand brand, ReceiveOrderCommand command, ShopOrderIntake intake, LocalDateTime now) {
-        List<ShopOrderItem> items = support.buildItems(brand.getId(), command.items());
+        List<ShopOrderItem> items = support.buildItems(brand.getId(), command.items(), java.util.Set.of());
         ShopCustomer chosen = command.customerId() == null ? null
             : customerRepository.findByIdAndBrandId(command.customerId(), brand.getId())
                 .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.CUSTOMER_NOT_FOUND));

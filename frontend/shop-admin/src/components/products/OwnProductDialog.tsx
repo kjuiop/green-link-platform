@@ -1,0 +1,163 @@
+'use client'
+
+import { useState } from 'react'
+import { Dialog } from '@base-ui/react/dialog'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { ApiError } from '@/lib/api/client'
+import { createOwnProduct, updateOwnProduct } from '@/lib/api/ownProductApi'
+import {
+  OWN_PRODUCT_CATEGORIES,
+  OWN_PRODUCT_MAX,
+  type OwnProduct,
+  type OwnProductCategory,
+  type OwnProductInput,
+} from '@/types/ownProduct'
+
+const SELECT_CLASS = 'h-8 w-full rounded-md border border-gray-200 bg-white px-2 text-sm'
+
+function initial(product: OwnProduct | null): OwnProductInput {
+  if (!product) {
+    return { code: '', name: '', category: 'FUNERAL_WREATH', spec: '', salePrice: null, cost: null, memo: '' }
+  }
+  return {
+    code: product.code ?? '',
+    name: product.name,
+    category: product.category,
+    spec: product.spec ?? '',
+    salePrice: product.salePrice,
+    cost: product.cost,
+    memo: product.memo ?? '',
+  }
+}
+
+/** 숫자만 남겨 금액으로. 비우면 null */
+function toPrice(v: string): number | null {
+  const d = v.replace(/\D/g, '')
+  return d === '' ? null : Number(d)
+}
+
+function priceText(v: number | null): string {
+  return v === null ? '' : v.toLocaleString('ko-KR')
+}
+
+/** 입력 오류 문구(없으면 null). 서버도 같은 규칙으로 다시 검사한다 */
+function validate(f: OwnProductInput): string | null {
+  if (!f.name.trim() || f.name.trim().length > OWN_PRODUCT_MAX.name) return '상품명을 1~100자로 입력해 주세요.'
+  if (f.code.trim().length > OWN_PRODUCT_MAX.code) return '상품코드는 30자까지예요.'
+  if (f.spec.trim().length > OWN_PRODUCT_MAX.spec) return '규격은 50자까지예요.'
+  if (f.memo.trim().length > OWN_PRODUCT_MAX.memo) return '메모는 500자까지예요.'
+  if (f.salePrice === null) return '판매가를 입력해 주세요.'
+  if (f.salePrice > OWN_PRODUCT_MAX.price || (f.cost !== null && f.cost > OWN_PRODUCT_MAX.price)) {
+    return '금액은 1억원까지예요.'
+  }
+  return null
+}
+
+interface Props {
+  brandId: number
+  /** null 이면 등록, 있으면 그 상품 수정 */
+  product: OwnProduct | null
+  onClose: () => void
+  onSaved: (saved: OwnProduct) => void
+}
+
+/** 자체 상품 등록·수정(#1099). 열 때마다 새로 마운트해 초기값을 잡는다(부모가 key 로). */
+export function OwnProductDialog({ brandId, product, onClose, onSaved }: Props) {
+  const creating = product === null
+  const [form, setForm] = useState<OwnProductInput>(() => initial(product))
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  function set<K extends keyof OwnProductInput>(key: K, value: OwnProductInput[K]) {
+    setForm((f) => ({ ...f, [key]: value }))
+    setError('')
+  }
+
+  async function submit() {
+    if (saving) return
+    const problem = validate(form)
+    if (problem) {
+      setError(problem)
+      return
+    }
+    setSaving(true)
+    setError('')
+    try {
+      const saved = creating ? await createOwnProduct(brandId, form) : await updateOwnProduct(brandId, product.id, form)
+      onSaved(saved)
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'SHOP_PRODUCT_003') {
+        setError('이미 쓰고 있는 상품코드예요. 다른 코드를 넣거나 비워 두세요.')
+      } else {
+        setError(e instanceof Error ? e.message : '저장하지 못했습니다.')
+      }
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Dialog.Root open onOpenChange={(next) => { if (!next) onClose() }}>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="fixed inset-0 z-[60] bg-black/30" />
+        <Dialog.Popup className="fixed inset-0 z-[60] flex flex-col bg-white shadow-xl sm:inset-auto sm:top-1/2 sm:left-1/2 sm:max-h-[92vh] sm:w-[calc(100%-2rem)] sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-lg">
+          <div className="border-b border-gray-100 px-4 py-3">
+            <Dialog.Title className="text-base font-semibold">{creating ? '자체 상품 등록' : `자체 상품 수정 · ${product.name}`}</Dialog.Title>
+            <Dialog.Description className="text-xs text-gray-400">
+              주문에는 접수할 때의 상품명·규격·단가가 남아요. 바꿔도 지난 주문은 그대로예요.
+            </Dialog.Description>
+          </div>
+
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3 text-sm">
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-gray-600">상품명*</span>
+              <Input aria-label="상품명" value={form.name} onChange={(e) => set('name', e.target.value)} />
+            </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-gray-600">카테고리*</span>
+                <select aria-label="카테고리" className={SELECT_CLASS} value={form.category}
+                  onChange={(e) => set('category', e.target.value as OwnProductCategory)}>
+                  {OWN_PRODUCT_CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                </select>
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-gray-600">규격</span>
+                <Input aria-label="규격" placeholder="대·특대·3단 등" value={form.spec} onChange={(e) => set('spec', e.target.value)} />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-gray-600">판매가*</span>
+                <Input aria-label="판매가" inputMode="numeric" placeholder="0" value={priceText(form.salePrice)}
+                  onChange={(e) => set('salePrice', toPrice(e.target.value))} />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-gray-600">원가</span>
+                <Input aria-label="원가" inputMode="numeric" placeholder="선택" value={priceText(form.cost)}
+                  onChange={(e) => set('cost', toPrice(e.target.value))} />
+              </label>
+              <label className="block space-y-1 sm:col-span-2">
+                <span className="text-xs font-medium text-gray-600">상품코드</span>
+                <Input aria-label="상품코드" placeholder="선택 · 브랜드 안에서 겹치지 않게" value={form.code}
+                  onChange={(e) => set('code', e.target.value)} />
+              </label>
+              <label className="block space-y-1 sm:col-span-2">
+                <span className="text-xs font-medium text-gray-600">메모</span>
+                <textarea aria-label="메모" rows={3} className="w-full rounded-md border border-gray-200 px-2 py-1.5 text-sm"
+                  value={form.memo} onChange={(e) => set('memo', e.target.value)} />
+              </label>
+            </div>
+            {error && <p className="text-sm text-red-600">{error}</p>}
+          </div>
+
+          <div className="flex justify-end gap-2 border-t border-gray-100 px-4 py-3">
+            <Button size="sm" variant="outline" onClick={onClose}>닫기</Button>
+            <Button size="sm" disabled={saving} onClick={submit}>
+              {saving ? '저장 중…' : creating ? '등록' : '저장'}
+            </Button>
+          </div>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}

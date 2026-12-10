@@ -43,12 +43,13 @@ class ShopOrderIntakeLookupServiceTest {
     @Mock ShopCustomerRepository customerRepository;
     @Mock BrandSaleSettingRepository saleSettingRepository;
     @Mock com.greenlink.shopcore.domain.order.port.ShopOrderRepository orderRepository;
+    @Mock com.greenlink.shopcore.domain.ownproduct.port.OwnProductRepository ownProductRepository;
     ShopOrderIntakeLookupService service;
 
     @BeforeEach
     void setUp() {
         service = new ShopOrderIntakeLookupService(brandAccess, customerRepository, saleSettingRepository,
-            orderRepository);
+            orderRepository, ownProductRepository);
     }
 
     private static BrandSaleSetting setting(long id, String name, String category, String vendor, boolean displayed,
@@ -163,5 +164,24 @@ class ShopOrderIntakeLookupServiceTest {
         willThrow(denied).given(brandAccess).requireAccess(11L, ShopRole.BRAND_ADMIN, 7L, 2L);
         assertThatThrownBy(() -> service.customerContext(BRAND_ADMIN, 2L, 5L)).isSameAs(denied);
         verify(orderRepository, never()).findRecentByCustomer(anyLong(), anyLong(), anyInt());
+    }
+
+    @Test
+    void 자체_상품은_사용_중인_것만_검색어로_찾아_최대_30개() {
+        var p = com.greenlink.shopcore.domain.ownproduct.model.OwnProduct.restore(9L, 1L, "W-01", "자체 근조 3단",
+            com.greenlink.shopcore.domain.ownproduct.model.OwnProductCategory.FUNERAL_WREATH, "특대", 120000L, 80000L,
+            null, true, NOW, NOW, null);
+        given(ownProductRepository.search(1L,
+            new com.greenlink.shopcore.domain.ownproduct.model.OwnProductFilter(null, null, true, "근조"), 0, 30))
+            .willReturn(new com.greenlink.shopcore.domain.ownproduct.model.OwnProductPage(List.of(p), 1, 0, 30));
+        given(ownProductRepository.search(1L,
+            new com.greenlink.shopcore.domain.ownproduct.model.OwnProductFilter(null, null, true, null), 0, 30))
+            .willReturn(new com.greenlink.shopcore.domain.ownproduct.model.OwnProductPage(List.of(), 0, 0, 30));
+
+        assertThat(service.ownProducts(BRAND_ADMIN, 1L, " 근조 ")).containsExactly(
+            new com.greenlink.shopcore.application.order.dto.IntakeOwnProductOption(9L, "W-01", "자체 근조 3단", "근조화환",
+                "특대", 120000L));
+        assertThat(service.ownProducts(BRAND_ADMIN, 1L, null)).isEmpty();
+        verify(brandAccess, org.mockito.Mockito.times(2)).requireAccess(11L, ShopRole.BRAND_ADMIN, 7L, 1L);
     }
 }

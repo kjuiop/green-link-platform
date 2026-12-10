@@ -4,6 +4,7 @@ import com.greenlink.shopcore.application.brand.usecase.BrandAccessUseCase;
 import com.greenlink.shopcore.application.common.ManagementActor;
 import com.greenlink.shopcore.application.order.dto.IntakeCustomerContext;
 import com.greenlink.shopcore.application.order.dto.IntakeCustomerOption;
+import com.greenlink.shopcore.application.order.dto.IntakeOwnProductOption;
 import com.greenlink.shopcore.application.order.dto.IntakeProductOption;
 import com.greenlink.shopcore.application.order.usecase.ShopOrderIntakeLookupUseCase;
 import com.greenlink.shopcore.domain.customer.model.ShopCustomer;
@@ -11,6 +12,8 @@ import com.greenlink.shopcore.domain.customer.port.ShopCustomerRepository;
 import com.greenlink.shopcore.domain.order.model.RecentPrices;
 import com.greenlink.shopcore.domain.order.model.ShopOrder;
 import com.greenlink.shopcore.domain.order.port.ShopOrderRepository;
+import com.greenlink.shopcore.domain.ownproduct.model.OwnProductFilter;
+import com.greenlink.shopcore.domain.ownproduct.port.OwnProductRepository;
 import com.greenlink.shopcore.global.exception.ShopBusinessException;
 import com.greenlink.shopcore.global.exception.ShopErrorCode;
 import com.greenlink.shopcore.domain.salesetting.model.BrandSaleSetting;
@@ -37,11 +40,14 @@ public class ShopOrderIntakeLookupService implements ShopOrderIntakeLookupUseCas
     private final ShopCustomerRepository customerRepository;
     private final BrandSaleSettingRepository saleSettingRepository;
     private final ShopOrderRepository orderRepository;
+    private final OwnProductRepository ownProductRepository;
 
     public ShopOrderIntakeLookupService(BrandAccessUseCase brandAccess, ShopCustomerRepository customerRepository,
                                         BrandSaleSettingRepository saleSettingRepository,
-                                        ShopOrderRepository orderRepository) {
+                                        ShopOrderRepository orderRepository,
+                                        OwnProductRepository ownProductRepository) {
         this.brandAccess = brandAccess;
+        this.ownProductRepository = ownProductRepository;
         this.orderRepository = orderRepository;
         this.customerRepository = customerRepository;
         this.saleSettingRepository = saleSettingRepository;
@@ -76,6 +82,18 @@ public class ShopOrderIntakeLookupService implements ShopOrderIntakeLookupUseCas
             .limit(PRODUCT_LIMIT)
             .map(s -> new IntakeProductOption(s.getId(), s.getName(), s.getCategory(), s.getVendorName(),
                 s.getSalePrice(), s.getOnurimPrice(), s.isDisplayYn()))
+            .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<IntakeOwnProductOption> ownProducts(ManagementActor actor, Long brandId, String keyword) {
+        requireAccess(actor, brandId);
+        String kw = trim(keyword);
+        return ownProductRepository.search(brandId, new OwnProductFilter(null, null, true, kw.isEmpty() ? null : kw),
+                0, PRODUCT_LIMIT).items().stream()
+            .map(p -> new IntakeOwnProductOption(p.getId(), p.getCode(), p.getName(), p.getCategory().label(),
+                p.getSpec(), p.getSalePrice()))
             .toList();
     }
 

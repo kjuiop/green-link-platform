@@ -61,22 +61,27 @@ class ShopOrderReviseServiceTest {
     @Mock ShopCustomerRepository customerRepository;
     @Mock ShopCustomerRegistry customerRegistry;
     @Mock AuditRecorder audit;
+    @Mock com.greenlink.shopcore.domain.ownproduct.port.OwnProductRepository ownProductRepository;
     ShopOrderReviseService service;
 
     @BeforeEach
     void setUp() {
         ShopOrderReviseWriter writer = new ShopOrderReviseWriter(orderRepository, brandRepository, saleSettingRepository,
-            customerRepository, customerRegistry, audit);
+            customerRepository, customerRegistry, audit, ownProductRepository);
         service = new ShopOrderReviseService(brandAccess, writer, Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE));
     }
 
     /** 저장된 직원 접수 주문(version 3, 고객 40) */
     private static ShopOrder saved() {
+        return saved(List.of(ShopOrderItem.direct("근조 바구니", "대", 1, 70000L)));
+    }
+
+    private static ShopOrder saved(List<ShopOrderItem> items) {
         ShopOrderDetails d = new ShopOrderDetails("한빛건설", "025551234", "김현우", null, null, "3호실",
             NOW.plusHours(4), "한빛건설 임직원 일동", "삼가 고인의 명복을 빕니다", "서울성모병원 장례식장", "서울", "서초구",
             "FUNERAL", "배송 전 연락");
         return ShopOrder.restore(5L, 3L, "S-20261209-AAA111", 1L, 7L, ShopOrderStatus.NOT_DISPATCHED, d, 70000L, null,
-                NOW.minusHours(1), List.of(ShopOrderItem.direct("근조 바구니", "대", 1, 70000L)))
+                NOW.minusHours(1), items)
             .withIntake(new ShopOrderIntake(OrderChannel.PHONE, 10L, "김직원", null, null, null, "월말 청구",
                 PaymentTerms.MONTHLY, 0, null, "key-1"), null, NOW.minusHours(1), "김직원")
             .withCustomer(40L);
@@ -110,6 +115,72 @@ class ShopOrderReviseServiceTest {
         assertThat(entry.getValue().action()).isEqualTo(AuditAction.ORDER_UPDATE);
         assertThat(entry.getValue().summary()).isEqualTo("S-20261209-AAA111 수정: 리본 오른쪽, 상품, 합계 70,000원→80,000원");
         verifyNoInteractions(customerRegistry);
+    }
+
+    private static com.greenlink.shopcore.domain.ownproduct.model.OwnProduct own(long id, boolean active, long price) {
+        return com.greenlink.shopcore.domain.ownproduct.model.OwnProduct.restore(id, 1L, null, "자체 근조 " + id,
+            com.greenlink.shopcore.domain.ownproduct.model.OwnProductCategory.FUNERAL_WREATH, "특대", price, null, null,
+            active, NOW.minusDays(3), NOW.minusDays(1), null);
+    }
+
+    private static ReceiveOrderCommand withLines(ReceiveOrderCommand c, List<ReceiveOrderCommand.Line> lines) {
+        return new ReceiveOrderCommand(c.channel(), c.customerId(), c.ordererName(), c.ordererPhone(), c.eventKind(),
+            c.eventAt(), c.deliveryAt(), c.placeName(), c.deliveryAddress(), c.deliveryAddressDetail(), c.sido(),
+            c.sigungu(), c.receiverName(), c.receiverPhone(), c.ribbonLeft(), c.ribbonRight(), c.cardMessage(), c.memo(),
+            c.vendorMemo(), c.internalMemo(), c.paymentTerms(), c.adjustmentAmount(), c.adjustmentReason(), lines,
+            c.duplicateAcknowledged());
+    }
+
+    @Test
+    void 이미_주문에_있던_자체_상품은_그_사이_중지돼도_그대로_수정할_수_있다() {
+        // 접수 때 값(이름·단가 70,000) 스냅샷, 지금은 중지 + 판매가 90,000
+        ShopOrderItem kept = ShopOrderItem.restore(1L, null, null, null, null, "자체 근조 9", "특대", 1, 70000L, null,
+            70000L, 9L);
+        ShopOrder o = saved(List.of(kept));
+        given(orderRepository.findByIdAndBrandId(5L, 1L)).willReturn(Optional.of(o));
+        given(ownProductRepository.findAllByIdInAndBrandId(List.of(9L), 1L)).willReturn(List.of(own(9L, false, 90000L)));
+        given(orderRepository.save(o)).willReturn(o);
+
+        ShopOrder r = service.revise(ACTOR, 1L, 5L, withLines(command("02-555-1234", "근조", 70000),
+            List.of(new ReceiveOrderCommand.Line(null, null, null, 2, 70000L, 9L))), 3L);
+
+        assertThat(r.getItems()).singleElement().satisfies(i -> {
+            assertThat(i.getOwnProductId()).isEqualTo(9L);
+            assertThat(i.getQuantity()).isEqualTo(2);
+            assertThat(i.getUnitPrice()).isEqualTo(70000L);
+        });
+        assertThat(r.getTotalAmount()).isEqualTo(140000L);
+    }
+
+    @Test
+    void 수정에서도_중지된_자체_상품을_새_줄로_넣을_수는_없다() {
+        ShopOrderItem kept = ShopOrderItem.restore(1L, null, null, null, null, "자체 근조 9", "특대", 1, 70000L, null,
+            70000L, 9L);
+        given(orderRepository.findByIdAndBrandId(5L, 1L)).willReturn(Optional.of(saved(List.of(kept))));
+        given(ownProductRepository.findAllByIdInAndBrandId(List.of(9L, 10L), 1L))
+            .willReturn(List.of(own(9L, false, 70000L), own(10L, false, 50000L)));
+
+        assertCode(() -> service.revise(ACTOR, 1L, 5L, withLines(command("02-555-1234", "근조", 70000), List.of(
+                new ReceiveOrderCommand.Line(null, null, null, 1, 70000L, 9L),
+                new ReceiveOrderCommand.Line(null, null, null, 1, null, 10L))), 3L),
+            ShopErrorCode.OWN_PRODUCT_INACTIVE);
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
+    void 자체_상품을_직접_입력으로_바꾸면_상품이_바뀐_것이다() {
+        ShopOrderItem kept = ShopOrderItem.restore(1L, null, null, null, null, "근조 바구니", "대", 1, 70000L, null,
+            70000L, 9L);
+        ShopOrder o = saved(List.of(kept));
+        given(orderRepository.findByIdAndBrandId(5L, 1L)).willReturn(Optional.of(o));
+        given(orderRepository.save(o)).willReturn(o);
+
+        // 이름·규격·단가가 같아도 자체 상품 연결이 끊기면 상품 변경
+        service.revise(ACTOR, 1L, 5L, command("02-555-1234", "삼가 고인의 명복을 빕니다", 70000), 3L);
+
+        ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
+        verify(audit).record(entry.capture());
+        assertThat(entry.getValue().summary()).isEqualTo("S-20261209-AAA111 수정: 상품");
     }
 
     @Test

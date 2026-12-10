@@ -425,14 +425,21 @@ public class ShopOrder {
             optional(i.adjustmentReason(), ADJUSTMENT_REASON_MAX, INTAKE), optional(i.idempotencyKey(), IDEMPOTENCY_KEY_MAX, INTAKE));
     }
 
-    /** 직원 접수 상품 줄: 1~MAX_ITEMS 줄, 같은 판매 설정 두 번 금지. 수주사가 섞여도 저장은 된다(발주 때 나눈다 — 로드맵 8번). */
+    /**
+     * 직원 접수 상품 줄: 1~MAX_ITEMS 줄, 같은 판매 설정·같은 자체 상품(#1099) 두 번 금지(수량으로).
+     * 수주사가 섞여도 저장은 된다(발주 때 나눈다 — 로드맵 8번).
+     */
     private static void validateReceivedItems(List<ShopOrderItem> items) {
         if (items == null || items.isEmpty() || items.size() > MAX_ITEMS) {
             throw new ShopBusinessException(ShopErrorCode.ORDER_INTAKE_ITEM_INVALID);
         }
         Set<Long> settingIds = new HashSet<>();
+        Set<Long> ownIds = new HashSet<>();
         for (ShopOrderItem item : items) {
             if (!item.isDirect() && !settingIds.add(item.getSaleSettingId())) {
+                throw new ShopBusinessException(ShopErrorCode.ORDER_INTAKE_ITEM_INVALID);
+            }
+            if (item.getOwnProductId() != null && !ownIds.add(item.getOwnProductId())) {
                 throw new ShopBusinessException(ShopErrorCode.ORDER_INTAKE_ITEM_INVALID);
             }
         }

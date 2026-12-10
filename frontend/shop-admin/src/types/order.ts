@@ -112,6 +112,8 @@ export interface AdminOrderItem {
   lineAmount: number
   /** 판매 설정 id(복사 때 같은 상품으로). 직접 입력 상품은 null */
   saleSettingId: number | null
+  /** 자체 상품 id(#1099). 자체 상품도 direct=true(온우림 상품 없음) */
+  ownProductId: number | null
 }
 
 /** 접수 정보(#1079). internalMemo 는 shop 안에서만 — 온우림에 보내지 않는다 */
@@ -277,6 +279,8 @@ export interface ReceiveOrderBody {
     spec: string | null
     quantity: number
     unitPrice: number | null
+    /** 자체 상품 줄(#1099). saleSettingId 와 함께 보내지 않는다 */
+    ownProductId: number | null
   }[]
   /** 비슷한 주문 경고를 보고 계속 접수(#1083) */
   duplicateAcknowledged: boolean
@@ -300,9 +304,10 @@ export interface IntakeCustomerContext {
     status: string
     orderStatus: CustomerOrderStatus | null
   }[]
-  /** 결제대기·만료·취소 제외. 판매 상품은 saleSettingId, 직접 입력은 이름+규격 기준 가장 최근 단가 */
+  /** 결제대기·만료·취소 제외. 판매 상품은 saleSettingId, 자체 상품은 ownProductId, 직접 입력은 이름+규격 기준 가장 최근 단가 */
   recentPrices: {
     saleSettingId: number | null
+    ownProductId: number | null
     name: string
     spec: string | null
     unitPrice: number
@@ -332,6 +337,17 @@ export interface IntakeProduct {
   onurimPrice: number
   /** 고객 화면 노출 여부 — 숨긴 상품도 직원은 접수할 수 있다 */
   displayed: boolean
+}
+
+/** 신규 주문 팝업 자체 상품(#1099). 사용 중인 상품만 */
+export interface IntakeOwnProduct {
+  ownProductId: number
+  code: string | null
+  name: string
+  /** 카테고리 이름(근조화환 등) */
+  category: string
+  spec: string | null
+  salePrice: number
 }
 
 export type DuplicateField = 'RECIPIENT' | 'ORDERER_PHONE' | 'PLACE' | 'PRODUCT' | 'RIBBON'

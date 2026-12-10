@@ -163,6 +163,14 @@ public class ShopAdminOrderController {
         return intakeLookup.customerContext(principal.toActor(), brandId, customerId);
     }
 
+    /** 신규 주문 팝업 자체 상품 검색(#1099). 사용 중인 상품만, 상품 관리 메뉴 권한 없이 쓴다 */
+    @GetMapping("/intake/own-products")
+    public java.util.List<com.greenlink.shopcore.application.order.dto.IntakeOwnProductOption> intakeOwnProducts(
+            @PathVariable Long brandId, @RequestParam(required = false) String q,
+            @AuthenticationPrincipal ShopPrincipal principal) {
+        return intakeLookup.ownProducts(principal.toActor(), brandId, q);
+    }
+
     /** 신규 주문 팝업 판매 상품 검색(#1081). 숨긴 상품도 포함 */
     @GetMapping("/intake/products")
     public java.util.List<IntakeProductOption> intakeProducts(@PathVariable Long brandId,

@@ -72,13 +72,14 @@ class ShopOrderIntakeServiceTest {
     @Mock ShopCustomerRegistry customerRegistry;
     @Mock OrderNoGenerator orderNoGenerator;
     @Mock AuditRecorder audit;
+    @Mock com.greenlink.shopcore.domain.ownproduct.port.OwnProductRepository ownProductRepository;
     ShopOrderIntakeService service;
 
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
         ShopOrderIntakeWriter writer = new ShopOrderIntakeWriter(orderRepository, saleSettingRepository,
-            customerRepository, customerRegistry, orderNoGenerator, audit);
+            customerRepository, customerRegistry, orderNoGenerator, audit, ownProductRepository);
         service = new ShopOrderIntakeService(brandAccess, brandRepository, orderRepository, identityVerifier, writer, clock);
     }
 
@@ -188,6 +189,66 @@ class ShopOrderIntakeServiceTest {
         given(customerRepository.findByIdAndBrandId(99L, 1L)).willReturn(Optional.empty());
         assertCode(() -> service.receive(PARTNER, 1L, command(99L, "02-555-1234", directLine()), null),
             ShopErrorCode.CUSTOMER_NOT_FOUND);
+        verify(orderRepository, never()).save(any());
+    }
+
+    private static com.greenlink.shopcore.domain.ownproduct.model.OwnProduct own(long id, boolean active) {
+        return com.greenlink.shopcore.domain.ownproduct.model.OwnProduct.restore(id, 1L, "W-0" + id, "자체 근조 3단",
+            com.greenlink.shopcore.domain.ownproduct.model.OwnProductCategory.FUNERAL_WREATH, "특대", 120000L, 80000L,
+            null, active, NOW.minusDays(3), NOW.minusDays(1), null);
+    }
+
+    @Test
+    void 자체_상품_줄은_이름_규격을_스냅샷하고_단가가_없으면_지금_판매가() {
+        readyToSave();
+        given(ownProductRepository.findAllByIdInAndBrandId(List.of(9L, 10L), 1L))
+            .willReturn(List.of(own(9L, true), own(10L, true)));
+
+        ShopOrder o = service.receive(PARTNER, 1L, command(null, "02-555-1234", List.of(
+            new ReceiveOrderCommand.Line(null, "무시되는 이름", null, 2, null, 9L),
+            new ReceiveOrderCommand.Line(null, null, null, 1, 100000L, 10L))), null).order();
+
+        assertThat(o.getItems()).extracting(ShopOrderItem::getOwnProductId, ShopOrderItem::getName,
+                ShopOrderItem::getSpec, ShopOrderItem::getUnitPrice, ShopOrderItem::getLineAmount)
+            .containsExactly(org.assertj.core.groups.Tuple.tuple(9L, "자체 근조 3단", "특대", 120000L, 240000L),
+                org.assertj.core.groups.Tuple.tuple(10L, "자체 근조 3단", "특대", 100000L, 100000L));
+        assertThat(o.getItems()).allSatisfy(i -> {
+            assertThat(i.isDirect()).isTrue();
+            assertThat(i.getSaleSettingId()).isNull();
+            assertThat(i.getOnurimProductId()).isNull();
+        });
+        assertThat(o.getTotalAmount()).isEqualTo(340000L);
+    }
+
+    @Test
+    void 다른_브랜드_자체_상품은_거절한다() {
+        readyToSave();
+        given(ownProductRepository.findAllByIdInAndBrandId(List.of(9L), 1L)).willReturn(List.of());
+        assertCode(() -> service.receive(PARTNER, 1L, command(null, "02-555-1234",
+            List.of(new ReceiveOrderCommand.Line(null, null, null, 1, null, 9L))), null), ShopErrorCode.OWN_PRODUCT_NOT_FOUND);
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
+    void 사용_중지된_자체_상품은_새로_접수할_수_없다() {
+        readyToSave();
+        given(ownProductRepository.findAllByIdInAndBrandId(List.of(9L), 1L)).willReturn(List.of(own(9L, false)));
+        assertCode(() -> service.receive(PARTNER, 1L, command(null, "02-555-1234",
+            List.of(new ReceiveOrderCommand.Line(null, null, null, 1, null, 9L))), null), ShopErrorCode.OWN_PRODUCT_INACTIVE);
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
+    void 같은_자체_상품을_두_줄로_넣거나_판매_설정과_함께_보내면_거절한다() {
+        readyToSave();
+        given(ownProductRepository.findAllByIdInAndBrandId(List.of(9L), 1L)).willReturn(List.of(own(9L, true)));
+        assertCode(() -> service.receive(PARTNER, 1L, command(null, "02-555-1234", List.of(
+                new ReceiveOrderCommand.Line(null, null, null, 1, null, 9L),
+                new ReceiveOrderCommand.Line(null, null, null, 1, 90000L, 9L))), null),
+            ShopErrorCode.ORDER_INTAKE_ITEM_INVALID);
+        assertCode(() -> service.receive(PARTNER, 1L, command(null, "02-555-1234",
+                List.of(new ReceiveOrderCommand.Line(3L, null, null, 1, null, 9L))), null),
+            ShopErrorCode.ORDER_INTAKE_ITEM_INVALID);
         verify(orderRepository, never()).save(any());
     }
 

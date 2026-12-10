@@ -660,6 +660,9 @@ function OrdersView() {
                           <TableRow key={idx}>
                             <TableCell>
                               <div className="font-medium">
+                                {it.ownProductId != null && (
+                                  <span className="mr-1 rounded bg-violet-100 px-1.5 py-0.5 text-[11px] font-medium text-violet-700">자체</span>
+                                )}
                                 {it.name}
                                 {it.spec ? ` (${it.spec})` : ''}
                               </div>
