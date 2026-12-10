@@ -159,6 +159,9 @@ class ShopSecurityRulesTest {
         @Bean com.greenlink.shopcore.application.order.usecase.ShopOrderIntakeLookupUseCase shopOrderIntakeLookupUseCase() {
             return mock(com.greenlink.shopcore.application.order.usecase.ShopOrderIntakeLookupUseCase.class);
         }
+        @Bean com.greenlink.shopcore.application.order.usecase.ShopOrderCheckUseCase shopOrderCheckUseCase() {
+            return mock(com.greenlink.shopcore.application.order.usecase.ShopOrderCheckUseCase.class);
+        }
         @Bean com.greenlink.shopcore.application.order.usecase.ShopOrderHandOffUseCase shopOrderHandOffUseCase() {
             return mock(com.greenlink.shopcore.application.order.usecase.ShopOrderHandOffUseCase.class);
         }
@@ -236,6 +239,7 @@ class ShopSecurityRulesTest {
     @Autowired com.greenlink.shop.security.MenuApiAccessCache menuApiAccessCache;
     @Autowired com.greenlink.shopcore.application.access.usecase.AdminAccessStateQuery adminAccessState;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderIntakeUseCase intakeUseCase;
+    @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderCheckUseCase orderCheckUseCase;
 
     MockMvc mvc;
 
@@ -902,12 +906,22 @@ class ShopSecurityRulesTest {
     @Test
     void 운영자_주문_목록은_연락처_없이_요약만_내려주고_필터를_전달한다() throws Exception {
         var page = new com.greenlink.shopcore.domain.order.model.ShopOrderPage(List.of(order()), 1, 0, 20);
-        when(orderManagementUseCase.list(any(), eq(1L), eq(com.greenlink.shopcore.domain.order.model.ShopOrderStatus.ORDERED),
-            eq(com.greenlink.shopcore.domain.order.model.ShopOrderProgressFilter.ATTENTION), eq("홍"), eq(0), eq(20))).thenReturn(page);
+        var query = new com.greenlink.shopcore.application.order.dto.OrderListQuery(
+            com.greenlink.shopcore.domain.order.model.ShopOrderStatus.ORDERED,
+            com.greenlink.shopcore.domain.order.model.ShopOrderProgressFilter.ATTENTION, "홍",
+            com.greenlink.shopcore.domain.order.model.ShopCustomerOrderStatus.RECEIVED,
+            com.greenlink.shopcore.domain.order.model.OrderChannel.KAKAO,
+            java.time.LocalDate.of(2026, 12, 10), java.time.LocalDate.of(2026, 12, 11), true);
+        when(orderManagementUseCase.list(any(), eq(1L), eq(query), eq(0), eq(20)))
+            .thenReturn(new com.greenlink.shopcore.application.order.dto.OrderListResult(page, 130000, 2));
 
-        mvc.perform(get("/api/brands/1/orders?status=ORDERED&progress=ATTENTION&keyword=홍").header("Authorization", partnerAdmin()))
+        mvc.perform(get("/api/brands/1/orders?status=ORDERED&progress=ATTENTION&keyword=홍&orderStatus=RECEIVED"
+                + "&channel=KAKAO&deliveryFrom=2026-12-10&deliveryTo=2026-12-11&uncheckedOnly=true")
+                .header("Authorization", partnerAdmin()))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.totalAmount").value(130000))
+            .andExpect(jsonPath("$.uncheckedCount").value(2))
             .andExpect(jsonPath("$.items[0].orderNo").value("S-20261202-ABC234"))
             .andExpect(jsonPath("$.items[0].itemSummary").value("근조화환"))
             .andExpect(jsonPath("$.items[0].vendorName").value("가게A"))
@@ -940,6 +954,17 @@ class ShopSecurityRulesTest {
             .andExpect(jsonPath("$.items[0].onurimPrice").value(50000))
             .andExpect(jsonPath("$.companyId").doesNotExist())
             .andExpect(jsonPath("$.items[0].vendorCompanyId").doesNotExist());
+    }
+
+    @Test
+    void 주문_확인은_인증이_필요하고_브랜드_관리자도_할_수_있다() throws Exception {
+        mvc.perform(post("/api/brands/1/orders/5/check")).andExpect(status().isUnauthorized());
+        verifyNoInteractions(orderCheckUseCase);
+
+        when(orderCheckUseCase.check(any(), eq(1L), eq(5L))).thenReturn(order());
+        mvc.perform(post("/api/brands/1/orders/5/check").header("Authorization", brandAdmin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.orderNo").value("S-20261202-ABC234"));
     }
 
     @Test

@@ -79,6 +79,7 @@ public enum ShopErrorCode implements ErrorCode {
     ORDER_INTAKE_ITEM_INVALID(400, "SHOP_ORDER_018", "상품을 확인해 주세요. (1~10줄, 수량 1~99, 단가 0원~1억 원, 같은 판매 상품은 한 줄만, 합계는 0원 이상)"),
     ORDER_INTAKE_DELIVERY_AT_INVALID(400, "SHOP_ORDER_019", "배송 일시는 오늘 이후로 입력해 주세요."),
     ORDER_INTAKE_DUPLICATE_SUSPECTED(409, "SHOP_ORDER_020", "비슷한 주문이 있어요. 확인한 뒤 계속 접수해 주세요."),
+    ORDER_CHECK_NOT_ALLOWED(409, "SHOP_ORDER_021", "결제 전이거나 만료된 주문은 확인할 수 없어요."),
     PAYMENT_NOT_CONFIGURED(503, "SHOP_PAY_001", "지금은 결제를 받을 수 없어요. 잠시 후 다시 시도해 주세요."),
     PAYMENT_ORDER_NOT_PAYABLE(409, "SHOP_PAY_002", "결제할 수 없는 주문이에요. 주문 상태를 확인해 주세요."),
     PAYMENT_EXPIRED(409, "SHOP_PAY_003", "결제 기한이 지났어요. 주문을 다시 해 주세요."),

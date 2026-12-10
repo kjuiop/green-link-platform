@@ -1,5 +1,6 @@
 package com.greenlink.shop.adapter.in.web.dto;
 
+import com.greenlink.shopcore.application.order.dto.OrderListResult;
 import com.greenlink.shopcore.domain.order.model.ShopOrder;
 import com.greenlink.shopcore.domain.order.model.ShopOrderItem;
 import com.greenlink.shopcore.domain.order.model.ShopOrderPage;
@@ -7,7 +8,9 @@ import com.greenlink.shopcore.domain.order.model.ShopOrderPage;
 import java.time.LocalDateTime;
 import java.util.List;
 
-public record AdminOrderListResponse(List<Row> items, long total, int page, int size) {
+/** totalAmount: 같은 조건 판매금액 합, uncheckedCount: 브랜드 전체 미확인 건수(#1085) */
+public record AdminOrderListResponse(List<Row> items, long total, int page, int size, long totalAmount,
+                                     long uncheckedCount) {
 
     public record Row(Long id, String orderNo, String status, LocalDateTime createdAt, LocalDateTime deliveryAt,
                       String ordererName, String receiverName, long totalAmount, String vendorName,
@@ -24,8 +27,9 @@ public record AdminOrderListResponse(List<Row> items, long total, int page, int 
         }
     }
 
-    public static AdminOrderListResponse from(ShopOrderPage p, LocalDateTime now) {
-        return new AdminOrderListResponse(p.items().stream().map(r -> Row.from(r, now)).toList(), p.total(), p.page(),
-            p.size());
+    public static AdminOrderListResponse from(OrderListResult r, LocalDateTime now) {
+        ShopOrderPage p = r.page();
+        return new AdminOrderListResponse(p.items().stream().map(o -> Row.from(o, now)).toList(), p.total(), p.page(),
+            p.size(), r.totalAmount(), r.uncheckedCount());
     }
 }

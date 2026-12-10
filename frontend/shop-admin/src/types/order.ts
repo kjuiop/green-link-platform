@@ -69,6 +69,25 @@ export interface AdminOrderPage {
   total: number
   page: number
   size: number
+  /** 같은 조건 판매금액 합(#1085) */
+  totalAmount: number
+  /** 브랜드 전체 미확인 건수(필터 무관) */
+  uncheckedCount: number
+}
+
+/** 상태 탭 = 고객 주문 상태(#1085). ALL 은 전체 */
+export type OrderTab = 'ALL' | CustomerOrderStatus
+
+export const ORDER_TABS: { value: OrderTab; label: string }[] = [
+  { value: 'ALL', label: '전체' },
+  { value: 'RECEIVED', label: '접수' },
+  { value: 'ON_HOLD', label: '보류' },
+  { value: 'COMPLETED', label: '완료' },
+  { value: 'CANCELLED', label: '취소' },
+]
+
+export function parseOrderTab(value: string | null): OrderTab | null {
+  return ORDER_TABS.some((t) => t.value === value) ? (value as OrderTab) : null
 }
 
 export interface AdminOrderItem {

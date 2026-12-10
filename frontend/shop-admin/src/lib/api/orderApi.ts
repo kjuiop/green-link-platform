@@ -3,8 +3,10 @@ import type {
   AdminOrderPage,
   IntakeCustomer,
   IntakeProduct,
+  OrderChannel,
   OrderProgressFilter,
   OrderStatusFilter,
+  OrderTab,
   ReceiveOrderBody,
   VendorCandidate,
 } from '@/types/order'
@@ -16,6 +18,12 @@ export interface OrderQuery {
   status: OrderStatusFilter
   progress: OrderProgressFilter
   keyword: string
+  tab: OrderTab
+  channel: OrderChannel | 'ALL'
+  /** yyyy-MM-dd, 빈 문자열이면 조건 없음 */
+  deliveryFrom: string
+  deliveryTo: string
+  uncheckedOnly: boolean
   page: number
   size: number
 }
@@ -25,7 +33,17 @@ export function fetchOrders(brandId: number, q: OrderQuery): Promise<AdminOrderP
   if (q.status !== 'ALL') params.set('status', q.status)
   if (q.progress !== 'ALL') params.set('progress', q.progress)
   if (q.keyword.trim()) params.set('keyword', q.keyword.trim())
+  if (q.tab !== 'ALL') params.set('orderStatus', q.tab)
+  if (q.channel !== 'ALL') params.set('channel', q.channel)
+  if (q.deliveryFrom) params.set('deliveryFrom', q.deliveryFrom)
+  if (q.deliveryTo) params.set('deliveryTo', q.deliveryTo)
+  if (q.uncheckedOnly) params.set('uncheckedOnly', 'true')
   return apiFetch<AdminOrderPage>(`${base(brandId)}?${params}`)
+}
+
+/** 미확인 주문 확인(#1085). 이미 확인된 주문이면 그대로 돌려준다 */
+export function checkOrder(brandId: number, orderId: number): Promise<AdminOrderDetail> {
+  return apiFetch<AdminOrderDetail>(`${base(brandId)}/${orderId}/check`, { method: 'POST' })
 }
 
 /** 결제 완료로 처리(테스트) → 바로 온우림 발주. 슈퍼관리자 + 개발 서버만 */

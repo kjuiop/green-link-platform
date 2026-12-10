@@ -20,6 +20,10 @@ public interface ShopOrderRepository {
     ShopOrderPage search(Long brandId, ShopOrderSearch search, int page, int size);
     /** search 와 같은 조건의 건수 */
     long count(Long brandId, ShopOrderSearch search);
+    /** search 와 같은 조건의 판매금액 합(없으면 0) */
+    long sumAmount(Long brandId, ShopOrderSearch search);
+    /** 브랜드 전체 미확인 주문 수({@link com.greenlink.shopcore.domain.order.model.ShopOrder#isUnchecked} 와 같은 기준) */
+    long countUnchecked(Long brandId);
     long countCreatedSince(Long brandId, LocalDateTime from);
     /** from 이후 생성된 주문 중 statuses 인 주문의 금액 합(없으면 0) */
     long sumAmountCreatedSince(Long brandId, LocalDateTime from, Collection<ShopOrderStatus> statuses);

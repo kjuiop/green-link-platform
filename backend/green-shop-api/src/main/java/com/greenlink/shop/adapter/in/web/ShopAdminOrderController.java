@@ -10,6 +10,12 @@ import com.greenlink.shopcore.domain.order.model.ShopOrderStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import com.greenlink.shop.adapter.in.web.dto.ReceiveOrderRequest;
 import com.greenlink.shopcore.application.order.usecase.ShopOrderIntakeUseCase;
+import com.greenlink.shopcore.application.order.usecase.ShopOrderCheckUseCase;
+import com.greenlink.shopcore.application.order.dto.OrderListQuery;
+import com.greenlink.shopcore.domain.order.model.OrderChannel;
+import com.greenlink.shopcore.domain.order.model.ShopCustomerOrderStatus;
+import org.springframework.format.annotation.DateTimeFormat;
+import java.time.LocalDate;
 import com.greenlink.shopcore.application.order.usecase.ShopOrderIntakeLookupUseCase;
 import com.greenlink.shopcore.application.order.dto.IntakeCustomerOption;
 import com.greenlink.shopcore.application.order.dto.IntakeProductOption;
@@ -36,6 +42,7 @@ public class ShopAdminOrderController {
     private final com.greenlink.shopcore.application.order.usecase.ShopOrderReassignUseCase reassignUseCase;
     private final ShopOrderIntakeUseCase intakeUseCase;
     private final ShopOrderIntakeLookupUseCase intakeLookup;
+    private final ShopOrderCheckUseCase checkUseCase;
     private final Clock clock;
 
     public ShopAdminOrderController(ShopOrderManagementUseCase managementUseCase,
@@ -43,7 +50,9 @@ public class ShopAdminOrderController {
                                     com.greenlink.shopcore.application.order.usecase.ShopOrderReassignUseCase reassignUseCase,
                                     ShopOrderIntakeUseCase intakeUseCase,
                                     ShopOrderIntakeLookupUseCase intakeLookup,
+                                    ShopOrderCheckUseCase checkUseCase,
                                     Clock clock) {
+        this.checkUseCase = checkUseCase;
         this.intakeUseCase = intakeUseCase;
         this.intakeLookup = intakeLookup;
         this.reassignUseCase = reassignUseCase;
@@ -61,11 +70,25 @@ public class ShopAdminOrderController {
                                        @RequestParam(required = false) ShopOrderStatus status,
                                        @RequestParam(required = false) ShopOrderProgressFilter progress,
                                        @RequestParam(required = false) String keyword,
+                                       @RequestParam(required = false) ShopCustomerOrderStatus orderStatus,
+                                       @RequestParam(required = false) OrderChannel channel,
+                                       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate deliveryFrom,
+                                       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate deliveryTo,
+                                       @RequestParam(defaultValue = "false") boolean uncheckedOnly,
                                        @RequestParam(defaultValue = "0") int page,
                                        @RequestParam(defaultValue = "20") int size,
                                        @AuthenticationPrincipal ShopPrincipal principal) {
-        return AdminOrderListResponse.from(
-            managementUseCase.list(principal.toActor(), brandId, status, progress, keyword, page, size), now());
+        OrderListQuery query = new OrderListQuery(status, progress, keyword, orderStatus, channel, deliveryFrom,
+            deliveryTo, uncheckedOnly);
+        return AdminOrderListResponse.from(managementUseCase.list(principal.toActor(), brandId, query, page, size), now());
+    }
+
+    /** 미확인 주문 확인(#1085). 이미 확인된 주문이면 그대로 돌려준다 */
+    @PostMapping("/{orderId}/check")
+    public AdminOrderDetailResponse check(@PathVariable Long brandId, @PathVariable Long orderId,
+                                          @AuthenticationPrincipal ShopPrincipal principal) {
+        return AdminOrderDetailResponse.from(checkUseCase.check(principal.toActor(), brandId, orderId),
+            handOffUseCase.testPaymentEnabled(), now());
     }
 
     /**
