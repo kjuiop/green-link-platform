@@ -141,6 +141,13 @@ class ShopSecurityRulesTest {
         @Bean com.greenlink.shopcore.application.ownproduct.usecase.OwnProductManagementUseCase ownProductManagementUseCase() {
             return mock(com.greenlink.shopcore.application.ownproduct.usecase.OwnProductManagementUseCase.class);
         }
+        @Bean com.greenlink.shopcore.application.ownproduct.port.ProductPhotoStorage productPhotoStorage() {
+            return new com.greenlink.shopcore.application.ownproduct.port.ProductPhotoStorage() {
+                @Override public String store(Long brandId, byte[] content) { throw new UnsupportedOperationException(); }
+                @Override public void delete(String key) { throw new UnsupportedOperationException(); }
+                @Override public String urlOf(String key) { return key == null ? null : "https://cdn.test/" + key; }
+            };
+        }
         @Bean com.greenlink.shopcore.application.point.usecase.CustomerPointUseCase customerPointUseCase() {
             return mock(com.greenlink.shopcore.application.point.usecase.CustomerPointUseCase.class);
         }
@@ -1073,12 +1080,41 @@ class ShopSecurityRulesTest {
     }
 
     @Test
+    void 자체_상품_사진은_인증이_필요하고_올리면_사진_주소를_돌려준다() throws Exception {
+        var file = new org.springframework.mock.web.MockMultipartFile("file", "a.png", "image/png", new byte[]{1, 2, 3});
+        mvc.perform(multipart("/api/brands/1/products/3/photo").file(file)).andExpect(status().isUnauthorized());
+        mvc.perform(delete("/api/brands/1/products/3/photo")).andExpect(status().isUnauthorized());
+        mvc.perform(multipart("/api/brands/1/products/3/photo").file(file).header("Authorization", limited()))
+            .andExpect(status().isForbidden());
+        verifyNoInteractions(ownProductUseCase);
+
+        var now = java.time.LocalDateTime.of(2026, 12, 10, 10, 0);
+        var withPhoto = com.greenlink.shopcore.domain.ownproduct.model.OwnProduct.restore(3L, 1L, "W-01", "근조 3단",
+            com.greenlink.shopcore.domain.ownproduct.model.OwnProductCategory.FUNERAL_WREATH, "특대", 120000L, null,
+            null, true, now, now, "김관리", "shop/own-products/1/a.jpg");
+        var noPhoto = com.greenlink.shopcore.domain.ownproduct.model.OwnProduct.restore(3L, 1L, "W-01", "근조 3단",
+            com.greenlink.shopcore.domain.ownproduct.model.OwnProductCategory.FUNERAL_WREATH, "특대", 120000L, null,
+            null, true, now, now, "김관리", null);
+        when(ownProductUseCase.uploadPhoto(any(), eq(1L), eq(3L), argThat(b -> b.length == 3))).thenReturn(withPhoto);
+        when(ownProductUseCase.deletePhoto(any(), eq(1L), eq(3L))).thenReturn(noPhoto);
+
+        mvc.perform(multipart("/api/brands/1/products/3/photo").file(file).header("Authorization", brandAdmin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.photoUrl").value("https://cdn.test/shop/own-products/1/a.jpg"));
+        mvc.perform(delete("/api/brands/1/products/3/photo").header("Authorization", partnerAdmin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.photoUrl").doesNotExist());
+        mvc.perform(multipart("/api/brands/1/products/3/photo").header("Authorization", brandAdmin()))
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void 주문_팝업_자체_상품_검색은_인증이_필요하고_사용_중_상품을_준다() throws Exception {
         mvc.perform(get("/api/brands/1/orders/intake/own-products?q=근조")).andExpect(status().isUnauthorized());
         verifyNoInteractions(intakeLookupUseCase);
         when(intakeLookupUseCase.ownProducts(any(), eq(1L), eq("근조"))).thenReturn(List.of(
             new com.greenlink.shopcore.application.order.dto.IntakeOwnProductOption(3L, "W-01", "근조 3단 특대", "근조화환",
-                "특대", 120000L)));
+                "특대", 120000L, null)));
         mvc.perform(get("/api/brands/1/orders/intake/own-products?q=근조").header("Authorization", brandAdmin()))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[0].ownProductId").value(3))

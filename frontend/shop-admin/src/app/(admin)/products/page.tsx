@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { OwnProductDialog } from '@/components/products/OwnProductDialog'
+import { ProductPhoto } from '@/components/products/ProductPhoto'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -234,6 +235,7 @@ function ProductsView() {
                   <Table>
                     <TableHeader>
                       <TableRow>
+                        <TableHead className="w-12">사진</TableHead>
                         <TableHead>코드</TableHead>
                         <TableHead>상품명</TableHead>
                         <TableHead>카테고리</TableHead>
@@ -248,6 +250,9 @@ function ProductsView() {
                     <TableBody>
                       {items.map((p) => (
                         <TableRow key={p.id} className={p.active ? '' : 'text-gray-400'}>
+                          <TableCell>
+                            <ProductPhoto url={p.photoUrl} alt={`${p.name} 사진`} className={`size-10 ${p.active ? '' : 'opacity-50'}`} />
+                          </TableCell>
                           <TableCell className="whitespace-nowrap text-gray-500">{p.code ?? '-'}</TableCell>
                           <TableCell className="font-medium">
                             {p.name}
@@ -297,7 +302,7 @@ function ProductsView() {
 
       {dialog !== null && brandId !== null && (
         <OwnProductDialog key={dialogKey} brandId={brandId} product={dialog === 'create' ? null : dialog}
-          onClose={() => setDialog(null)} onSaved={onSaved} />
+          onClose={() => setDialog(null)} onSaved={onSaved} onPhotoChanged={() => setReloadKey((k) => k + 1)} />
       )}
     </div>
   )

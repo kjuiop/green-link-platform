@@ -25,3 +25,14 @@ export function updateOwnProduct(brandId: number, id: number, body: OwnProductIn
 export function setOwnProductActive(brandId: number, id: number, active: boolean): Promise<OwnProduct> {
   return apiFetch<OwnProduct>(`${base(brandId)}/${id}/active`, { method: 'POST', body: { active } })
 }
+
+/** 대표 사진 올리기·바꾸기(#1103). 10MB 이하 jpg·png, 저장소가 준비 안 됐으면 503 SHOP_PRODUCT_006 */
+export function uploadOwnProductPhoto(brandId: number, id: number, file: File): Promise<OwnProduct> {
+  const form = new FormData()
+  form.append('file', file)
+  return apiFetch<OwnProduct>(`${base(brandId)}/${id}/photo`, { method: 'POST', body: form })
+}
+
+export function deleteOwnProductPhoto(brandId: number, id: number): Promise<OwnProduct> {
+  return apiFetch<OwnProduct>(`${base(brandId)}/${id}/photo`, { method: 'DELETE' })
+}

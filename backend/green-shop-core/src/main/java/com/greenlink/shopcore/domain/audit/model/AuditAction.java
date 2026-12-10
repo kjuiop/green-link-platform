@@ -31,6 +31,7 @@ public enum AuditAction {
     PRODUCT_CREATE("자체 상품 등록"),
     PRODUCT_UPDATE("자체 상품 수정"),
     PRODUCT_ACTIVE("자체 상품 사용 변경"),
+    PRODUCT_PHOTO("자체 상품 사진 변경"),
     ORDER_RETRY_ONURIM("주문 온우림 재발주"),
     ORDER_TEST_PAYMENT("주문 테스트 결제"),
     ORDER_REASSIGN_ONURIM("주문 다른 수주사로 재발주"),

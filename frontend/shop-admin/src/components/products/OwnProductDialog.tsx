@@ -1,14 +1,16 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { ProductPhoto } from './ProductPhoto'
 import { ApiError } from '@/lib/api/client'
-import { createOwnProduct, updateOwnProduct } from '@/lib/api/ownProductApi'
+import { createOwnProduct, deleteOwnProductPhoto, updateOwnProduct, uploadOwnProductPhoto } from '@/lib/api/ownProductApi'
 import {
   OWN_PRODUCT_CATEGORIES,
   OWN_PRODUCT_MAX,
+  OWN_PRODUCT_PHOTO,
   type OwnProduct,
   type OwnProductCategory,
   type OwnProductInput,
@@ -60,14 +62,60 @@ interface Props {
   product: OwnProduct | null
   onClose: () => void
   onSaved: (saved: OwnProduct) => void
+  /** 사진은 바로 저장된다 — 창은 그대로 두고 목록만 새로 */
+  onPhotoChanged: (saved: OwnProduct) => void
+}
+
+function photoError(e: unknown): string {
+  if (e instanceof ApiError && e.code === 'SHOP_PRODUCT_005') return '사진은 10MB 이하 jpg·png 파일만 올릴 수 있어요.'
+  if (e instanceof ApiError && e.code === 'SHOP_PRODUCT_006') return '사진 저장소가 아직 준비되지 않았어요. 잠시 후 다시 시도해 주세요.'
+  return e instanceof Error ? e.message : '사진을 저장하지 못했습니다.'
 }
 
 /** 자체 상품 등록·수정(#1099). 열 때마다 새로 마운트해 초기값을 잡는다(부모가 key 로). */
-export function OwnProductDialog({ brandId, product, onClose, onSaved }: Props) {
+export function OwnProductDialog({ brandId, product, onClose, onSaved, onPhotoChanged }: Props) {
   const creating = product === null
   const [form, setForm] = useState<OwnProductInput>(() => initial(product))
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [photoUrl, setPhotoUrl] = useState<string | null>(product?.photoUrl ?? null)
+  const [photoBusy, setPhotoBusy] = useState(false)
+  const [photoMessage, setPhotoMessage] = useState('')
+  const fileRef = useRef<HTMLInputElement>(null)
+
+  async function pickPhoto(file: File | undefined) {
+    if (!file || product === null || photoBusy) return
+    if (!(OWN_PRODUCT_PHOTO.types as readonly string[]).includes(file.type) || file.size > OWN_PRODUCT_PHOTO.maxBytes) {
+      setPhotoMessage('사진은 10MB 이하 jpg·png 파일만 올릴 수 있어요.')
+      return
+    }
+    setPhotoBusy(true)
+    setPhotoMessage('')
+    try {
+      const saved = await uploadOwnProductPhoto(brandId, product.id, file)
+      setPhotoUrl(saved.photoUrl)
+      onPhotoChanged(saved)
+    } catch (e) {
+      setPhotoMessage(photoError(e))
+    } finally {
+      setPhotoBusy(false)
+    }
+  }
+
+  async function removePhoto() {
+    if (product === null || photoBusy || !window.confirm('대표 사진을 지울까요?')) return
+    setPhotoBusy(true)
+    setPhotoMessage('')
+    try {
+      const saved = await deleteOwnProductPhoto(brandId, product.id)
+      setPhotoUrl(saved.photoUrl)
+      onPhotoChanged(saved)
+    } catch (e) {
+      setPhotoMessage(photoError(e))
+    } finally {
+      setPhotoBusy(false)
+    }
+  }
 
   function set<K extends keyof OwnProductInput>(key: K, value: OwnProductInput[K]) {
     setForm((f) => ({ ...f, [key]: value }))
@@ -110,6 +158,33 @@ export function OwnProductDialog({ brandId, product, onClose, onSaved }: Props) 
           </div>
 
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3 text-sm">
+            <div className="space-y-1">
+              <span className="text-xs font-medium text-gray-600">대표 사진</span>
+              {creating ? (
+                <p className="text-xs text-gray-400">상품을 등록한 뒤 [수정]에서 사진을 올릴 수 있어요.</p>
+              ) : (
+                <div className="flex items-center gap-3">
+                  <div className="relative">
+                    <ProductPhoto url={photoUrl} alt={`${product.name} 사진`} className="size-20 rounded-md" />
+                    {!photoUrl && <span className="absolute inset-0 flex items-center justify-center text-xs text-gray-400">사진 없음</span>}
+                  </div>
+                  <div className="space-y-1">
+                    <input ref={fileRef} type="file" accept="image/jpeg,image/png" className="hidden" aria-label="사진 파일"
+                      onChange={(e) => { void pickPhoto(e.target.files?.[0]); e.target.value = '' }} />
+                    <div className="flex gap-1">
+                      <Button size="sm" variant="outline" disabled={photoBusy} onClick={() => fileRef.current?.click()}>
+                        {photoBusy ? '저장 중…' : photoUrl ? '사진 바꾸기' : '사진 올리기'}
+                      </Button>
+                      {photoUrl && (
+                        <Button size="sm" variant="outline" disabled={photoBusy} onClick={removePhoto}>지우기</Button>
+                      )}
+                    </div>
+                    <p className="text-xs text-gray-400">jpg·png 10MB까지 · 고르면 바로 저장돼요</p>
+                  </div>
+                </div>
+              )}
+              {photoMessage && <p className="text-xs text-red-600">{photoMessage}</p>}
+            </div>
             <label className="block space-y-1">
               <span className="text-xs font-medium text-gray-600">상품명*</span>
               <Input aria-label="상품명" value={form.name} onChange={(e) => set('name', e.target.value)} />

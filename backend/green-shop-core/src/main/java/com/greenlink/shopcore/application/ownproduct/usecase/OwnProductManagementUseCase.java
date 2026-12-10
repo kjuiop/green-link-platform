@@ -14,4 +14,8 @@ public interface OwnProductManagementUseCase {
     OwnProduct update(ManagementActor actor, Long brandId, Long productId, OwnProduct.Fields fields);
     /** 사용 중지·다시 사용. 중지하면 주문 팝업에 나오지 않는다 */
     OwnProduct setActive(ManagementActor actor, Long brandId, Long productId, boolean active);
+    /** 대표 사진 올리기·바꾸기(#1103). 10MB 이하 jpg·png, 예전 사진은 저장 후 지운다 */
+    OwnProduct uploadPhoto(ManagementActor actor, Long brandId, Long productId, byte[] content);
+    /** 대표 사진 지우기. 없으면 그대로 */
+    OwnProduct deletePhoto(ManagementActor actor, Long brandId, Long productId);
 }

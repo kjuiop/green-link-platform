@@ -47,7 +47,12 @@ export interface OwnProduct {
   createdAt: string
   updatedAt: string
   updatedByName: string | null
+  /** 대표 사진 주소(#1103). 없으면 null */
+  photoUrl: string | null
 }
+
+/** 대표 사진: 서버와 같은 제한(10MB, jpg·png) */
+export const OWN_PRODUCT_PHOTO = { maxBytes: 10 * 1024 * 1024, types: ['image/jpeg', 'image/png'] } as const
 
 export interface OwnProductPage {
   items: OwnProduct[]

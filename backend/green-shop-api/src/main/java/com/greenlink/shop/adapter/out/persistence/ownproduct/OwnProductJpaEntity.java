@@ -66,6 +66,10 @@ public class OwnProductJpaEntity {
     @Column(name = "updated_by_name", length = 50)
     private String updatedByName;
 
+    /** 대표 사진 저장 key(#1103) */
+    @Column(name = "photo_key", length = 300)
+    private String photoKey;
+
     protected OwnProductJpaEntity() {}
 
     static OwnProductJpaEntity from(OwnProduct p) {
@@ -89,10 +93,11 @@ public class OwnProductJpaEntity {
         priceBand = p.getPriceBand();
         updatedAt = p.getUpdatedAt();
         updatedByName = p.getUpdatedByName();
+        photoKey = p.getPhotoKey();
     }
 
     OwnProduct toDomain() {
         return OwnProduct.restore(id, brandId, code, name, category, spec, salePrice, cost, memo, active, createdAt,
-            updatedAt, updatedByName);
+            updatedAt, updatedByName, photoKey);
     }
 }

@@ -52,6 +52,15 @@ public class OwnProductWriter {
         return saved;
     }
 
+    /** 사진 key 저장 + 감사. what: "사진 등록"·"사진 변경"·"사진 삭제" */
+    @Transactional
+    public OwnProduct changePhoto(OwnProduct product, String what) {
+        OwnProduct saved = repository.save(product);
+        audit.record(AuditEntry.of(AuditAction.PRODUCT_PHOTO, null, saved.getBrandId(), TARGET, saved.getId(),
+            label(saved) + " " + what));
+        return saved;
+    }
+
     private static String label(OwnProduct p) {
         return p.getCode() == null ? p.getName() : p.getName() + "(" + p.getCode() + ")";
     }

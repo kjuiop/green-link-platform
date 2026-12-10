@@ -108,4 +108,28 @@ class OwnProductTest {
         assertThat(p.changeActive(true, "박직원", NOW.plusHours(2))).isTrue();
         assertThat(p.isActive()).isTrue();
     }
+
+    @org.junit.jupiter.api.Test
+    void 사진을_바꾸면_예전_key_를_돌려주고_수정자를_남긴다() {
+        OwnProduct p = OwnProduct.create(1L, fields("W-01", "근조 3단", 120000L), "김관리", NOW);
+        assertThat(p.changePhoto("shop/own-products/1/a.jpg", "이직원", NOW.plusHours(1))).isNull();
+        assertThat(p.changePhoto("shop/own-products/1/b.jpg", "박직원", NOW.plusHours(2)))
+            .isEqualTo("shop/own-products/1/a.jpg");
+        assertThat(p.getPhotoKey()).isEqualTo("shop/own-products/1/b.jpg");
+        assertThat(p.getUpdatedByName()).isEqualTo("박직원");
+        assertThat(p.getUpdatedAt()).isEqualTo(NOW.plusHours(2));
+        assertThatThrownBy(() -> p.changePhoto(" ", "박직원", NOW)).isInstanceOf(
+            com.greenlink.shopcore.global.exception.ShopBusinessException.class);
+    }
+
+    @org.junit.jupiter.api.Test
+    void 사진을_지우면_지운_key_없으면_null_이고_그대로다() {
+        OwnProduct p = OwnProduct.create(1L, fields("W-01", "근조 3단", 120000L), "김관리", NOW);
+        assertThat(p.clearPhoto("이직원", NOW.plusHours(1))).isNull();
+        assertThat(p.getUpdatedByName()).isEqualTo("김관리");
+        p.changePhoto("shop/own-products/1/a.jpg", "이직원", NOW.plusHours(1));
+        assertThat(p.clearPhoto("박직원", NOW.plusHours(2))).isEqualTo("shop/own-products/1/a.jpg");
+        assertThat(p.getPhotoKey()).isNull();
+        assertThat(p.getUpdatedByName()).isEqualTo("박직원");
+    }
 }
