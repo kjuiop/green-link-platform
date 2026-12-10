@@ -11,10 +11,7 @@ import com.greenlink.shopcore.application.order.port.OnurimOrderGateway.OnurimOr
 import com.greenlink.shopcore.application.order.usecase.ShopOrderHandOffUseCase;
 import com.greenlink.shopcore.domain.auth.ShopRole;
 import com.greenlink.shopcore.domain.order.model.ShopOrder;
-import com.greenlink.shopcore.domain.order.model.ShopOrderDetails;
-import com.greenlink.shopcore.domain.order.model.ShopOrderItem;
 import com.greenlink.shopcore.domain.order.port.ShopOrderRepository;
-import com.greenlink.shopcore.domain.vendorregion.model.RegionNames;
 import com.greenlink.shopcore.global.exception.ShopBusinessException;
 import com.greenlink.shopcore.global.exception.ShopErrorCode;
 import org.slf4j.Logger;
@@ -25,7 +22,6 @@ import org.springframework.stereotype.Service;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
@@ -42,18 +38,11 @@ public class ShopOrderHandOffService implements ShopOrderHandOffUseCase {
     static final int MAX_ATTEMPTS = 12;
     static final Duration RETRY_DELAY = Duration.ofMinutes(5);
     static final int DUE_BATCH = 50;
-    /** 결혼식 배송 완료 사진은 예식(배송 일시) 30분 전에 예약 발송 — 온우림 규칙(결혼식은 예약 발송 필수), 사용자 결정. */
-    static final Duration WEDDING_PHOTO_LEAD = Duration.ofMinutes(30);
-
-    private static final Map<String, String> EVENT_TYPE = Map.of("FUNERAL", "장례식", "WEDDING", "결혼식");
     private static final Map<String, String> FAIL_REASON = Map.of(
         "SHOPSVC_001", "온우림에서 이 브랜드 회사의 SHOP_ORDER 기능이 꺼져 있어요",
         "SHOPSVC_002", "꽃집이 주문을 받을 수 없어요 (영업 중지·노출 꺼짐·배송 지역 밖)",
         "SHOPSVC_003", "온우림 상품 금액이 주문 때와 달라요",
         "SHOPSVC_005", "같은 주문번호가 다른 발주사로 이미 등록돼 있어요");
-    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd");
-    private static final DateTimeFormatter HOUR = DateTimeFormatter.ofPattern("HH");
-    private static final DateTimeFormatter MINUTE = DateTimeFormatter.ofPattern("mm");
 
     private final ShopOrderRepository orderRepository;
     private final OnurimOrderGateway gateway;
@@ -176,68 +165,8 @@ public class ShopOrderHandOffService implements ShopOrderHandOffUseCase {
             .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.ORDER_MANAGE_NOT_FOUND));
     }
 
-    /** shop 주문 → 온우림 표기. 넘길 수 없는 주문(지역·장소 없음 등 예전 주문)은 IllegalStateException(이유). */
+    /** shop 주문 → 온우림 표기. 넘길 수 없는 주문은 IllegalStateException(이유). */
     static OnurimOrderRequest toRequest(ShopOrder order) {
-        ShopOrderDetails d = order.getDetails();
-        if (isBlank(d.sido()) || isBlank(d.sigungu()) || isBlank(d.placeName()) || order.getItems().isEmpty()) {
-            throw new IllegalStateException("지역·장소 이름이 없는 주문이라 온우림에 보낼 수 없어요");
-        }
-        LocalDateTime at = d.deliveryAt();
-        String eventType = EVENT_TYPE.getOrDefault(d.eventKind(), "기타");
-        boolean wedding = "결혼식".equals(eventType);
-        LocalDateTime photoAt = at.minus(WEDDING_PHOTO_LEAD);
-        // 온우림은 예약 발송을 배송 날짜의 시·분으로만 받는다 — 자정을 넘기면 그날 00:00
-        if (!photoAt.toLocalDate().equals(at.toLocalDate())) {
-            photoAt = at.toLocalDate().atStartOfDay();
-        }
-        List<ShopOrderItem> items = order.getItems();
-        long expected = items.stream().mapToLong(i -> i.getOnurimPrice() * i.getQuantity()).sum();
-        boolean hasReceiverPhone = !isBlank(d.receiverPhone());
-        return new OnurimOrderRequest(
-            order.getOrderNo(),
-            order.getCompanyId(),
-            items.get(0).getVendorCompanyId(),
-            items.stream().map(i -> new OnurimOrderRequest.Item(i.getOnurimProductId(), i.getQuantity())).toList(),
-            expected,
-            RegionNames.fullSido(d.sido()),
-            RegionNames.onurimSigungu(d.sido(), d.sigungu()),
-            at.format(DATE),
-            "까지",
-            at.format(HOUR),
-            at.format(MINUTE),
-            d.deliveryAddress(),
-            d.deliveryAddressDetail(),
-            eventType,
-            d.placeName(),
-            isBlank(d.ribbonLeft()) ? d.ordererName() : d.ribbonLeft(),
-            d.ribbonRight(),
-            d.ordererName(),
-            formatPhone(d.ordererPhone()),
-            d.receiverName(),
-            hasReceiverPhone ? formatPhone(d.receiverPhone()) : "",
-            true,
-            hasReceiverPhone,
-            wedding ? "scheduled" : "immediate",
-            wedding ? photoAt.format(HOUR) : null,
-            wedding ? photoAt.format(MINUTE) : null,
-            d.memo());
-    }
-
-    /** 01012345678 → 010-1234-5678 (온우림 발주 화면과 같은 표기). */
-    static String formatPhone(String digits) {
-        if (digits == null) {
-            return "";
-        }
-        if (digits.length() == 11) {
-            return digits.substring(0, 3) + "-" + digits.substring(3, 7) + "-" + digits.substring(7);
-        }
-        if (digits.length() == 10) {
-            return digits.substring(0, 3) + "-" + digits.substring(3, 6) + "-" + digits.substring(6);
-        }
-        return digits;
-    }
-
-    private static boolean isBlank(String v) {
-        return v == null || v.isBlank();
+        return OnurimOrderRequests.forAiFlower(order);
     }
 }

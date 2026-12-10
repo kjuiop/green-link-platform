@@ -172,6 +172,9 @@ class ShopSecurityRulesTest {
         @Bean com.greenlink.shopcore.application.order.usecase.ShopOrderReviseUseCase shopOrderReviseUseCase() {
             return mock(com.greenlink.shopcore.application.order.usecase.ShopOrderReviseUseCase.class);
         }
+        @Bean com.greenlink.shopcore.application.order.usecase.ShopOrderDispatchUseCase shopOrderDispatchUseCase() {
+            return mock(com.greenlink.shopcore.application.order.usecase.ShopOrderDispatchUseCase.class);
+        }
         @Bean com.greenlink.shopcore.application.order.usecase.ShopOrderStatusChangeUseCase shopOrderStatusChangeUseCase() {
             return mock(com.greenlink.shopcore.application.order.usecase.ShopOrderStatusChangeUseCase.class);
         }
@@ -258,6 +261,7 @@ class ShopSecurityRulesTest {
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderCheckUseCase orderCheckUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderStatusChangeUseCase statusChangeUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderReviseUseCase reviseUseCase;
+    @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderDispatchUseCase dispatchUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderIntakeLookupUseCase intakeLookupUseCase;
     @Autowired com.greenlink.shopcore.application.ownproduct.usecase.OwnProductManagementUseCase ownProductUseCase;
 
@@ -1119,6 +1123,39 @@ class ShopSecurityRulesTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[0].ownProductId").value(3))
             .andExpect(jsonPath("$[0].salePrice").value(120000));
+    }
+
+    @Test
+    void 발주_창과_발주_확정은_인증이_필요하고_줄이_없으면_400() throws Exception {
+        String body = "{\"version\":3,\"vendorCompanyId\":4,\"lines\":[{\"itemId\":31,\"productSettingId\":41}]}";
+        mvc.perform(get("/api/brands/1/orders/5/dispatch-options")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/brands/1/orders/5/dispatch").contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isUnauthorized());
+        verifyNoInteractions(dispatchUseCase);
+
+        mvc.perform(post("/api/brands/1/orders/5/dispatch").header("Authorization", brandAdmin())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"version\":3,\"vendorCompanyId\":4,\"lines\":[]}"))
+            .andExpect(status().isBadRequest());
+        verifyNoInteractions(dispatchUseCase);
+
+        var options = new com.greenlink.shopcore.application.order.usecase.ShopOrderDispatchUseCase.DispatchOptions(
+            List.of(), List.of(new com.greenlink.shopcore.application.order.usecase.ShopOrderDispatchUseCase.DispatchOptions.Vendor(
+                4L, "서울꽃집", List.of(new com.greenlink.shopcore.application.order.usecase.ShopOrderDispatchUseCase.DispatchOptions.Product(
+                    41L, 101L, "근조 3단", null, 53000L)))));
+        when(dispatchUseCase.options(any(), eq(1L), eq(5L))).thenReturn(options);
+        mvc.perform(get("/api/brands/1/orders/5/dispatch-options").header("Authorization", brandAdmin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.vendors[0].name").value("서울꽃집"))
+            .andExpect(jsonPath("$.vendors[0].products[0].onurimPrice").value(53000));
+
+        when(dispatchUseCase.dispatch(any(), eq(1L), eq(5L), eq(
+            new com.greenlink.shopcore.application.order.usecase.ShopOrderDispatchUseCase.DispatchCommand(3L, 4L, List.of(
+                new com.greenlink.shopcore.application.order.usecase.ShopOrderDispatchUseCase.DispatchCommand.Line(31L, 41L))))))
+            .thenReturn(order());
+        mvc.perform(post("/api/brands/1/orders/5/dispatch").header("Authorization", brandAdmin())
+                .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.orderNo").value("S-20261202-ABC234"));
     }
 
     @Test

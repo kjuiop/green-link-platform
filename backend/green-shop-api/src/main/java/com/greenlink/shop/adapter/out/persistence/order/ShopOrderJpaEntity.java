@@ -304,8 +304,8 @@ public class ShopOrderJpaEntity {
         this.onurimVendorName = p.vendorName();
         if (this.id == null && this.items.isEmpty()) {
             o.getItems().forEach(i -> this.items.add(ShopOrderItemJpaEntity.from(this, i)));
-        } else if (o.isRevised()) {
-            // 직원 수정(#1093): 상품 줄 통째 교체 — orphanRemoval 로 기존 행 삭제
+        } else if (o.isItemsReplaced()) {
+            // 직원 수정(#1093)·발주 확정 때 온우림 상품 매핑(#1107): 상품 줄 통째 교체 — orphanRemoval 로 기존 행 삭제
             this.items.clear();
             o.getItems().forEach(i -> this.items.add(ShopOrderItemJpaEntity.from(this, i)));
         }

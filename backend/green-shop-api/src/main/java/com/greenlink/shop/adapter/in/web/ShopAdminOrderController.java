@@ -45,6 +45,7 @@ public class ShopAdminOrderController {
     private final ShopOrderCheckUseCase checkUseCase;
     private final com.greenlink.shopcore.application.order.usecase.ShopOrderStatusChangeUseCase statusChangeUseCase;
     private final com.greenlink.shopcore.application.order.usecase.ShopOrderReviseUseCase reviseUseCase;
+    private final com.greenlink.shopcore.application.order.usecase.ShopOrderDispatchUseCase dispatchUseCase;
     private final Clock clock;
 
     public ShopAdminOrderController(ShopOrderManagementUseCase managementUseCase,
@@ -55,7 +56,9 @@ public class ShopAdminOrderController {
                                     ShopOrderCheckUseCase checkUseCase,
                                     com.greenlink.shopcore.application.order.usecase.ShopOrderStatusChangeUseCase statusChangeUseCase,
                                     com.greenlink.shopcore.application.order.usecase.ShopOrderReviseUseCase reviseUseCase,
+                                    com.greenlink.shopcore.application.order.usecase.ShopOrderDispatchUseCase dispatchUseCase,
                                     Clock clock) {
+        this.dispatchUseCase = dispatchUseCase;
         this.reviseUseCase = reviseUseCase;
         this.statusChangeUseCase = statusChangeUseCase;
         this.checkUseCase = checkUseCase;
@@ -217,5 +220,22 @@ public class ShopAdminOrderController {
                                              @AuthenticationPrincipal ShopPrincipal principal) {
         return AdminOrderDetailResponse.from(reassignUseCase.reassign(principal.toActor(), brandId, orderId,
             request.vendorCompanyId(), request.expectedTotalAmount()), handOffUseCase.testPaymentEnabled(), now());
+    }
+
+    /** 직원 발주 창(#1107): 빠진 필수값 + 배송 지역 수주사·그 수주사의 온우림 상품(발주가). */
+    @GetMapping("/{orderId}/dispatch-options")
+    public com.greenlink.shopcore.application.order.usecase.ShopOrderDispatchUseCase.DispatchOptions dispatchOptions(
+            @PathVariable Long brandId, @PathVariable Long orderId, @AuthenticationPrincipal ShopPrincipal principal) {
+        return dispatchUseCase.options(principal.toActor(), brandId, orderId);
+    }
+
+    /** 직원 발주 확정(#1107): 온우림에 발주 → 발주완료. 실패하면 미발주 그대로(다시 눌러도 온우림 주문은 하나). */
+    @PostMapping("/{orderId}/dispatch")
+    public AdminOrderDetailResponse dispatch(@PathVariable Long brandId, @PathVariable Long orderId,
+                                             @jakarta.validation.Valid @org.springframework.web.bind.annotation.RequestBody
+                                             com.greenlink.shop.adapter.in.web.dto.DispatchOrderRequest request,
+                                             @AuthenticationPrincipal ShopPrincipal principal) {
+        return AdminOrderDetailResponse.from(dispatchUseCase.dispatch(principal.toActor(), brandId, orderId,
+            request.toCommand()), handOffUseCase.testPaymentEnabled(), now());
     }
 }

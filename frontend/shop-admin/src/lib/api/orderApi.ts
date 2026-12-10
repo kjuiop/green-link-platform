@@ -14,6 +14,7 @@ import type {
   OrderTab,
   ReceiveOrderBody,
   VendorCandidate,
+  DispatchOptions,
 } from '@/types/order'
 import { apiFetch } from './client'
 
@@ -96,6 +97,20 @@ export function reassignOrder(
     method: 'POST',
     body: { vendorCompanyId, expectedTotalAmount },
   })
+}
+
+/** 직원 발주 창(#1107): 빠진 필수값 + 배송 지역 수주사·온우림 상품 */
+export function fetchDispatchOptions(brandId: number, orderId: number): Promise<DispatchOptions> {
+  return apiFetch<DispatchOptions>(`${base(brandId)}/${orderId}/dispatch-options`)
+}
+
+/** 직원 발주 확정(#1107). 줄마다 온우림 상품(판매 설정 id). version 이 다르면 409 SHOP_ORDER_027 */
+export function dispatchOrder(
+  brandId: number,
+  orderId: number,
+  body: { version: number; vendorCompanyId: number; lines: { itemId: number; productSettingId: number }[] },
+): Promise<AdminOrderDetail> {
+  return apiFetch<AdminOrderDetail>(`${base(brandId)}/${orderId}/dispatch`, { method: 'POST', body })
 }
 
 /** 직원 주문 접수(#1079). 같은 idempotencyKey 로 다시 보내면 처음 만든 주문을 돌려준다 */

@@ -1,0 +1,123 @@
+package com.greenlink.shopcore.application.order.service;
+
+import com.greenlink.shopcore.application.order.dto.OnurimOrderRequest;
+import com.greenlink.shopcore.domain.order.model.ShopOrder;
+import com.greenlink.shopcore.domain.order.model.ShopOrderDetails;
+import com.greenlink.shopcore.domain.order.model.ShopOrderIntake;
+import com.greenlink.shopcore.domain.order.model.ShopOrderItem;
+import com.greenlink.shopcore.domain.vendorregion.model.RegionNames;
+
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * shop 주문 → 온우림 발주 요청(온우림 표기). AI flower 자동 발주(#953)와 직원 발주 확정(#1107)이 같이 쓴다.
+ * 온우림에는 발주가·수량과 꽃집이 알아야 할 정보만 보낸다 — 판매가·조정금액·내부 메모는 보내지 않는다(결정 6).
+ */
+final class OnurimOrderRequests {
+
+    /** 결혼식 배송 완료 사진은 예식(배송 일시) 30분 전에 예약 발송 — 온우림 규칙(결혼식은 예약 발송 필수), 사용자 결정. */
+    static final Duration WEDDING_PHOTO_LEAD = Duration.ofMinutes(30);
+    static final int VENDOR_MEMO_MAX = 500;
+
+    private static final Map<String, String> EVENT_TYPE = Map.of("FUNERAL", "장례식", "WEDDING", "결혼식");
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+    private static final DateTimeFormatter HOUR = DateTimeFormatter.ofPattern("HH");
+    private static final DateTimeFormatter MINUTE = DateTimeFormatter.ofPattern("mm");
+
+    private OnurimOrderRequests() {}
+
+    /** AI flower 주문. 넘길 수 없는 주문(지역·장소 없음 등 예전 주문)은 IllegalStateException(이유). 고객 메모를 꽃집에 전달. */
+    static OnurimOrderRequest forAiFlower(ShopOrder order) {
+        ShopOrderDetails d = order.getDetails();
+        if (isBlank(d.sido()) || isBlank(d.sigungu()) || isBlank(d.placeName()) || order.getItems().isEmpty()) {
+            throw new IllegalStateException("지역·장소 이름이 없는 주문이라 온우림에 보낼 수 없어요");
+        }
+        return build(order, order.getItems(), d.placeName(), d.memo());
+    }
+
+    /**
+     * 직원 접수 주문(#1107). 필수값은 호출 전에 {@link ShopOrder#missingForDispatch()} 로 확인한다.
+     * 꽃집에는 수주사 전달 메모 + 카드 문구만(온우림 요청에 카드 칸이 없다). 고객 요청 메모·내부 메모는 보내지 않는다.
+     * mapped: 줄마다 온우림 상품을 매핑한 상품 줄({@link ShopOrderItem#dispatchAs}).
+     */
+    static OnurimOrderRequest forStaff(ShopOrder order, List<ShopOrderItem> mapped) {
+        ShopOrderDetails d = order.getDetails();
+        return build(order, mapped, d.placeName() == null ? "" : d.placeName(), staffVendorMemo(order.getIntake()));
+    }
+
+    static String staffVendorMemo(ShopOrderIntake in) {
+        String memo = isBlank(in.vendorMemo()) ? "" : in.vendorMemo().strip();
+        if (!isBlank(in.cardMessage())) {
+            memo = (memo.isEmpty() ? "" : memo + "\n") + "[카드] " + in.cardMessage().strip();
+        }
+        if (memo.isEmpty()) {
+            return null;
+        }
+        return memo.length() > VENDOR_MEMO_MAX ? memo.substring(0, VENDOR_MEMO_MAX) : memo;
+    }
+
+    private static OnurimOrderRequest build(ShopOrder order, List<ShopOrderItem> items, String placeName,
+                                            String vendorMemo) {
+        ShopOrderDetails d = order.getDetails();
+        LocalDateTime at = d.deliveryAt();
+        String eventType = EVENT_TYPE.getOrDefault(d.eventKind(), "기타");
+        boolean wedding = "결혼식".equals(eventType);
+        LocalDateTime photoAt = at.minus(WEDDING_PHOTO_LEAD);
+        // 온우림은 예약 발송을 배송 날짜의 시·분으로만 받는다 — 자정을 넘기면 그날 00:00
+        if (!photoAt.toLocalDate().equals(at.toLocalDate())) {
+            photoAt = at.toLocalDate().atStartOfDay();
+        }
+        long expected = items.stream().mapToLong(i -> i.getOnurimPrice() * i.getQuantity()).sum();
+        boolean hasReceiverPhone = !isBlank(d.receiverPhone());
+        return new OnurimOrderRequest(
+            order.getOrderNo(),
+            order.getCompanyId(),
+            items.get(0).getVendorCompanyId(),
+            items.stream().map(i -> new OnurimOrderRequest.Item(i.getOnurimProductId(), i.getQuantity())).toList(),
+            expected,
+            RegionNames.fullSido(d.sido()),
+            RegionNames.onurimSigungu(d.sido(), d.sigungu()),
+            at.format(DATE),
+            "까지",
+            at.format(HOUR),
+            at.format(MINUTE),
+            d.deliveryAddress(),
+            d.deliveryAddressDetail(),
+            eventType,
+            placeName,
+            isBlank(d.ribbonLeft()) ? d.ordererName() : d.ribbonLeft(),
+            d.ribbonRight(),
+            d.ordererName(),
+            formatPhone(d.ordererPhone()),
+            d.receiverName(),
+            hasReceiverPhone ? formatPhone(d.receiverPhone()) : "",
+            true,
+            hasReceiverPhone,
+            wedding ? "scheduled" : "immediate",
+            wedding ? photoAt.format(HOUR) : null,
+            wedding ? photoAt.format(MINUTE) : null,
+            vendorMemo);
+    }
+
+    /** 01012345678 → 010-1234-5678 (온우림 발주 화면과 같은 표기). 유선 등 다른 길이는 그대로. */
+    static String formatPhone(String digits) {
+        if (digits == null) {
+            return "";
+        }
+        if (digits.length() == 11) {
+            return digits.substring(0, 3) + "-" + digits.substring(3, 7) + "-" + digits.substring(7);
+        }
+        if (digits.length() == 10) {
+            return digits.substring(0, 3) + "-" + digits.substring(3, 6) + "-" + digits.substring(6);
+        }
+        return digits;
+    }
+
+    private static boolean isBlank(String v) {
+        return v == null || v.isBlank();
+    }
+}

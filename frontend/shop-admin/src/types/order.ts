@@ -114,6 +114,10 @@ export interface AdminOrderItem {
   saleSettingId: number | null
   /** 자체 상품 id(#1099). 자체 상품도 direct=true(온우림 상품 없음) */
   ownProductId: number | null
+  /** 줄 id — 발주 확정 때 줄을 가리킨다(#1107) */
+  id: number
+  /** 보낼 온우림 상품. 직접 입력·자체 상품은 발주 확정 전까지 null */
+  onurimProductId: number | null
 }
 
 /** 접수 정보(#1079). internalMemo 는 shop 안에서만 — 온우림에 보내지 않는다 */
@@ -235,6 +239,27 @@ export interface VendorCandidate {
   companyName: string
   totalAmount: number
   difference: number
+}
+
+/** 직원 발주 창(#1107). missing = 발주 전에 채워야 할 항목, vendors = 배송 지역 수주사와 판매 가능한 온우림 상품 */
+export interface DispatchOptions {
+  missing: string[]
+  vendors: DispatchVendor[]
+}
+
+export interface DispatchVendor {
+  companyId: number
+  name: string
+  products: DispatchProduct[]
+}
+
+/** settingId = 판매 설정 id, onurimPrice = 발주가(상품가 + 수주사 수수료) */
+export interface DispatchProduct {
+  settingId: number
+  onurimProductId: number
+  name: string
+  category: string | null
+  onurimPrice: number
 }
 
 export type PaymentTerms = 'IMMEDIATE' | 'TRANSFER' | 'MONTHLY' | 'OTHER'
