@@ -51,8 +51,15 @@ export interface OwnProduct {
   photoUrl: string | null
 }
 
-/** 대표 사진: 서버와 같은 제한(10MB, jpg·png) */
-export const OWN_PRODUCT_PHOTO = { maxBytes: 10 * 1024 * 1024, types: ['image/jpeg', 'image/png'] } as const
+/**
+ * 대표 사진. 원본은 30MB 까지 받아 브라우저에서 줄여(긴 변 2000px JPEG) 올린다(#1105) —
+ * 화면 요청은 Vercel 프록시(본문 4.5MB 상한)를 거치므로 보내는 파일은 4MB 이하. 서버(10MB)는 다시 1200px 로 줄인다.
+ */
+export const OWN_PRODUCT_PHOTO = {
+  maxBytes: 30 * 1024 * 1024,
+  uploadMaxBytes: 4 * 1024 * 1024,
+  types: ['image/jpeg', 'image/png'],
+} as const
 
 export interface OwnProductPage {
   items: OwnProduct[]
