@@ -1141,7 +1141,7 @@ class ShopSecurityRulesTest {
         var options = new com.greenlink.shopcore.application.order.usecase.ShopOrderDispatchUseCase.DispatchOptions(
             List.of(), List.of(new com.greenlink.shopcore.application.order.usecase.ShopOrderDispatchUseCase.DispatchOptions.Vendor(
                 4L, "서울꽃집", List.of(new com.greenlink.shopcore.application.order.usecase.ShopOrderDispatchUseCase.DispatchOptions.Product(
-                    41L, 101L, "근조 3단", null, 53000L)))));
+                    41L, 101L, "근조 3단", null, 53000L)))), false, List.of());
         when(dispatchUseCase.options(any(), eq(1L), eq(5L))).thenReturn(options);
         mvc.perform(get("/api/brands/1/orders/5/dispatch-options").header("Authorization", brandAdmin()))
             .andExpect(status().isOk())

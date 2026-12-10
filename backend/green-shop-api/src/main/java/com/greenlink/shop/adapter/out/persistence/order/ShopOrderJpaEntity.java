@@ -139,6 +139,10 @@ public class ShopOrderJpaEntity {
     @Column(name = "onurim_order_number", length = 50)
     private String onurimOrderNumber;
 
+    /** 지금 연결된 온우림 주문 참조번호(#1109). null 이면 주문번호 — 온우림 취소 후 다시 발주하면 주문번호-2… */
+    @Column(name = "onurim_ref", length = 100)
+    private String onurimRef;
+
     @Column(name = "order_attempts", nullable = false, columnDefinition = "INT DEFAULT 0")
     private int orderAttempts;
 
@@ -285,6 +289,7 @@ public class ShopOrderJpaEntity {
         this.paidAt = h.paidAt();
         this.onurimOrderId = h.onurimOrderId();
         this.onurimOrderNumber = h.onurimOrderNumber();
+        this.onurimRef = o.getOnurimRef().equals(o.getOrderNo()) ? null : o.getOnurimRef();
         this.orderAttempts = h.attempts();
         this.nextAttemptAt = h.nextAttemptAt();
         this.orderFailReason = h.failReason();
@@ -324,6 +329,7 @@ public class ShopOrderJpaEntity {
             .withProgress(new OnurimProgress(onurimStatus, onurimAcceptedAt, onurimCompletedAt, onurimCheckedAt,
                 onurimVendorName))
             .withCustomer(customerId)
+            .withOnurimRef(onurimRef)
             .withIntake(new ShopOrderIntake(channel, receivedByAdminId, receivedByName, eventAt, cardMessage, vendorMemo,
                 internalMemo, paymentTerms, adjustmentAmount, adjustmentReason, idempotencyKey),
                 orderStatus, checkedAt, checkedByName)

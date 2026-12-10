@@ -282,7 +282,7 @@ class ShopOrderDispatchServiceTest {
     @Test
     void 그사이_다른_요청이_먼저_기록했으면_그_결과를_돌려준다() {
         ShopOrder already = staffOrder(details("서울", "종로구"), ShopCustomerOrderStatus.RECEIVED);
-        already.markDispatched(already.getItems().stream().map(i -> i.dispatchAs(P41)).toList(), 500L, "DF-500",
+        already.markDispatched(already.getItems().stream().map(i -> i.dispatchAs(P41)).toList(), "S-20261211-AAA111", 500L, "DF-500",
             "종로꽃집", NOW);
         ShopOrder fresh = order;
         // 확인할 때는 미발주, 기록하려고 다시 읽으면 이미 발주완료
@@ -294,5 +294,87 @@ class ShopOrderDispatchServiceTest {
         assertThat(result.getStatus()).isEqualTo(ShopOrderStatus.ORDERED);
         verify(orderRepository, never()).save(any());
         verify(audit, never()).record(any());
+    }
+
+    // ---- #1109 ----
+
+    /** 같은 주문을 복사해 발주된 다른 주문(id 6). 진행 상태 progress */
+    private ShopOrder liveCopy(String progress) {
+        ShopOrder copy = ShopOrder.restore(6L, 1L, "S-20261211-BBB222", 1L, 7L, ShopOrderStatus.NOT_DISPATCHED,
+                details("서울", "종로구"), 160000L, null, NOW.minusHours(2), order.getItems())
+            .withIntake(order.getIntake(), ShopCustomerOrderStatus.RECEIVED, NOW, "직원");
+        copy.markDispatched(copy.getItems().stream().map(i -> i.dispatchAs(P41)).toList(), "S-20261211-BBB222", 700L,
+            "DF-700", "종로꽃집", NOW);
+        if (progress != null) {
+            copy.applyProgress(new com.greenlink.shopcore.domain.order.model.OnurimProgress(progress, null, null, NOW,
+                "종로꽃집"));
+        }
+        return copy;
+    }
+
+    @Test
+    void 온우림에서_취소된_주문은_새_참조번호로_다시_발주하고_이전_발주를_남긴다() {
+        order.markDispatched(order.getItems().stream().map(i -> i.dispatchAs(P41)).toList(), ORDER_NO, 400L, "DF-400",
+            "종로꽃집", NOW.minusHours(1));
+        order.applyProgress(new com.greenlink.shopcore.domain.order.model.OnurimProgress("CANCELLED", null, null, NOW,
+            "종로꽃집"));
+        // DB 에서 다시 읽은 것처럼 줄 id 를 붙인다
+        List<ShopOrderItem> saved = List.of(
+            ShopOrderItem.restore(31L, 41L, 101L, 3L, "종로꽃집", "근조 3단", null, 1, 90000L, 53000L, 90000L, null),
+            ShopOrderItem.restore(32L, null, 101L, 3L, "종로꽃집", "우리집 바구니", "중", 1, 70000L, 53000L, 70000L, 12L));
+        order = ShopOrder.restore(5L, 3L, ORDER_NO, 1L, 7L, order.getStatus(), order.getDetails(), order.getTotalAmount(),
+                null, order.getCreatedAt(), saved)
+            .withIntake(order.getIntake(), ShopCustomerOrderStatus.RECEIVED, NOW, "직원")
+            .withHandOff(order.getHandOff()).withProgress(order.getProgress());
+
+        assertThat(service.options(PARTNER, 1L, 5L).redispatch()).isTrue();
+        ShopOrder result = service.dispatch(PARTNER, 1L, 5L, command(3L, 4L, 43L, 43L));
+
+        ArgumentCaptor<OnurimOrderRequest> sent = ArgumentCaptor.forClass(OnurimOrderRequest.class);
+        verify(gateway).place(sent.capture());
+        assertThat(sent.getValue().externalRef()).isEqualTo(ORDER_NO + "-2");
+        assertThat(result.getOnurimRef()).isEqualTo(ORDER_NO + "-2");
+        assertThat(result.getHandOff().onurimOrderNumber()).isEqualTo("DF-500");
+        ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
+        verify(audit).record(entry.capture());
+        assertThat(entry.getValue().summary()).contains("이전 발주 DF-400(온우림 취소) 다시 발주");
+    }
+
+    @Test
+    void 진행_중인_비슷한_발주가_있으면_확인해야_발주한다() {
+        given(orderRepository.findSameDayForDuplicate(eq(1L), any(), any(), any(Integer.class)))
+            .willReturn(List.of(order, liveCopy("ACCEPTED")));
+
+        DispatchOptions options = service.options(PARTNER, 1L, 5L);
+        assertThat(options.liveSimilar()).singleElement().satisfies(l -> {
+            assertThat(l.orderNo()).isEqualTo("S-20261211-BBB222");
+            assertThat(l.onurimOrderNumber()).isEqualTo("DF-700");
+            assertThat(l.vendorName()).isEqualTo("종로꽃집");
+            assertThat(l.progressStatus()).isEqualTo("ACCEPTED");
+            assertThat(l.matched()).contains("RECIPIENT");
+        });
+
+        assertCode(() -> service.dispatch(PARTNER, 1L, 5L, command(3L, 3L, 41L, 42L)),
+            ShopErrorCode.ORDER_DISPATCH_SIMILAR_LIVE);
+        verify(gateway, never()).place(any());
+
+        service.dispatch(PARTNER, 1L, 5L, new DispatchCommand(3L, 3L,
+            List.of(new DispatchCommand.Line(31L, 41L), new DispatchCommand.Line(32L, 42L)), true));
+        ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
+        verify(audit).record(entry.capture());
+        assertThat(entry.getValue().summary()).contains("진행 중 비슷한 주문 확인: S-20261211-BBB222");
+    }
+
+    @Test
+    void 취소되거나_배송_끝난_비슷한_발주와_미발주_주문은_경고하지_않는다() {
+        ShopOrder notDispatched = ShopOrder.restore(7L, 0L, "S-20261211-CCC333", 1L, 7L, ShopOrderStatus.NOT_DISPATCHED,
+                details("서울", "종로구"), 160000L, null, NOW, order.getItems())
+            .withIntake(order.getIntake(), ShopCustomerOrderStatus.RECEIVED, NOW, "직원");
+        given(orderRepository.findSameDayForDuplicate(eq(1L), any(), any(), any(Integer.class)))
+            .willReturn(List.of(order, liveCopy("CANCELLED"), liveCopy("DELIVERED"), notDispatched));
+
+        assertThat(service.options(PARTNER, 1L, 5L).liveSimilar()).isEmpty();
+        service.dispatch(PARTNER, 1L, 5L, command(3L, 3L, 41L, 42L));
+        verify(gateway).place(any());
     }
 }

@@ -67,7 +67,7 @@ public class ShopOrderReassignService implements ShopOrderReassignUseCase {
         ShopOrder order = loadRejected(actor, brandId, orderId);
         try {
             ShopOrderDetails d = order.getDetails();
-            return gateway.vendorCandidates(order.getOrderNo(), RegionNames.fullSido(d.sido()),
+            return gateway.vendorCandidates(order.getOnurimRef(), RegionNames.fullSido(d.sido()),
                 RegionNames.onurimSigungu(d.sido(), d.sigungu()));
         } catch (OnurimOrderException e) {
             throw translate(order, e);
@@ -82,7 +82,7 @@ public class ShopOrderReassignService implements ShopOrderReassignUseCase {
         try {
             // 온우림은 정식 지역명(서울특별시)으로 맞춘다 — 처음 발주(ShopOrderHandOffService)와 같은 변환
             ShopOrderDetails d = order.getDetails();
-            gateway.reassign(order.getOrderNo(), vendorCompanyId, expectedTotalAmount, RegionNames.fullSido(d.sido()),
+            gateway.reassign(order.getOnurimRef(), vendorCompanyId, expectedTotalAmount, RegionNames.fullSido(d.sido()),
                 RegionNames.onurimSigungu(d.sido(), d.sigungu()));
         } catch (OnurimOrderException e) {
             throw translate(order, e);
@@ -110,7 +110,7 @@ public class ShopOrderReassignService implements ShopOrderReassignUseCase {
         LocalDateTime now = LocalDateTime.now(clock);
         OnurimProgress latest;
         try {
-            latest = gateway.status(order.getOrderNo())
+            latest = gateway.status(order.getOnurimRef())
                 .map(s -> new OnurimProgress(s.status(), s.acceptedAt(), s.completedAt(), now, s.vendorName()))
                 .orElse(new OnurimProgress(OnurimProgress.PENDING, null, null, now, null));
         } catch (RuntimeException e) {

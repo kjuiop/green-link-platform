@@ -1,6 +1,9 @@
 package com.greenlink.shopcore.domain.order;
 
 import com.greenlink.shopcore.domain.order.model.OnurimProgress;
+import com.greenlink.shopcore.domain.order.model.OrderChannel;
+import com.greenlink.shopcore.domain.order.model.ShopOrderIntake;
+import com.greenlink.shopcore.domain.order.model.ShopOrderStatusChange;
 import com.greenlink.shopcore.domain.order.model.ShopCustomerOrderStatus;
 import com.greenlink.shopcore.domain.order.model.ShopOrder;
 import com.greenlink.shopcore.domain.order.model.ShopOrderDetails;
@@ -62,7 +65,7 @@ class ShopOrderDispatchTest {
     void 발주_확정하면_발주완료_줄_매핑_진행_발주대기() {
         ShopOrder o = order(ShopOrderStatus.NOT_DISPATCHED, ShopCustomerOrderStatus.RECEIVED);
 
-        assertThat(o.markDispatched(mapped(o), 500L, "DF-500", "가게", NOW)).isTrue();
+        assertThat(o.markDispatched(mapped(o), "S-20261211-AAA111", 500L, "DF-500", "가게", NOW)).isTrue();
 
         assertThat(o.getStatus()).isEqualTo(ShopOrderStatus.ORDERED);
         assertThat(o.getOrderStatus()).isEqualTo(ShopCustomerOrderStatus.RECEIVED);
@@ -91,16 +94,16 @@ class ShopOrderDispatchTest {
     @Test
     void 이미_발주된_주문은_다시_기록하지_않는다() {
         ShopOrder o = order(ShopOrderStatus.NOT_DISPATCHED, ShopCustomerOrderStatus.RECEIVED);
-        o.markDispatched(mapped(o), 500L, "DF-500", "가게", NOW);
+        o.markDispatched(mapped(o), "S-20261211-AAA111", 500L, "DF-500", "가게", NOW);
 
-        assertThat(o.markDispatched(mapped(o), 600L, "DF-600", "다른가게", NOW)).isFalse();
+        assertThat(o.markDispatched(mapped(o), "S-20261211-AAA111", 600L, "DF-600", "다른가게", NOW)).isFalse();
         assertThat(o.getHandOff().onurimOrderNumber()).isEqualTo("DF-500");
     }
 
     @Test
     void 그사이_보류된_주문도_온우림_주문이_생겼으면_기록한다() {
         ShopOrder o = order(ShopOrderStatus.NOT_DISPATCHED, ShopCustomerOrderStatus.ON_HOLD);
-        assertThat(o.markDispatched(mapped(o), 500L, "DF-500", "가게", NOW)).isTrue();
+        assertThat(o.markDispatched(mapped(o), "S-20261211-AAA111", 500L, "DF-500", "가게", NOW)).isTrue();
         assertThat(o.getStatus()).isEqualTo(ShopOrderStatus.ORDERED);
         assertThat(o.getOrderStatus()).isEqualTo(ShopCustomerOrderStatus.ON_HOLD);
     }
@@ -108,10 +111,10 @@ class ShopOrderDispatchTest {
     @Test
     void 줄_수가_다르거나_온우림_상품이_없는_매핑은_거부한다() {
         ShopOrder o = order(ShopOrderStatus.NOT_DISPATCHED, ShopCustomerOrderStatus.RECEIVED);
-        assertThatThrownBy(() -> o.markDispatched(List.of(), 500L, "DF-500", "가게", NOW))
+        assertThatThrownBy(() -> o.markDispatched(List.of(), "S-20261211-AAA111", 500L, "DF-500", "가게", NOW))
             .isInstanceOfSatisfying(ShopBusinessException.class,
                 e -> assertThat(e.getErrorCode()).isEqualTo(ShopErrorCode.ORDER_DISPATCH_INVALID));
-        assertThatThrownBy(() -> o.markDispatched(o.getItems(), 500L, "DF-500", "가게", NOW))
+        assertThatThrownBy(() -> o.markDispatched(o.getItems(), "S-20261211-AAA111", 500L, "DF-500", "가게", NOW))
             .isInstanceOf(ShopBusinessException.class);
         assertThat(o.getStatus()).isEqualTo(ShopOrderStatus.NOT_DISPATCHED);
     }
@@ -131,5 +134,91 @@ class ShopOrderDispatchTest {
         ShopOrder sejong = order(ShopOrderStatus.NOT_DISPATCHED, ShopCustomerOrderStatus.RECEIVED,
             details("세종", null, "OTHER", "세종 한누리대로 1"));
         assertThat(sejong.missingForDispatch()).isEmpty();
+    }
+
+    // ---- #1109 온우림 취소 후 다시 발주 · 고객 주문 취소 ----
+
+    private static ShopOrder dispatchedStaff(String onurimStatus) {
+        ShopOrder o = order(ShopOrderStatus.NOT_DISPATCHED, ShopCustomerOrderStatus.RECEIVED)
+            .withIntake(new ShopOrderIntake(OrderChannel.PHONE, 10L, "직원", null, null, null, null, null, 0, null, null),
+                ShopCustomerOrderStatus.RECEIVED, NOW, "직원");
+        o.markDispatched(mapped(o), o.nextOnurimRef(), 500L, "DF-500", "가게", NOW);
+        if (onurimStatus != null) {
+            o.applyProgress(new OnurimProgress(onurimStatus, null, null, NOW, "가게"));
+        }
+        return o;
+    }
+
+    @Test
+    void 처음_발주는_주문번호를_참조번호로_쓴다() {
+        ShopOrder o = dispatchedStaff(null);
+        assertThat(o.getOnurimRef()).isEqualTo("S-20261211-AAA111");
+    }
+
+    @Test
+    void 온우림에서_취소된_직원_주문은_새_참조번호로_다시_발주한다() {
+        ShopOrder o = dispatchedStaff(OnurimProgress.CANCELLED);
+        assertThat(o.isOnurimCancelled()).isTrue();
+        assertThat(o.isDispatchable()).isTrue();
+        assertThat(o.nextOnurimRef()).isEqualTo("S-20261211-AAA111-2");
+
+        assertThat(o.markDispatched(mapped(o), o.nextOnurimRef(), 600L, "DF-600", "새가게", NOW)).isTrue();
+        assertThat(o.getOnurimRef()).isEqualTo("S-20261211-AAA111-2");
+        assertThat(o.getHandOff().onurimOrderNumber()).isEqualTo("DF-600");
+        assertThat(o.getProgress().status()).isEqualTo(OnurimProgress.PENDING);
+        assertThat(o.isDispatchable()).isFalse();
+
+        // 또 취소되면 -3
+        o.applyProgress(new OnurimProgress(OnurimProgress.CANCELLED, null, null, NOW, "새가게"));
+        assertThat(o.nextOnurimRef()).isEqualTo("S-20261211-AAA111-3");
+    }
+
+    @Test
+    void 진행_중이거나_끝난_발주는_다시_발주할_수_없다() {
+        for (String st : new String[]{null, OnurimProgress.PENDING, OnurimProgress.ACCEPTED, OnurimProgress.DELIVERED,
+            OnurimProgress.REJECTED}) {
+            ShopOrder o = dispatchedStaff(st);
+            assertThat(o.isDispatchable()).as(String.valueOf(st)).isFalse();
+            assertThat(o.markDispatched(mapped(o), "S-20261211-AAA111-2", 600L, "DF-600", "새가게", NOW))
+                .as(String.valueOf(st)).isFalse();
+        }
+    }
+
+    @Test
+    void 온우림_취소여도_보류_주문이나_AI_flower_주문은_다시_발주하지_않는다() {
+        ShopOrder held = dispatchedStaff(OnurimProgress.CANCELLED);
+        held.changeStatus(ShopOrderStatusChange.HOLD);
+        assertThat(held.isDispatchable()).isFalse();
+
+        ShopOrder ai = order(ShopOrderStatus.ORDERED, ShopCustomerOrderStatus.RECEIVED);
+        ai.applyProgress(new OnurimProgress(OnurimProgress.CANCELLED, null, null, NOW, "가게"));
+        assertThat(ai.isOnurimCancelled()).isFalse();
+        assertThat(ai.isDispatchable()).isFalse();
+    }
+
+    @Test
+    void 온우림에서_취소된_직원_주문은_고객_주문도_취소할_수_있다() {
+        ShopOrder o = dispatchedStaff(OnurimProgress.CANCELLED);
+        o.changeStatus(ShopOrderStatusChange.CANCEL);
+        assertThat(o.getOrderStatus()).isEqualTo(ShopCustomerOrderStatus.CANCELLED);
+    }
+
+    @Test
+    void 온우림_발주가_살아_있으면_고객_주문을_취소할_수_없다() {
+        // 배송 완료는 고객 주문이 이미 완료라 취소 대상이 아니다
+        ShopOrder delivered = dispatchedStaff(OnurimProgress.DELIVERED);
+        assertThatThrownBy(() -> delivered.changeStatus(ShopOrderStatusChange.CANCEL)).isInstanceOf(ShopBusinessException.class);
+        for (String st : new String[]{null, OnurimProgress.PENDING, OnurimProgress.ACCEPTED, OnurimProgress.REJECTED}) {
+            ShopOrder o = dispatchedStaff(st);
+            assertThatThrownBy(() -> o.changeStatus(ShopOrderStatusChange.CANCEL))
+                .as(String.valueOf(st))
+                .isInstanceOfSatisfying(ShopBusinessException.class,
+                    e -> assertThat(e.getErrorCode()).isEqualTo(ShopErrorCode.ORDER_CANCEL_DISPATCHED));
+            assertThat(o.getOrderStatus()).isEqualTo(ShopCustomerOrderStatus.RECEIVED);
+        }
+        // AI flower 발주 주문은 온우림 취소여도 그대로(결제 환불이 필요)
+        ShopOrder ai = order(ShopOrderStatus.ORDERED, ShopCustomerOrderStatus.RECEIVED);
+        ai.applyProgress(new OnurimProgress(OnurimProgress.CANCELLED, null, null, NOW, "가게"));
+        assertThatThrownBy(() -> ai.changeStatus(ShopOrderStatusChange.CANCEL)).isInstanceOf(ShopBusinessException.class);
     }
 }

@@ -108,7 +108,13 @@ export function fetchDispatchOptions(brandId: number, orderId: number): Promise<
 export function dispatchOrder(
   brandId: number,
   orderId: number,
-  body: { version: number; vendorCompanyId: number; lines: { itemId: number; productSettingId: number }[] },
+  body: {
+    version: number
+    vendorCompanyId: number
+    lines: { itemId: number; productSettingId: number }[]
+    /** 진행 중인 비슷한 발주를 확인했다(#1109) */
+    similarAcknowledged?: boolean
+  },
 ): Promise<AdminOrderDetail> {
   return apiFetch<AdminOrderDetail>(`${base(brandId)}/${orderId}/dispatch`, { method: 'POST', body })
 }

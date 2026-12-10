@@ -34,14 +34,16 @@ public class ShopOrderDispatchWriter {
      * 이미 다른 요청이 기록했으면(미발주가 아님) 바꾸지 않고 empty.
      * expectedVersion: 발주 전에 확인한 주문 버전. 그사이 다른 관리자가 수정했어도 온우림 주문은 이미 생겼으니 기록하되,
      * 상품 줄은 온우림에 보낸 매핑으로 바뀌므로 경고·감사 로그에 남겨 확인하게 한다.
+     * ref: 이번에 보낸 온우림 참조번호(#1109). note: 감사 로그에 덧붙일 말(다시 발주·비슷한 주문 확인).
      */
     @Transactional
-    public Optional<ShopOrder> recordDispatched(Long brandId, Long orderId, Long expectedVersion,
+    public Optional<ShopOrder> recordDispatched(Long brandId, Long orderId, Long expectedVersion, String ref,
                                                 List<ShopOrderItem> mapped, Long onurimOrderId,
-                                                String onurimOrderNumber, String vendorName, LocalDateTime now) {
+                                                String onurimOrderNumber, String vendorName, String note,
+                                                LocalDateTime now) {
         ShopOrder order = orderRepository.findByIdAndBrandId(orderId, brandId).orElse(null);
         boolean revisedMeanwhile = order != null && !Objects.equals(expectedVersion, order.getVersion());
-        if (order == null || !order.markDispatched(mapped, onurimOrderId, onurimOrderNumber, vendorName, now)) {
+        if (order == null || !order.markDispatched(mapped, ref, onurimOrderId, onurimOrderNumber, vendorName, now)) {
             log.warn("shop.order.dispatch.already_recorded orderId={} onurimOrderNumber={}", orderId, onurimOrderNumber);
             return Optional.empty();
         }
@@ -53,7 +55,7 @@ public class ShopOrderDispatchWriter {
         long onurimTotal = mapped.stream().mapToLong(i -> i.getOnurimPrice() * i.getQuantity()).sum();
         audit.record(AuditEntry.of(AuditAction.ORDER_DISPATCH, null, brandId, "ORDER", saved.getId(),
             saved.getOrderNo() + " · " + vendorName + " · 발주가 " + String.format("%,d원", onurimTotal)
-                + " · 온우림 " + onurimOrderNumber
+                + " · 온우림 " + onurimOrderNumber + (note == null ? "" : note)
                 + (revisedMeanwhile ? " · 발주 중 수정됨(상품 줄은 온우림에 보낸 내용으로)" : "")));
         return Optional.of(saved);
     }

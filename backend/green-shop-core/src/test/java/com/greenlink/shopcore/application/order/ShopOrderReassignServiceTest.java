@@ -100,6 +100,17 @@ class ShopOrderReassignServiceTest {
     }
 
     @Test
+    void 다시_발주한_주문은_새_참조번호로_후보를_묻고_재발주한다() {
+        order.withOnurimRef("S-20261209-AAA111-2");
+        given(gateway.vendorCandidates("S-20261209-AAA111-2", "서울특별시", "강남구"))
+            .willReturn(List.of(new VendorCandidate(11L, "새가게", 63000, 10000)));
+        assertThat(service.candidates(PARTNER, 1L, 5L)).hasSize(1);
+        service.reassign(PARTNER, 1L, 5L, 11L, 63000);
+        verify(gateway).reassign("S-20261209-AAA111-2", 11L, 63000, "서울특별시", "강남구");
+        verify(gateway).status("S-20261209-AAA111-2");
+    }
+
+    @Test
     void 세종은_시군구를_세종시로_보낸다() {
         ShopOrder sejong = ordered("세종", "조치원읍");
         sejong.applyProgress(new OnurimProgress("REJECTED", null, null, NOW.minusMinutes(5), "처음가게"));

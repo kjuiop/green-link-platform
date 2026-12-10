@@ -245,6 +245,25 @@ export interface VendorCandidate {
 export interface DispatchOptions {
   missing: string[]
   vendors: DispatchVendor[]
+  /** 온우림에서 취소돼 다시 발주하는 주문(#1109) */
+  redispatch: boolean
+  /** 같은 브랜드에서 발주돼 진행 중인 비슷한 주문 — 있으면 확인해야 발주(T-012) */
+  liveSimilar: LiveSimilarOrder[]
+}
+
+export interface LiveSimilarOrder {
+  orderId: number
+  orderNo: string
+  onurimOrderNumber: string | null
+  vendorName: string | null
+  /** PENDING·ACCEPTED, 확인 전이면 null */
+  progressStatus: string | null
+  receiverName: string | null
+  placeName: string | null
+  deliveryAt: string
+  itemSummary: string
+  /** RECIPIENT·ORDERER_PHONE·PLACE·PRODUCT·RIBBON */
+  matched: string[]
 }
 
 export interface DispatchVendor {
