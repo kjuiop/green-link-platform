@@ -99,6 +99,20 @@ public class ShopOrderItem {
         return item;
     }
 
+    /**
+     * 주문 수정(#1101): 이미 주문에 있던 줄은 접수 때 스냅샷(상품명·규격·온우림 상품·수주사·참고 발주가·연결 상품)을 그대로 두고
+     * 수량·판매단가만 바꾼다(단가 null 이면 기존 단가). 상품 마스터가 그 사이 바뀌어도 지난 주문 줄은 바뀌지 않는다.
+     */
+    public static ShopOrderItem keep(ShopOrderItem existing, int quantity, Long unitPrice) {
+        long price = unitPrice != null ? unitPrice : existing.unitPrice;
+        if (quantity < 1 || quantity > MAX_QUANTITY || price < 0 || price > UNIT_PRICE_MAX) {
+            throw new ShopBusinessException(ShopErrorCode.ORDER_INTAKE_ITEM_INVALID);
+        }
+        return restore(null, existing.saleSettingId, existing.onurimProductId, existing.vendorCompanyId,
+            existing.vendorName, existing.name, existing.spec, quantity, price, existing.onurimPrice, price * quantity,
+            existing.ownProductId);
+    }
+
     /** 판매 설정(온우림 상품)에 연결되지 않은 상품인가 — 직접 입력·자체 상품 */
     public boolean isDirect() {
         return saleSettingId == null;
