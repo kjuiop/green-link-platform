@@ -97,6 +97,11 @@ export function reassignOrder(
 }
 
 /** 직원 주문 접수(#1079). 같은 idempotencyKey 로 다시 보내면 처음 만든 주문을 돌려준다 */
+/** 직원 접수 주문 수정(#1093). version 이 다르면 409 SHOP_ORDER_027 */
+export function reviseOrder(brandId: number, orderId: number, body: ReceiveOrderBody & { version: number }): Promise<AdminOrderDetail> {
+  return apiFetch<AdminOrderDetail>(`${base(brandId)}/${orderId}`, { method: 'PUT', body })
+}
+
 export function receiveOrder(brandId: number, body: ReceiveOrderBody, idempotencyKey: string): Promise<AdminOrderDetail> {
   return apiFetch<AdminOrderDetail>(base(brandId), { method: 'POST', body, headers: { 'Idempotency-Key': idempotencyKey } })
 }

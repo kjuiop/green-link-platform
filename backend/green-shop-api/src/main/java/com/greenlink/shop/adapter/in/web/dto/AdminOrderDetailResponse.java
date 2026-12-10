@@ -19,7 +19,8 @@ public record AdminOrderDetailResponse(Long id, String orderNo, String status, l
                                        LocalDateTime onurimCompletedAt, LocalDateTime onurimCheckedAt,
                                        String onurimVendorName, boolean delayed, Payment payment,
                                        String orderStatus, boolean unchecked, LocalDateTime checkedAt,
-                                       String checkedByName, Intake intake, Long customerId) {
+                                       String checkedByName, Intake intake, Long customerId,
+                                       /** 수정 때 돌려보낼 주문 버전(#1093) */ Long version) {
 
     /** 접수 정보(#1079). AI flower 주문은 channel=AI_FLOWER 외 대부분 null. internalMemo 는 shop 관리자에게만 */
     public record Intake(String channel, String receivedByName, LocalDateTime eventAt, String cardMessage,
@@ -66,6 +67,6 @@ public record AdminOrderDetailResponse(Long id, String orderNo, String status, l
             o.getProgress().status(), o.getProgress().acceptedAt(), o.getProgress().completedAt(),
             o.getProgress().checkedAt(), o.getProgress().vendorName(), o.isDelayed(now), Payment.from(o.getPayment()),
             o.getOrderStatus().name(), o.isUnchecked(), o.getCheckedAt(), o.getCheckedByName(), Intake.from(o.getIntake()),
-            o.getCustomerId());
+            o.getCustomerId(), o.getVersion());
     }
 }

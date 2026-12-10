@@ -159,6 +159,9 @@ class ShopSecurityRulesTest {
         @Bean com.greenlink.shopcore.application.order.usecase.ShopOrderIntakeLookupUseCase shopOrderIntakeLookupUseCase() {
             return mock(com.greenlink.shopcore.application.order.usecase.ShopOrderIntakeLookupUseCase.class);
         }
+        @Bean com.greenlink.shopcore.application.order.usecase.ShopOrderReviseUseCase shopOrderReviseUseCase() {
+            return mock(com.greenlink.shopcore.application.order.usecase.ShopOrderReviseUseCase.class);
+        }
         @Bean com.greenlink.shopcore.application.order.usecase.ShopOrderStatusChangeUseCase shopOrderStatusChangeUseCase() {
             return mock(com.greenlink.shopcore.application.order.usecase.ShopOrderStatusChangeUseCase.class);
         }
@@ -244,6 +247,7 @@ class ShopSecurityRulesTest {
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderIntakeUseCase intakeUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderCheckUseCase orderCheckUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderStatusChangeUseCase statusChangeUseCase;
+    @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderReviseUseCase reviseUseCase;
 
     MockMvc mvc;
 
@@ -987,6 +991,24 @@ class ShopSecurityRulesTest {
         mvc.perform(post("/api/brands/1/orders/5/check").header("Authorization", brandAdmin()))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.orderNo").value("S-20261202-ABC234"));
+    }
+
+    @Test
+    void 주문_수정은_인증이_필요하고_version_을_넘기고_다시_읽은_상세를_준다() throws Exception {
+        String body = "{\"channel\":\"PHONE\",\"ordererName\":\"한빛\",\"ordererPhone\":\"0255551234\","
+            + "\"receiverName\":\"김\",\"placeName\":\"장례식장\",\"deliveryAt\":\"2026-12-11T10:00:00\","
+            + "\"items\":[{\"name\":\"근조\",\"quantity\":1,\"unitPrice\":70000}],\"version\":3}";
+        mvc.perform(put("/api/brands/1/orders/5").contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isUnauthorized());
+        verifyNoInteractions(reviseUseCase);
+
+        when(reviseUseCase.revise(any(), eq(1L), eq(5L), any(), eq(3L))).thenReturn(order());
+        when(orderManagementUseCase.get(any(), eq(1L), eq(5L))).thenReturn(order());
+        mvc.perform(put("/api/brands/1/orders/5").header("Authorization", brandAdmin())
+                .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.orderNo").value("S-20261202-ABC234"));
+        verify(orderManagementUseCase).get(any(), eq(1L), eq(5L));
     }
 
     @Test

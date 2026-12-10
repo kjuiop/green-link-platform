@@ -302,8 +302,14 @@ function OrdersView() {
     }
   }
 
-  /** 신규 주문 저장 → 목록 처음부터 다시 읽고 새 주문 상세 열기 */
+  /** 신규 주문 저장 → 목록 처음부터 다시 읽고 새 주문 상세 열기. 수정(같은 주문)이면 필터·페이지 그대로 갱신만 */
   function onOrderSaved(saved: AdminOrderDetail) {
+    if (saved.id === selectedId) {
+      setDetail(saved)
+      setActionError('')
+      setReloadKey((k) => k + 1)
+      return
+    }
     setStatus('ALL')
     setProgress('ALL')
     setTab('RECEIVED')
@@ -391,6 +397,16 @@ function OrdersView() {
     await runAction(checkOrder)
   }
 
+  async function openEdit() {
+    if (detail === null || !newOrderRef.current) return
+    setActionError('')
+    try {
+      await newOrderRef.current.openEdit(detail.id)
+    } catch (e) {
+      setActionError(errorMessage(e, '주문을 불러오지 못했습니다.'))
+    }
+  }
+
   async function runStatusChange(change: OrderStatusChange) {
     if (change === 'COMPLETE' && !window.confirm('주문을 완료로 바꿀까요? 완료한 주문은 되돌릴 수 없어요.')) return
     await runAction((b, id) => changeOrderStatus(b, id, change))
@@ -452,6 +468,9 @@ function OrdersView() {
                         {a.label}
                       </Button>
                     ))}
+                    {detail.status === 'NOT_DISPATCHED' && (detail.orderStatus === 'RECEIVED' || detail.orderStatus === 'ON_HOLD') && (
+                      <Button size="sm" variant="outline" disabled={acting} onClick={openEdit}>수정</Button>
+                    )}
                     {detail.status !== 'PAYMENT_PENDING' && detail.status !== 'EXPIRED' && (
                       <Button size="sm" variant="outline" disabled={acting} onClick={() => newOrderRef.current?.openCopy(detail)}>
                         복사

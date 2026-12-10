@@ -173,6 +173,8 @@ export interface AdminOrderDetail {
   intake: OrderIntake
   /** 연결된 고객(복사 때 같은 고객으로) */
   customerId: number | null
+  /** 주문 버전 — 수정 때 돌려보낸다(#1093) */
+  version: number
 }
 
 /** 고객 주문 상태 변경(#1091) */
