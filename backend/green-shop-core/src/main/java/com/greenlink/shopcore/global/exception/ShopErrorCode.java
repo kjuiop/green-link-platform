@@ -84,6 +84,8 @@ public enum ShopErrorCode implements ErrorCode {
     ORDER_CANCEL_PAID(409, "SHOP_ORDER_023", "결제된 주문은 환불이 필요해 아직 여기서 취소할 수 없어요."),
     ORDER_CANCEL_DISPATCHED(409, "SHOP_ORDER_024", "온우림에 발주된 주문은 아직 여기서 취소할 수 없어요."),
     ORDER_CANCEL_REASON_REQUIRED(400, "SHOP_ORDER_025", "취소 사유를 적어 주세요. (100자 이내)"),
+    ORDER_REVISE_NOT_ALLOWED(409, "SHOP_ORDER_026", "지금은 수정할 수 없는 주문이에요. (온우림 발주 전, 접수·보류 주문만 수정할 수 있어요)"),
+    ORDER_REVISE_CONFLICT(409, "SHOP_ORDER_027", "다른 관리자가 먼저 수정했어요. 새로 불러와 주세요."),
     PAYMENT_NOT_CONFIGURED(503, "SHOP_PAY_001", "지금은 결제를 받을 수 없어요. 잠시 후 다시 시도해 주세요."),
     PAYMENT_ORDER_NOT_PAYABLE(409, "SHOP_PAY_002", "결제할 수 없는 주문이에요. 주문 상태를 확인해 주세요."),
     PAYMENT_EXPIRED(409, "SHOP_PAY_003", "결제 기한이 지났어요. 주문을 다시 해 주세요."),

@@ -55,6 +55,10 @@ public class ShopOrder {
     /** 직원이 확인한 시각. null 이면 미확인(쇼핑몰·AI flower 로 들어온 주문) */
     private LocalDateTime checkedAt;
     private String checkedByName;
+    /**
+     * 이번에 직원이 수정했다(#1093). 영속 계층이 상품 줄을 지우고 다시 넣고, 고객 연결을 null 포함 그대로 반영하는 표시 — 저장하지 않는다
+     */
+    private boolean revised;
 
     private ShopOrder() {}
 
@@ -328,7 +332,55 @@ public class ShopOrder {
         return o;
     }
 
+    /** 직원이 수정할 수 있는 주문인가(#1093): 미발주 + 접수·보류. 발주된 주문 수정은 온우림 반영이 필요해 로드맵 8번 */
+    public boolean isRevisable() {
+        return status == ShopOrderStatus.NOT_DISPATCHED
+            && (orderStatus == ShopCustomerOrderStatus.RECEIVED || orderStatus == ShopCustomerOrderStatus.ON_HOLD);
+    }
+
+    /**
+     * 직원 접수 주문 수정(#1093). 검증은 접수와 같고, 배송일 "오늘 이후" 는 배송일을 바꿀 때만 본다.
+     * 접수 담당자·멱등키·확인 여부·주문번호·상태는 그대로. 상품 줄은 통째로 바꾸고 합계를 다시 계산한다.
+     * 바뀐 항목(이력용)을 돌려준다 — 비어 있으면 아무것도 바꾸지 않았다.
+     */
+    public List<String> revise(ShopOrderDetails newDetails, List<ShopOrderItem> newItems, ShopOrderIntake newIntake,
+                               LocalDateTime now) {
+        if (!isRevisable()) {
+            throw new ShopBusinessException(ShopErrorCode.ORDER_REVISE_NOT_ALLOWED);
+        }
+        LocalDateTime keepDeliveryAt = details.deliveryAt();
+        ShopOrderDetails d = normalizeReceived(newDetails, now, keepDeliveryAt);
+        ShopOrderIntake in = normalizeIntake(new ShopOrderIntake(
+            newIntake == null ? null : newIntake.channel(), intake.receivedByAdminId(), intake.receivedByName(),
+            newIntake == null ? null : newIntake.eventAt(), newIntake == null ? null : newIntake.cardMessage(),
+            newIntake == null ? null : newIntake.vendorMemo(), newIntake == null ? null : newIntake.internalMemo(),
+            newIntake == null ? null : newIntake.paymentTerms(), newIntake == null ? 0 : newIntake.adjustmentAmount(),
+            newIntake == null ? null : newIntake.adjustmentReason(), intake.idempotencyKey()));
+        validateReceivedItems(newItems);
+        long total = newItems.stream().mapToLong(ShopOrderItem::getLineAmount).sum() + in.adjustmentAmount();
+        if (total < 0) {
+            throw new ShopBusinessException(ShopErrorCode.ORDER_INTAKE_ITEM_INVALID);
+        }
+        List<String> changes = RevisionDiff.of(this, d, newItems, in, total);
+        if (changes.isEmpty()) {
+            return changes;
+        }
+        details = d;
+        intake = in;
+        totalAmount = total;
+        items = List.copyOf(newItems);
+        revised = true;
+        return changes;
+    }
+
+    public boolean isRevised() { return revised; }
+
     private static ShopOrderDetails normalizeReceived(ShopOrderDetails d, LocalDateTime now) {
+        return normalizeReceived(d, now, null);
+    }
+
+    /** keepDeliveryAt: 수정 때 원래 배송일 — 그대로면 지난 날짜여도 통과(메모만 고치는 경우) */
+    private static ShopOrderDetails normalizeReceived(ShopOrderDetails d, LocalDateTime now, LocalDateTime keepDeliveryAt) {
         if (d == null) {
             throw new ShopBusinessException(INTAKE);
         }
@@ -342,7 +394,8 @@ public class ShopOrder {
             throw new ShopBusinessException(INTAKE);
         }
         // 오늘 안의 지난 시각은 허용(당일 접수를 늦게 입력하는 경우), 어제 이전은 거절
-        if (d.deliveryAt() == null || d.deliveryAt().isBefore(now.toLocalDate().atStartOfDay())) {
+        if (d.deliveryAt() == null
+            || (!d.deliveryAt().equals(keepDeliveryAt) && d.deliveryAt().isBefore(now.toLocalDate().atStartOfDay()))) {
             throw new ShopBusinessException(ShopErrorCode.ORDER_INTAKE_DELIVERY_AT_INVALID);
         }
         String placeName = optional(d.placeName(), PLACE_MAX, INTAKE);

@@ -5,7 +5,7 @@ import { Dialog } from '@base-ui/react/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ApiError } from '@/lib/api/client'
-import { receiveOrder, searchIntakeCustomers, searchIntakeProducts } from '@/lib/api/orderApi'
+import { fetchOrder, receiveOrder, reviseOrder, searchIntakeCustomers, searchIntakeProducts } from '@/lib/api/orderApi'
 import { formatPhone, formatPhoneInput } from '@/lib/phone'
 import {
   DUPLICATE_FIELD_LABEL,
@@ -138,6 +138,8 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
 export interface NewOrderDialogHandle {
   /** 고객·상품·장소·받는 분·리본·카드 문구를 채워 연다. 배송일·메모·조정·결제 조건은 비운다 */
   openCopy: (source: AdminOrderDetail) => void
+  /** 주문 수정(#1093): 서버에서 최신 주문을 다시 읽어 모든 값을 채워 연다 */
+  openEdit: (orderId: number) => Promise<void>
 }
 
 export function NewOrderDialog({
@@ -150,6 +152,8 @@ export function NewOrderDialog({
   ref?: Ref<NewOrderDialogHandle>
 }) {
   const [open, setOpen] = useState(false)
+  // 수정 중인 주문(#1093). null 이면 신규 접수
+  const [editing, setEditing] = useState<{ id: number; orderNo: string; version: number; deliveryAt: string } | null>(null)
   const [idempotencyKey, setIdempotencyKey] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -269,11 +273,13 @@ export function NewOrderDialog({
 
   function openDialog() {
     reset()
+    setEditing(null)
     setIdempotencyKey(newKey())
     setOpen(true)
   }
 
-  function openCopy(src: AdminOrderDetail) {
+  /** 상세 값으로 칸을 채운다. full: 수정 — 배송일·메모·조정·결제 조건까지, 아니면 복사 */
+  function fill(src: AdminOrderDetail, full: boolean) {
     reset()
     // AI flower 주문을 복사하면 직원 접수로 받는다 — 경로는 전화로 두고 직원이 고른다
     setChannel(src.intake.channel === 'AI_FLOWER' ? 'PHONE' : src.intake.channel)
@@ -303,15 +309,41 @@ export function NewOrderDialog({
     setRibbonLeft(src.ribbonLeft ?? '')
     setRibbonRight(src.ribbonRight ?? '')
     setCardMessage(src.intake.cardMessage ?? '')
+    if (full) {
+      setDeliveryDate(src.deliveryAt.slice(0, 10))
+      setHour(src.deliveryAt.slice(11, 13))
+      setMinute(src.deliveryAt.slice(14, 16))
+      setEventAt(src.intake.eventAt ? src.intake.eventAt.slice(0, 16) : '')
+      setMemo(src.memo ?? '')
+      setVendorMemo(src.intake.vendorMemo ?? '')
+      setInternalMemo(src.intake.internalMemo ?? '')
+      setPaymentTerms(src.intake.paymentTerms ?? '')
+      setAdjustment(src.intake.adjustmentAmount ? String(src.intake.adjustmentAmount) : '')
+      setAdjustmentReason(src.intake.adjustmentReason ?? '')
+    }
+  }
+
+  function openCopy(src: AdminOrderDetail) {
+    fill(src, false)
+    setEditing(null)
     setIdempotencyKey(newKey())
     setOpen(true)
   }
 
-  useImperativeHandle(ref, () => ({ openCopy }))
+  /** 수정: 상세 화면 값은 오래됐을 수 있어(버전) 늘 다시 읽는다 */
+  async function openEdit(orderId: number) {
+    const latest = await fetchOrder(brandId, orderId)
+    fill(latest, true)
+    setEditing({ id: latest.id, orderNo: latest.orderNo, version: latest.version, deliveryAt: latest.deliveryAt.slice(0, 16) })
+    setOpen(true)
+  }
+
+  useImperativeHandle(ref, () => ({ openCopy, openEdit }))
 
   function requestClose() {
     if (busy) return
-    if (dirty && !window.confirm('입력한 내용이 사라져요. 닫을까요?')) return
+    if (editing ? !window.confirm('수정을 그만둘까요? 저장하지 않은 내용은 사라져요.')
+      : dirty && !window.confirm('입력한 내용이 사라져요. 닫을까요?')) return
     setOpen(false)
   }
 
@@ -388,7 +420,9 @@ export function NewOrderDialog({
       setError('빨간 칸을 확인해 주세요.')
       return
     }
-    if (!acknowledged && isPastToday(deliveryDate, hour, minute)
+    // 수정에서 배송일을 그대로 두면 지난 시각이어도 묻지 않는다
+    const keptDelivery = editing !== null && `${deliveryDate}T${hour}:${minute}` === editing.deliveryAt
+    if (!acknowledged && !keptDelivery && isPastToday(deliveryDate, hour, minute)
       && !window.confirm(`지난 시각(${hour}:${minute})이에요. 그대로 저장할까요?`)) return
     const body: ReceiveOrderBody = {
       channel,
@@ -426,10 +460,25 @@ export function NewOrderDialog({
     setBusy(true)
     setError('')
     try {
-      const saved = await receiveOrder(brandId, body, idempotencyKey)
+      const saved = editing
+        ? await reviseOrder(brandId, editing.id, { ...body, duplicateAcknowledged: false, version: editing.version })
+        : await receiveOrder(brandId, body, idempotencyKey)
       setOpen(false)
       onSaved(saved)
     } catch (e) {
+      if (editing && e instanceof ApiError && e.code === 'SHOP_ORDER_027') {
+        // 다른 관리자가 먼저 고쳤다 — 덮어쓰지 않고 새로 불러온다(입력한 내용은 버린다)
+        if (window.confirm('다른 관리자가 먼저 수정했어요. 새로 불러올까요?\n지금 입력한 내용은 사라져요.')) {
+          try {
+            await openEdit(editing.id)
+          } catch {
+            setError('주문을 다시 불러오지 못했습니다.')
+          }
+        } else {
+          setError('다른 관리자가 먼저 수정했어요. 새로 불러온 뒤 다시 고쳐 주세요.')
+        }
+        return
+      }
       if (e instanceof ApiError && e.code === 'SHOP_ORDER_020') {
         const candidates = (e.data as { candidates?: DuplicateCandidate[] } | undefined)?.candidates ?? []
         setDuplicates(candidates)
@@ -453,7 +502,7 @@ export function NewOrderDialog({
           <Dialog.Backdrop className="fixed inset-0 z-[60] bg-black/30" />
           <Dialog.Popup className="fixed inset-0 z-[60] flex flex-col bg-white shadow-xl sm:inset-auto sm:top-1/2 sm:left-1/2 sm:max-h-[92vh] sm:w-[calc(100%-2rem)] sm:max-w-3xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-lg">
             <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
-              <Dialog.Title className="text-base font-semibold">신규 주문 접수</Dialog.Title>
+              <Dialog.Title className="text-base font-semibold">{editing ? `주문 수정 · ${editing.orderNo}` : '신규 주문 접수'}</Dialog.Title>
               <Dialog.Description className="text-xs text-gray-400">저장해도 온우림으로 발주되지 않아요</Dialog.Description>
             </div>
 
@@ -755,7 +804,7 @@ export function NewOrderDialog({
             <div className="flex items-center gap-2 border-t border-gray-100 px-4 py-3">
               <p className="min-w-0 flex-1 text-sm text-red-600" role="alert">{error}</p>
               <Button variant="outline" disabled={busy} onClick={requestClose}>취소</Button>
-              <Button disabled={busy} onClick={() => save()}>{busy ? '저장 중…' : '주문 저장'}</Button>
+              <Button disabled={busy} onClick={() => save()}>{busy ? '저장 중…' : editing ? '수정 저장' : '주문 저장'}</Button>
             </div>
             <DuplicateCompare
               candidates={duplicates}

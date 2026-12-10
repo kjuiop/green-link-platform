@@ -11,7 +11,10 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/** 직원 주문 접수 요청(#1079). 값 검증은 도메인(ShopOrder.receive)이 한다 — 여기는 형태만. */
+/**
+ * 직원 주문 접수(#1079)·수정(#1093) 요청. 값 검증은 도메인(ShopOrder.receive·revise)이 한다 — 여기는 형태만.
+ * version: 수정 때만 — 화면이 연 시점의 주문 버전. duplicateAcknowledged: 접수 때만.
+ */
 public record ReceiveOrderRequest(@NotNull OrderChannel channel, Long customerId,
                                   String ordererName, String ordererPhone,
                                   String eventKind, LocalDateTime eventAt,
@@ -23,7 +26,7 @@ public record ReceiveOrderRequest(@NotNull OrderChannel channel, Long customerId
                                   String memo, String vendorMemo, String internalMemo,
                                   PaymentTerms paymentTerms, Long adjustmentAmount, String adjustmentReason,
                                   @NotEmpty @Size(max = 10) List<@Valid @NotNull Line> items,
-                                  Boolean duplicateAcknowledged) {
+                                  Boolean duplicateAcknowledged, Long version) {
 
     public record Line(Long saleSettingId, String name, String spec, int quantity, Long unitPrice) {}
 

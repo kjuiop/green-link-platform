@@ -245,7 +245,8 @@ public class ShopOrderJpaEntity {
     void apply(ShopOrder o) {
         ShopOrderDetails d = o.getDetails();
         this.status = o.getStatus();
-        if (o.getCustomerId() != null) {
+        // 고객 기능 전 주문(null)은 덮어쓰지 않는다. 직원 수정(#1093)은 연락처가 유선으로 바뀌어 고객이 없어진 경우까지 반영
+        if (o.getCustomerId() != null || o.isRevised()) {
             this.customerId = o.getCustomerId();
         }
         this.ordererName = d.ordererName();
@@ -302,6 +303,10 @@ public class ShopOrderJpaEntity {
         this.onurimCheckedAt = p.checkedAt();
         this.onurimVendorName = p.vendorName();
         if (this.id == null && this.items.isEmpty()) {
+            o.getItems().forEach(i -> this.items.add(ShopOrderItemJpaEntity.from(this, i)));
+        } else if (o.isRevised()) {
+            // 직원 수정(#1093): 상품 줄 통째 교체 — orphanRemoval 로 기존 행 삭제
+            this.items.clear();
             o.getItems().forEach(i -> this.items.add(ShopOrderItemJpaEntity.from(this, i)));
         }
     }

@@ -31,7 +31,8 @@ public enum AuditAction {
     ORDER_REASSIGN_ONURIM("주문 다른 수주사로 재발주"),
     ORDER_CREATE("주문 접수"),
     ORDER_CHECK("주문 확인"),
-    ORDER_STATUS_CHANGE("주문 상태 변경");
+    ORDER_STATUS_CHANGE("주문 상태 변경"),
+    ORDER_UPDATE("주문 수정");
 
     private final String label;
 

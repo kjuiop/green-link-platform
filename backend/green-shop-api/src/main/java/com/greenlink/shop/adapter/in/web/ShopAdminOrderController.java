@@ -44,6 +44,7 @@ public class ShopAdminOrderController {
     private final ShopOrderIntakeLookupUseCase intakeLookup;
     private final ShopOrderCheckUseCase checkUseCase;
     private final com.greenlink.shopcore.application.order.usecase.ShopOrderStatusChangeUseCase statusChangeUseCase;
+    private final com.greenlink.shopcore.application.order.usecase.ShopOrderReviseUseCase reviseUseCase;
     private final Clock clock;
 
     public ShopAdminOrderController(ShopOrderManagementUseCase managementUseCase,
@@ -53,7 +54,9 @@ public class ShopAdminOrderController {
                                     ShopOrderIntakeLookupUseCase intakeLookup,
                                     ShopOrderCheckUseCase checkUseCase,
                                     com.greenlink.shopcore.application.order.usecase.ShopOrderStatusChangeUseCase statusChangeUseCase,
+                                    com.greenlink.shopcore.application.order.usecase.ShopOrderReviseUseCase reviseUseCase,
                                     Clock clock) {
+        this.reviseUseCase = reviseUseCase;
         this.statusChangeUseCase = statusChangeUseCase;
         this.checkUseCase = checkUseCase;
         this.intakeUseCase = intakeUseCase;
@@ -95,6 +98,17 @@ public class ShopAdminOrderController {
 
     /** 미확인 주문 확인(#1085). 이미 확인된 주문이면 그대로 돌려준다 */
     /** 고객 주문 상태 변경(#1091): 보류·접수로·완료·취소(사유 필수) */
+    /** 직원 접수 주문 수정(#1093): 전체 값 + version. 미발주·접수/보류만, 버전이 다르면 409 SHOP_ORDER_027 */
+    @org.springframework.web.bind.annotation.PutMapping("/{orderId}")
+    public AdminOrderDetailResponse revise(@PathVariable Long brandId, @PathVariable Long orderId,
+                                           @Valid @RequestBody ReceiveOrderRequest request,
+                                           @AuthenticationPrincipal ShopPrincipal principal) {
+        reviseUseCase.revise(principal.toActor(), brandId, orderId, request.toCommand(), request.version());
+        // 커밋 뒤 다시 읽어 올라간 version 을 돌려준다(저장 직후 객체는 flush 전 버전) — 이어서 또 고칠 때 거짓 충돌이 없게
+        return AdminOrderDetailResponse.from(managementUseCase.get(principal.toActor(), brandId, orderId),
+            handOffUseCase.testPaymentEnabled(), now());
+    }
+
     @PostMapping("/{orderId}/status")
     public AdminOrderDetailResponse changeStatus(@PathVariable Long brandId, @PathVariable Long orderId,
                                                  @jakarta.validation.Valid @org.springframework.web.bind.annotation.RequestBody

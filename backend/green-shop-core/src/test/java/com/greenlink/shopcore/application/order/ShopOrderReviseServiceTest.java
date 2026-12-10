@@ -1,0 +1,191 @@
+package com.greenlink.shopcore.application.order;
+
+import com.greenlink.shopcore.application.audit.dto.AuditEntry;
+import com.greenlink.shopcore.application.audit.service.AuditRecorder;
+import com.greenlink.shopcore.application.brand.usecase.BrandAccessUseCase;
+import com.greenlink.shopcore.application.common.ManagementActor;
+import com.greenlink.shopcore.application.customer.service.ShopCustomerRegistry;
+import com.greenlink.shopcore.application.order.dto.ReceiveOrderCommand;
+import com.greenlink.shopcore.application.order.service.ShopOrderReviseService;
+import com.greenlink.shopcore.application.order.service.ShopOrderReviseWriter;
+import com.greenlink.shopcore.domain.audit.model.AuditAction;
+import com.greenlink.shopcore.domain.auth.ShopRole;
+import com.greenlink.shopcore.domain.brand.model.ShopBrand;
+import com.greenlink.shopcore.domain.brand.port.ShopBrandRepository;
+import com.greenlink.shopcore.domain.customer.port.ShopCustomerRepository;
+import com.greenlink.shopcore.domain.order.model.OrderChannel;
+import com.greenlink.shopcore.domain.order.model.PaymentTerms;
+import com.greenlink.shopcore.domain.order.model.ShopOrder;
+import com.greenlink.shopcore.domain.order.model.ShopOrderDetails;
+import com.greenlink.shopcore.domain.order.model.ShopOrderIntake;
+import com.greenlink.shopcore.domain.order.model.ShopOrderItem;
+import com.greenlink.shopcore.domain.order.model.ShopOrderStatus;
+import com.greenlink.shopcore.domain.order.port.ShopOrderRepository;
+import com.greenlink.shopcore.domain.salesetting.port.BrandSaleSettingRepository;
+import com.greenlink.shopcore.global.exception.ShopBusinessException;
+import com.greenlink.shopcore.global.exception.ShopErrorCode;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.OptimisticLockingFailureException;
+
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+
+@ExtendWith(MockitoExtension.class)
+class ShopOrderReviseServiceTest {
+
+    private static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
+    private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 9, 15, 0);
+    private static final ManagementActor ACTOR = new ManagementActor(10L, 7L, ShopRole.BRAND_ADMIN);
+
+    @Mock BrandAccessUseCase brandAccess;
+    @Mock ShopOrderRepository orderRepository;
+    @Mock ShopBrandRepository brandRepository;
+    @Mock BrandSaleSettingRepository saleSettingRepository;
+    @Mock ShopCustomerRepository customerRepository;
+    @Mock ShopCustomerRegistry customerRegistry;
+    @Mock AuditRecorder audit;
+    ShopOrderReviseService service;
+
+    @BeforeEach
+    void setUp() {
+        ShopOrderReviseWriter writer = new ShopOrderReviseWriter(orderRepository, brandRepository, saleSettingRepository,
+            customerRepository, customerRegistry, audit);
+        service = new ShopOrderReviseService(brandAccess, writer, Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE));
+    }
+
+    /** 저장된 직원 접수 주문(version 3, 고객 40) */
+    private static ShopOrder saved() {
+        ShopOrderDetails d = new ShopOrderDetails("한빛건설", "025551234", "김현우", null, null, "3호실",
+            NOW.plusHours(4), "한빛건설 임직원 일동", "삼가 고인의 명복을 빕니다", "서울성모병원 장례식장", "서울", "서초구",
+            "FUNERAL", "배송 전 연락");
+        return ShopOrder.restore(5L, 3L, "S-20261209-AAA111", 1L, 7L, ShopOrderStatus.NOT_DISPATCHED, d, 70000L, null,
+                NOW.minusHours(1), List.of(ShopOrderItem.direct("근조 바구니", "대", 1, 70000L)))
+            .withIntake(new ShopOrderIntake(OrderChannel.PHONE, 10L, "김직원", null, null, null, "월말 청구",
+                PaymentTerms.MONTHLY, 0, null, "key-1"), null, NOW.minusHours(1), "김직원")
+            .withCustomer(40L);
+    }
+
+    private static ReceiveOrderCommand command(String phone, String ribbonRight, long price) {
+        return new ReceiveOrderCommand(OrderChannel.PHONE, null, "한빛건설", phone, "FUNERAL", null,
+            NOW.plusHours(4), "서울성모병원 장례식장", null, "3호실", "서울", "서초구", "김현우", null,
+            "한빛건설 임직원 일동", ribbonRight, null, "배송 전 연락", null, "월말 청구",
+            PaymentTerms.MONTHLY, 0, null, List.of(new ReceiveOrderCommand.Line(null, "근조 바구니", "대", 1, price)), false);
+    }
+
+    private static void assertCode(Runnable r, ShopErrorCode code) {
+        assertThatThrownBy(r::run).isInstanceOfSatisfying(ShopBusinessException.class,
+            e -> assertThat(e.getErrorCode()).isEqualTo(code));
+    }
+
+    @Test
+    void 바뀐_항목을_감사_로그에_남기고_저장한다() {
+        ShopOrder o = saved();
+        given(orderRepository.findByIdAndBrandId(5L, 1L)).willReturn(Optional.of(o));
+        given(orderRepository.save(o)).willReturn(o);
+
+        ShopOrder r = service.revise(ACTOR, 1L, 5L, command("02-555-1234", "근조", 80000), 3L);
+
+        assertThat(r.getTotalAmount()).isEqualTo(80000);
+        assertThat(r.isRevised()).isTrue();
+        assertThat(r.getCustomerId()).isEqualTo(40L);
+        ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
+        verify(audit).record(entry.capture());
+        assertThat(entry.getValue().action()).isEqualTo(AuditAction.ORDER_UPDATE);
+        assertThat(entry.getValue().summary()).isEqualTo("S-20261209-AAA111 수정: 리본 오른쪽, 상품, 합계 70,000원→80,000원");
+        verifyNoInteractions(customerRegistry);
+    }
+
+    @Test
+    void 화면이_본_버전과_다르면_다른_관리자가_먼저_고친_것이다() {
+        given(orderRepository.findByIdAndBrandId(5L, 1L)).willReturn(Optional.of(saved()));
+        assertCode(() -> service.revise(ACTOR, 1L, 5L, command("02-555-1234", "근조", 80000), 2L),
+            ShopErrorCode.ORDER_REVISE_CONFLICT);
+        assertCode(() -> service.revise(ACTOR, 1L, 5L, command("02-555-1234", "근조", 80000), null),
+            ShopErrorCode.ORDER_REVISE_CONFLICT);
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
+    void 저장_순간_동시_충돌도_같은_안내로_바꾼다() {
+        ShopOrder o = saved();
+        given(orderRepository.findByIdAndBrandId(5L, 1L)).willReturn(Optional.of(o));
+        given(orderRepository.save(o)).willThrow(new OptimisticLockingFailureException("version"));
+        assertCode(() -> service.revise(ACTOR, 1L, 5L, command("02-555-1234", "근조", 80000), 3L),
+            ShopErrorCode.ORDER_REVISE_CONFLICT);
+    }
+
+    @Test
+    void 아무것도_안_바뀌면_저장도_로그도_없다() {
+        ShopOrder o = saved();
+        given(orderRepository.findByIdAndBrandId(5L, 1L)).willReturn(Optional.of(o));
+        service.revise(ACTOR, 1L, 5L, command("02-555-1234", "삼가 고인의 명복을 빕니다", 70000), 3L);
+        verify(orderRepository, never()).save(any());
+        verify(audit, never()).record(any());
+    }
+
+    @Test
+    void 연락처가_휴대폰으로_바뀌면_그_번호_고객으로_다시_연결한다() {
+        ShopOrder o = saved();
+        given(orderRepository.findByIdAndBrandId(5L, 1L)).willReturn(Optional.of(o));
+        given(orderRepository.save(o)).willReturn(o);
+        given(brandRepository.findById(1L)).willReturn(Optional.of(ShopBrand.of(1L, 7L, "AI flower", null)));
+        given(customerRegistry.recordOrder(1L, 7L, "01012345678", "한빛건설", NOW)).willReturn(77L);
+
+        ShopOrder r = service.revise(ACTOR, 1L, 5L, command("010-1234-5678", "삼가 고인의 명복을 빕니다", 70000), 3L);
+
+        assertThat(r.getCustomerId()).isEqualTo(77L);
+    }
+
+    @Test
+    void 연락처가_유선으로_바뀌면_고객_연결을_끊는다() {
+        ShopOrder o = saved();
+        given(orderRepository.findByIdAndBrandId(5L, 1L)).willReturn(Optional.of(o));
+        given(orderRepository.save(o)).willReturn(o);
+        given(brandRepository.findById(1L)).willReturn(Optional.of(ShopBrand.of(1L, 7L, "AI flower", null)));
+
+        ShopOrder r = service.revise(ACTOR, 1L, 5L, command("031-777-8888", "삼가 고인의 명복을 빕니다", 70000), 3L);
+
+        assertThat(r.getCustomerId()).isNull();
+        assertThat(r.isRevised()).isTrue();
+        verifyNoInteractions(customerRegistry);
+    }
+
+    @Test
+    void 발주된_주문은_버전보다_먼저_수정_불가로_거부한다() {
+        ShopOrder ordered = ShopOrder.restore(5L, 3L, "S-1", 1L, 7L, ShopOrderStatus.ORDERED, saved().getDetails(),
+            70000L, null, NOW, List.of(ShopOrderItem.direct("근조 바구니", "대", 1, 70000L)));
+        given(orderRepository.findByIdAndBrandId(5L, 1L)).willReturn(Optional.of(ordered));
+        assertCode(() -> service.revise(ACTOR, 1L, 5L, command("02-555-1234", "근조", 80000), 1L),
+            ShopErrorCode.ORDER_REVISE_NOT_ALLOWED);
+    }
+
+    @Test
+    void 다른_브랜드면_거부하고_없는_주문은_찾을_수_없다() {
+        willThrow(new ShopBusinessException(ShopErrorCode.BRAND_ACCESS_DENIED))
+            .given(brandAccess).requireAccess(10L, ShopRole.BRAND_ADMIN, 7L, 2L);
+        assertThatThrownBy(() -> service.revise(ACTOR, 2L, 5L, command("02-555-1234", "근조", 80000), 3L))
+            .isInstanceOf(ShopBusinessException.class);
+        verifyNoInteractions(orderRepository);
+
+        given(orderRepository.findByIdAndBrandId(9L, 1L)).willReturn(Optional.empty());
+        assertCode(() -> service.revise(ACTOR, 1L, 9L, command("02-555-1234", "근조", 80000), 3L),
+            ShopErrorCode.ORDER_MANAGE_NOT_FOUND);
+    }
+}
