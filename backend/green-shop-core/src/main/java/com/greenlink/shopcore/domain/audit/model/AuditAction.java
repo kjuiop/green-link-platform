@@ -30,7 +30,8 @@ public enum AuditAction {
     ORDER_TEST_PAYMENT("주문 테스트 결제"),
     ORDER_REASSIGN_ONURIM("주문 다른 수주사로 재발주"),
     ORDER_CREATE("주문 접수"),
-    ORDER_CHECK("주문 확인");
+    ORDER_CHECK("주문 확인"),
+    ORDER_STATUS_CHANGE("주문 상태 변경");
 
     private final String label;
 

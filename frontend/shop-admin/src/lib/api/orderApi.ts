@@ -6,6 +6,8 @@ import type {
   OrderChannel,
   OrderProgressFilter,
   OrderStatusFilter,
+  OrderHistoryItem,
+  OrderStatusChange,
   OrderSummary,
   OrderTab,
   ReceiveOrderBody,
@@ -40,6 +42,16 @@ export function fetchOrders(brandId: number, q: OrderQuery): Promise<AdminOrderP
   if (q.deliveryTo) params.set('deliveryTo', q.deliveryTo)
   if (q.uncheckedOnly) params.set('uncheckedOnly', 'true')
   return apiFetch<AdminOrderPage>(`${base(brandId)}?${params}`)
+}
+
+/** 고객 주문 상태 변경(#1091). 취소는 reason 필수 */
+export function changeOrderStatus(brandId: number, orderId: number, change: OrderStatusChange, reason?: string): Promise<AdminOrderDetail> {
+  return apiFetch<AdminOrderDetail>(`${base(brandId)}/${orderId}/status`, { method: 'POST', body: { change, reason: reason ?? null } })
+}
+
+/** 주문 이력(#1091) */
+export function fetchOrderHistory(brandId: number, orderId: number): Promise<OrderHistoryItem[]> {
+  return apiFetch<OrderHistoryItem[]>(`${base(brandId)}/${orderId}/history`)
 }
 
 /** 주문 관리 요약 카드(#1089) */

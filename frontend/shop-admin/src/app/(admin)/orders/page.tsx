@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -17,19 +17,23 @@ import {
 } from '@/components/ui/table'
 import { fetchBrands } from '@/lib/api/brandApi'
 import { ReassignVendor } from '@/components/orders/ReassignVendor'
-import { NewOrderDialog } from '@/components/orders/NewOrderDialog'
+import { NewOrderDialog, type NewOrderDialogHandle } from '@/components/orders/NewOrderDialog'
 import { formatPhone } from '@/lib/phone'
-import { checkOrder, fetchOrder, fetchOrderSummary, fetchOrders, markTestPayment, retryOnurimOrder } from '@/lib/api/orderApi'
+import { changeOrderStatus, checkOrder, fetchOrder, fetchOrderHistory, fetchOrderSummary, fetchOrders, markTestPayment, retryOnurimOrder } from '@/lib/api/orderApi'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { useSession } from '@/lib/useSession'
 import type { Brand } from '@/types/brand'
 import {
+  CUSTOMER_ORDER_STATUS_LABEL,
   ONURIM_PROGRESS_LABEL,
   ORDER_CHANNEL_LABEL,
   ORDER_STATUS_LABEL,
   ORDER_TABS,
   parseOrderTab,
   type OrderChannel,
+  type CustomerOrderStatus,
+  type OrderHistoryItem,
+  type OrderStatusChange,
   type OrderSummary,
   type OrderTab,
   PAYMENT_TERMS_LABEL,
@@ -44,6 +48,42 @@ import {
 } from '@/types/order'
 
 const SELECT_CLASS = 'h-8 rounded-md border border-gray-200 bg-white px-2 text-sm'
+const CUSTOMER_STATUS_TONE: Record<CustomerOrderStatus, string> = {
+  RECEIVED: 'bg-blue-50 text-blue-700',
+  ON_HOLD: 'bg-amber-100 text-amber-800',
+  COMPLETED: 'bg-green-50 text-green-700',
+  CANCELLED: 'bg-gray-100 text-gray-500',
+}
+
+/** 지금 상태에서 할 수 있는 상태 변경(서버 ShopOrder.changeStatus 와 같은 규칙) */
+function statusActions(d: AdminOrderDetail): { change: OrderStatusChange; label: string }[] {
+  if (d.status === 'PAYMENT_PENDING' || d.status === 'EXPIRED') return []
+  const canCancel = d.status === 'NOT_DISPATCHED'
+  const canComplete = d.status === 'NOT_DISPATCHED' || d.status === 'ORDERED'
+  if (d.orderStatus === 'RECEIVED') {
+    return [
+      { change: 'HOLD' as const, label: '보류' },
+      ...(canComplete ? [{ change: 'COMPLETE' as const, label: '완료' }] : []),
+      ...(canCancel ? [{ change: 'CANCEL' as const, label: '취소' }] : []),
+    ]
+  }
+  if (d.orderStatus === 'ON_HOLD') {
+    return [
+      { change: 'RESUME' as const, label: '접수로 되돌리기' },
+      ...(canCancel ? [{ change: 'CANCEL' as const, label: '취소' }] : []),
+    ]
+  }
+  return []
+}
+
+/** 접수·보류인데 취소 버튼이 없는 이유 */
+function cancelBlockedReason(d: AdminOrderDetail): string | null {
+  if (d.orderStatus !== 'RECEIVED' && d.orderStatus !== 'ON_HOLD') return null
+  if (d.status === 'ORDERED') return '온우림에 발주된 주문 취소는 다음 단계에서 지원해요.'
+  if (d.status === 'PAID' || d.status === 'ORDER_FAILED') return '결제된 주문은 환불이 필요해 아직 여기서 취소할 수 없어요.'
+  return null
+}
+
 const SUMMARY_CARDS: { key: keyof OrderSummary; label: string; tone: string }[] = [
   { key: 'todayDelivery', label: '오늘 배송', tone: 'text-blue-600' },
   { key: 'unchecked', label: '미확인', tone: 'text-amber-600' },
@@ -166,6 +206,10 @@ function OrdersView() {
   const [detail, setDetail] = useState<AdminOrderDetail | null>(null)
   const [detailError, setDetailError] = useState('')
   const [acting, setActing] = useState(false)
+  // 이력은 주문 id 와 함께 둔다 — 다른 주문을 연 직후 이전 주문 이력이 보이지 않게
+  const [history, setHistory] = useState<{ orderId: number; items: OrderHistoryItem[] | null; error: boolean } | null>(null)
+  const [cancelReason, setCancelReason] = useState<string | null>(null)
+  const newOrderRef = useRef<NewOrderDialogHandle>(null)
   const [actionError, setActionError] = useState('')
   const isSuperAdmin = session?.role === 'SUPER_ADMIN'
 
@@ -218,6 +262,16 @@ function OrdersView() {
     return () => { cancelled = true }
   }, [brandId, selectedId])
 
+  // 이력: 상세를 열 때·처리 후(reloadKey) 다시 읽는다
+  useEffect(() => {
+    if (brandId === null || selectedId === null) return
+    let cancelled = false
+    fetchOrderHistory(brandId, selectedId)
+      .then((items) => { if (!cancelled) setHistory({ orderId: selectedId, items, error: false }) })
+      .catch(() => { if (!cancelled) setHistory({ orderId: selectedId, items: null, error: true }) })
+    return () => { cancelled = true }
+  }, [brandId, selectedId, reloadKey])
+
   function resetView() {
     setData(null)
     setLoadError('')
@@ -228,17 +282,21 @@ function OrdersView() {
     setDetail(null)
     setDetailError('')
     setActionError('')
+    setCancelReason(null)
   }
 
-  async function runAction(action: (brandId: number, orderId: number) => Promise<AdminOrderDetail>) {
-    if (brandId === null || detail === null || acting) return
+  /** 성공하면 true */
+  async function runAction(action: (brandId: number, orderId: number) => Promise<AdminOrderDetail>): Promise<boolean> {
+    if (brandId === null || detail === null || acting) return false
     setActing(true)
     setActionError('')
     try {
       setDetail(await action(brandId, detail.id))
       setReloadKey((k) => k + 1)
+      return true
     } catch (e) {
       setActionError(errorMessage(e, '처리하지 못했습니다.'))
+      return false
     } finally {
       setActing(false)
     }
@@ -264,6 +322,7 @@ function OrdersView() {
   }
 
   function openDetail(id: number) {
+    setCancelReason(null)
     setDetail(null)
     setDetailError('')
     setActionError('')
@@ -332,6 +391,21 @@ function OrdersView() {
     await runAction(checkOrder)
   }
 
+  async function runStatusChange(change: OrderStatusChange) {
+    if (change === 'COMPLETE' && !window.confirm('주문을 완료로 바꿀까요? 완료한 주문은 되돌릴 수 없어요.')) return
+    await runAction((b, id) => changeOrderStatus(b, id, change))
+  }
+
+  async function submitCancel() {
+    const reason = (cancelReason ?? '').trim()
+    if (!reason) {
+      setActionError('취소 사유를 적어 주세요.')
+      return
+    }
+    // 실패하면 적은 사유를 남겨 둔다
+    if (await runAction((b, id) => changeOrderStatus(b, id, 'CANCEL', reason))) setCancelReason(null)
+  }
+
   function submitKeyword() {
     setKeyword(keywordInput)
     setPage(0)
@@ -358,6 +432,54 @@ function OrdersView() {
                 <div className="flex items-center gap-2">
                   <span className="text-base font-semibold">{detail.orderNo}</span>
                   <StatusBadge status={detail.status} />
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm text-gray-500">주문 상태</span>
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${CUSTOMER_STATUS_TONE[detail.orderStatus]}`}>
+                      {CUSTOMER_ORDER_STATUS_LABEL[detail.orderStatus]}
+                    </span>
+                    <span className="flex-1" />
+                    {statusActions(detail).map((a) => (
+                      <Button
+                        key={a.change}
+                        size="sm"
+                        variant={a.change === 'CANCEL' ? 'destructive' : 'outline'}
+                        disabled={acting}
+                        onClick={() => (a.change === 'CANCEL' ? setCancelReason('') : runStatusChange(a.change))}
+                      >
+                        {a.label}
+                      </Button>
+                    ))}
+                    {detail.status !== 'PAYMENT_PENDING' && detail.status !== 'EXPIRED' && (
+                      <Button size="sm" variant="outline" disabled={acting} onClick={() => newOrderRef.current?.openCopy(detail)}>
+                        복사
+                      </Button>
+                    )}
+                  </div>
+                  {cancelBlockedReason(detail) && (
+                    <p className="text-xs text-gray-500">{cancelBlockedReason(detail)}</p>
+                  )}
+                  {cancelReason !== null && (
+                    <div className="space-y-2 rounded-md border border-red-200 bg-red-50 p-3">
+                      <label className="block text-xs text-red-800">
+                        취소 사유 (필수, 100자 이내)
+                        <Input
+                          className="mt-1 bg-white"
+                          value={cancelReason}
+                          maxLength={100}
+                          autoFocus
+                          onChange={(e) => setCancelReason(e.target.value)}
+                          placeholder="예: 고객 요청으로 취소"
+                        />
+                      </label>
+                      <div className="flex justify-end gap-2">
+                        <Button size="sm" variant="outline" disabled={acting} onClick={() => setCancelReason(null)}>돌아가기</Button>
+                        <Button size="sm" variant="destructive" disabled={acting} onClick={submitCancel}>주문 취소</Button>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {detail.unchecked ? (
@@ -543,6 +665,28 @@ function OrdersView() {
                   )}
                   <p className="mt-2 text-right text-sm font-semibold">총 {won(detail.totalAmount)}</p>
                 </div>
+
+                <div>
+                  <p className="mb-2 text-sm font-medium">이력</p>
+                  {history?.orderId !== detail.id ? (
+                    <Skeleton className="h-12 w-full" />
+                  ) : history.error ? (
+                    <p className="text-xs text-red-500">이력을 불러오지 못했습니다.</p>
+                  ) : history.items && history.items.length > 0 ? (
+                    <ol className="space-y-1.5 border-l border-gray-200 pl-3">
+                      {history.items.map((h, i) => (
+                        <li key={i} className="text-xs">
+                          <span className="text-gray-400">{dateTime(h.at)}</span>
+                          <span className="ml-2 font-medium text-gray-700">{h.actionLabel}</span>
+                          {h.actorName && <span className="ml-1 text-gray-500">· {h.actorName}</span>}
+                          {h.summary && <p className="text-gray-500">{h.summary}</p>}
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <p className="text-xs text-gray-400">기록이 없어요.</p>
+                  )}
+                </div>
               </div>
             )}
     </>
@@ -556,7 +700,7 @@ function OrdersView() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <h1 className="text-xl font-bold">주문 관리</h1>
-          {brandId !== null && <NewOrderDialog brandId={brandId} onSaved={onOrderSaved} />}
+          {brandId !== null && <NewOrderDialog ref={newOrderRef} brandId={brandId} onSaved={onOrderSaved} />}
         </div>
         {brands && brands.length > 0 && (
           <select

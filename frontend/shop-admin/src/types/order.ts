@@ -110,6 +110,8 @@ export interface AdminOrderItem {
   /** 참고 발주가. 직접 입력 상품은 null */
   onurimPrice: number | null
   lineAmount: number
+  /** 판매 설정 id(복사 때 같은 상품으로). 직접 입력 상품은 null */
+  saleSettingId: number | null
 }
 
 /** 접수 정보(#1079). internalMemo 는 shop 안에서만 — 온우림에 보내지 않는다 */
@@ -169,6 +171,20 @@ export interface AdminOrderDetail {
   checkedAt: string | null
   checkedByName: string | null
   intake: OrderIntake
+  /** 연결된 고객(복사 때 같은 고객으로) */
+  customerId: number | null
+}
+
+/** 고객 주문 상태 변경(#1091) */
+export type OrderStatusChange = 'HOLD' | 'RESUME' | 'COMPLETE' | 'CANCEL'
+
+/** 주문 이력 한 줄(#1091) */
+export interface OrderHistoryItem {
+  at: string
+  action: string
+  actionLabel: string
+  actorName: string | null
+  summary: string | null
 }
 
 export const ORDER_STATUS_OPTIONS: { value: OrderStatusFilter; label: string }[] = [
