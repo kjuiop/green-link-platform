@@ -15,10 +15,14 @@ import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReadParam;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.Iterator;
 import java.util.UUID;
 
 /**
@@ -33,6 +37,10 @@ public class S3ProductPhotoStorageAdapter implements ProductPhotoStorage {
     static final String PREFIX = "shop/own-products/";
     private static final int MAX_LONG_EDGE = 1200;
     private static final double JPEG_QUALITY = 0.85;
+    /** 원본 픽셀 상한(1억). 읽을 때 건너뛰며 읽어(subsampling) 메모리는 긴 변 2400px 정도로 묶이고, 이 상한은 처리 시간용 */
+    static final long MAX_PIXELS = 100_000_000L;
+    /** 건너뛰며 읽은 뒤 긴 변 목표(최종 1200px 의 2배 — 축소 품질 유지) */
+    private static final int DECODE_LONG_EDGE = MAX_LONG_EDGE * 2;
 
     private final S3Client s3Client;
     private final String bucket;
@@ -79,31 +87,62 @@ public class S3ProductPhotoStorageAdapter implements ProductPhotoStorage {
         return "https://" + bucket + ".s3." + region + ".amazonaws.com/" + key;
     }
 
+    /**
+     * 해상도가 아주 큰 이미지(압축은 작아도 펼치면 수 GB)로 서버(힙 192MB)가 죽지 않게, 가로·세로만 먼저 읽어 상한을 넘으면 거절하고
+     * 원본은 건너뛰며(subsampling) 읽어 메모리에 원본 크기 비트맵을 만들지 않는다.
+     * 흰 바탕(png 투명 → JPEG 검정 방지)은 줄인 크기로 바로 그려 원본 크기 복사본을 만들지 않는다.
+     */
     private static byte[] toJpeg(byte[] source) {
         try {
-            BufferedImage image = ImageIO.read(new ByteArrayInputStream(source));
-            if (image == null) {
-                throw new ShopBusinessException(ShopErrorCode.OWN_PRODUCT_PHOTO_INVALID);
-            }
-            // png 투명 배경은 JPEG 에서 검게 나오므로 흰 바탕에 그린다
-            BufferedImage rgb = new BufferedImage(image.getWidth(), image.getHeight(), BufferedImage.TYPE_INT_RGB);
+            BufferedImage image = readBounded(source);
+            double scale = Math.min(1.0, (double) MAX_LONG_EDGE / Math.max(image.getWidth(), image.getHeight()));
+            int w = Math.max(1, (int) Math.round(image.getWidth() * scale));
+            int h = Math.max(1, (int) Math.round(image.getHeight() * scale));
+            BufferedImage rgb = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
             java.awt.Graphics2D g = rgb.createGraphics();
             try {
+                g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,
+                    java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                g.setRenderingHint(java.awt.RenderingHints.KEY_RENDERING, java.awt.RenderingHints.VALUE_RENDER_QUALITY);
                 g.setColor(java.awt.Color.WHITE);
-                g.fillRect(0, 0, image.getWidth(), image.getHeight());
-                g.drawImage(image, 0, 0, null);
+                g.fillRect(0, 0, w, h);
+                g.drawImage(image, 0, 0, w, h, null);
             } finally {
                 g.dispose();
             }
             ByteArrayOutputStream out = new ByteArrayOutputStream();
-            Thumbnails.of(rgb).size(MAX_LONG_EDGE, MAX_LONG_EDGE).keepAspectRatio(true).outputFormat("jpg")
-                .outputQuality(JPEG_QUALITY).toOutputStream(out);
+            Thumbnails.of(rgb).scale(1.0).outputFormat("jpg").outputQuality(JPEG_QUALITY).toOutputStream(out);
             return out.toByteArray();
         } catch (IOException | RuntimeException e) {
             if (e instanceof ShopBusinessException be) {
                 throw be;
             }
             throw new ShopBusinessException(ShopErrorCode.OWN_PRODUCT_PHOTO_INVALID);
+        }
+    }
+
+    private static BufferedImage readBounded(byte[] source) throws IOException {
+        try (ImageInputStream in = ImageIO.createImageInputStream(new ByteArrayInputStream(source))) {
+            Iterator<ImageReader> readers = in == null ? java.util.Collections.emptyIterator() : ImageIO.getImageReaders(in);
+            if (!readers.hasNext()) {
+                throw new ShopBusinessException(ShopErrorCode.OWN_PRODUCT_PHOTO_INVALID);
+            }
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(in, true, true);
+                int width = reader.getWidth(0);
+                int height = reader.getHeight(0);
+                long pixels = (long) width * height;
+                if (pixels <= 0 || pixels > MAX_PIXELS) {
+                    throw new ShopBusinessException(ShopErrorCode.OWN_PRODUCT_PHOTO_INVALID);
+                }
+                ImageReadParam param = reader.getDefaultReadParam();
+                int step = Math.max(1, Math.max(width, height) / DECODE_LONG_EDGE);
+                param.setSourceSubsampling(step, step, 0, 0);
+                return reader.read(0, param);
+            } finally {
+                reader.dispose();
+            }
         }
     }
 }

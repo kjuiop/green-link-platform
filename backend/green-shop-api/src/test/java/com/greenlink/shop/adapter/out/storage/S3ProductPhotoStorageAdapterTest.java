@@ -94,4 +94,27 @@ class S3ProductPhotoStorageAdapterTest {
         verify(s3).deleteObject(req.capture());
         assertThat(req.getValue().key()).isEqualTo("shop/own-products/2/a.jpg");
     }
+
+    @Test
+    void 해상도가_상한을_넘으면_펼치기_전에_거절한다() throws Exception {
+        var adapter = new S3ProductPhotoStorageAdapter(s3, "bucket-a", "ap-northeast-2");
+        // 10001 x 10000 = 1억 초과. 1비트 흑백이라 파일·생성 메모리는 작다
+        BufferedImage huge = new BufferedImage(10001, 10000, BufferedImage.TYPE_BYTE_BINARY);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(huge, "png", out);
+        byte[] bytes = out.toByteArray();
+        assertCode(() -> adapter.store(2L, bytes), ShopErrorCode.OWN_PRODUCT_PHOTO_INVALID);
+        verifyNoInteractions(s3);
+    }
+
+    @Test
+    void 큰_사진은_건너뛰며_읽어도_긴_변_1200px_로_올린다() throws Exception {
+        var adapter = new S3ProductPhotoStorageAdapter(s3, "bucket-a", "ap-northeast-2");
+        adapter.store(2L, png(6000, 4000));
+        ArgumentCaptor<RequestBody> body = ArgumentCaptor.forClass(RequestBody.class);
+        verify(s3).putObject(any(PutObjectRequest.class), body.capture());
+        BufferedImage stored = ImageIO.read(body.getValue().contentStreamProvider().newStream());
+        assertThat(stored.getWidth()).isEqualTo(1200);
+        assertThat(stored.getHeight()).isEqualTo(800);
+    }
 }
