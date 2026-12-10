@@ -58,11 +58,11 @@ class ShopOrderIntakeLookupServiceTest {
     @Test
     void 고객은_두_글자부터_이름_전화로_찾고_필요한_값만_준다() {
         ShopCustomer c = ShopCustomer.restore(5L, 1L, 7L, "01012345678", "한빛건설", com.greenlink.shopcore.domain.customer.model.ShopCustomerType.GUEST, null, null, null, null, NOW, NOW);
-        given(customerRepository.search(1L, "1234", null, 0, 10)).willReturn(new ShopCustomerPage(List.of(c), 1, 0, 10));
+        given(customerRepository.search(1L, "1234", null, null, 0, 10)).willReturn(new ShopCustomerPage(List.of(c), 1, 0, 10));
 
         List<IntakeCustomerOption> found = service.customers(BRAND_ADMIN, 1L, " 1234 ");
 
-        assertThat(found).containsExactly(new IntakeCustomerOption(5L, "한빛건설", "01012345678", "GUEST", NOW));
+        assertThat(found).containsExactly(new IntakeCustomerOption(5L, "한빛건설", "01012345678", "GUEST", NOW, "PERSONAL", null));
         verify(brandAccess).requireAccess(11L, ShopRole.BRAND_ADMIN, 7L, 1L);
         assertThat(service.customers(BRAND_ADMIN, 1L, "한")).isEmpty();
         assertThat(service.customers(BRAND_ADMIN, 1L, null)).isEmpty();
@@ -101,7 +101,7 @@ class ShopOrderIntakeLookupServiceTest {
 
         assertThatThrownBy(() -> service.customers(BRAND_ADMIN, 2L, "한빛")).isInstanceOf(ShopBusinessException.class);
         assertThatThrownBy(() -> service.products(BRAND_ADMIN, 2L, "근조")).isInstanceOf(ShopBusinessException.class);
-        verify(customerRepository, never()).search(anyLong(), any(), any(), anyInt(), anyInt());
+        verify(customerRepository, never()).search(anyLong(), any(), any(), any(), anyInt(), anyInt());
         verify(saleSettingRepository, never()).findAllByBrandId(any());
     }
 }

@@ -79,11 +79,16 @@ final class OrderWriteSupport {
         return customerRepository.save(customer).getId();
     }
 
-    /** 고객을 안 골랐으면 휴대폰 번호로 찾거나 비회원으로 만든다. 유선 번호면 고객 없이(고객 거래처는 로드맵 7-6) */
+    /**
+     * 고객을 안 골랐으면 휴대폰 번호로 찾거나 비회원으로 만든다.
+     * 유선 번호는 직원이 등록해 둔 같은 번호 고객이 있을 때만 연결하고(#1095), 없으면 고객 없이.
+     */
     Long recordCustomer(ShopBrand brand, ShopOrder order, LocalDateTime now) {
         String phone = order.getDetails().ordererPhone();
         if (!MOBILE.matcher(phone).matches()) {
-            return null;
+            return customerRepository.findByBrandIdAndPhone(brand.getId(), phone)
+                .map(found -> touch(found, now))
+                .orElse(null);
         }
         String name = order.getDetails().ordererName();
         try {

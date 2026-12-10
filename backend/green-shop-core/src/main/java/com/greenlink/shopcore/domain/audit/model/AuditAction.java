@@ -26,6 +26,8 @@ public enum AuditAction {
     SALE_PRICE_UPDATE("판매가 변경"),
     SALE_PRICE_BULK("판매가 일괄 변경"),
     CUSTOMER_MEMO("고객 메모 변경"),
+    CUSTOMER_REGISTER("고객 등록"),
+    CUSTOMER_UPDATE("고객 정보 수정"),
     ORDER_RETRY_ONURIM("주문 온우림 재발주"),
     ORDER_TEST_PAYMENT("주문 테스트 결제"),
     ORDER_REASSIGN_ONURIM("주문 다른 수주사로 재발주"),

@@ -2,6 +2,7 @@ package com.greenlink.shop.adapter.out.persistence.customer;
 
 import com.greenlink.shopcore.domain.customer.model.ShopCustomer;
 import com.greenlink.shopcore.domain.customer.model.ShopCustomerPage;
+import com.greenlink.shopcore.domain.customer.model.ShopCustomerSegment;
 import com.greenlink.shopcore.domain.customer.model.ShopCustomerType;
 import com.greenlink.shopcore.domain.customer.port.ShopCustomerRepository;
 import jakarta.persistence.criteria.Predicate;
@@ -124,20 +125,26 @@ class ShopCustomerPersistenceAdapter implements ShopCustomerRepository {
 
     @Override
     @Transactional(readOnly = true)
-    public ShopCustomerPage search(Long brandId, String keyword, ShopCustomerType type, int page, int size) {
+    public ShopCustomerPage search(Long brandId, String keyword, ShopCustomerType type, ShopCustomerSegment segment,
+                                   int page, int size) {
         Specification<ShopCustomerJpaEntity> spec = (root, query, cb) -> {
             List<Predicate> where = new ArrayList<>();
             where.add(cb.equal(root.get("brandId"), brandId));
             if (type != null) {
                 where.add(cb.equal(root.get("type"), type));
             }
+            if (segment != null) {
+                where.add(cb.equal(root.get("segment"), segment));
+            }
             String kw = keyword == null ? "" : keyword.trim();
             if (!kw.isEmpty()) {
                 List<Predicate> any = new ArrayList<>();
                 any.add(cb.like(root.get("name"), contains(kw), ESCAPE));
+                any.add(cb.like(root.get("companyName"), contains(kw), ESCAPE));
                 String digits = kw.replaceAll("\\D", "");
                 if (!digits.isEmpty()) {
                     any.add(cb.like(root.get("phone"), contains(digits), ESCAPE));
+                    any.add(cb.like(root.get("bizNo"), contains(digits), ESCAPE));
                 }
                 where.add(cb.or(any.toArray(new Predicate[0])));
             }
@@ -147,6 +154,27 @@ class ShopCustomerPersistenceAdapter implements ShopCustomerRepository {
         Page<ShopCustomerJpaEntity> result = jpaRepository.findAll(spec, PageRequest.of(page, size, sort));
         return new ShopCustomerPage(result.getContent().stream().map(ShopCustomerJpaEntity::toDomain).toList(),
             result.getTotalElements(), page, size);
+    }
+
+    @Override
+    public ShopCustomer register(ShopCustomer customer) {
+        // 바로 insert 해 전화번호 유니크 충돌을 여기서 드러낸다
+        return jpaRepository.saveAndFlush(ShopCustomerJpaEntity.from(customer)).toDomain();
+    }
+
+    @Override
+    public ShopCustomer saveProfile(ShopCustomer customer) {
+        ShopCustomerJpaEntity entity = jpaRepository.findById(customer.getId()).orElseThrow();
+        entity.applyProfile(customer);
+        return jpaRepository.save(entity).toDomain();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ShopCustomer> findByBrandIdAndBizNo(Long brandId, String bizNo, int limit) {
+        return jpaRepository.findByBrandIdAndBizNo(brandId, bizNo,
+                PageRequest.of(0, limit, Sort.by(Sort.Order.desc("id"))))
+            .stream().map(ShopCustomerJpaEntity::toDomain).toList();
     }
 
     private static String contains(String raw) {

@@ -134,6 +134,32 @@ class ShopOrderIntakeServiceTest {
     }
 
     @Test
+    void 유선번호도_직원이_등록해_둔_같은_번호_고객이_있으면_연결하고_최근_주문만_갱신한다() {
+        readyToSave();
+        ShopCustomer registered = ShopCustomer.restore(77L, 1L, 7L, "025551234", "한빛건설(주)",
+            com.greenlink.shopcore.domain.customer.model.ShopCustomerType.GUEST, null, null, null, null, NOW, null);
+        given(customerRepository.findByBrandIdAndPhone(1L, "025551234")).willReturn(Optional.of(registered));
+        given(customerRepository.save(registered)).willReturn(registered);
+
+        ShopOrder o = service.receive(PARTNER, 1L, command(null, "02-555-1234", directLine()), null).order();
+
+        assertThat(o.getCustomerId()).isEqualTo(77L);
+        assertThat(registered.getLastOrderAt()).isEqualTo(NOW);
+        verify(customerRegistry, never()).recordOrder(anyLong(), anyLong(), anyString(), anyString(), any());
+    }
+
+    @Test
+    void 유선번호인데_등록된_고객이_없으면_고객_없이_접수한다() {
+        readyToSave();
+        given(customerRepository.findByBrandIdAndPhone(1L, "025551234")).willReturn(Optional.empty());
+
+        ShopOrder o = service.receive(PARTNER, 1L, command(null, "02-555-1234", directLine()), null).order();
+
+        assertThat(o.getCustomerId()).isNull();
+        verify(customerRepository, never()).save(any());
+    }
+
+    @Test
     void 휴대폰이면_고객을_찾거나_비회원으로_만들어_연결한다() {
         readyToSave();
         given(customerRegistry.recordOrder(1L, 7L, "01012345678", "한빛건설", NOW)).willReturn(55L);

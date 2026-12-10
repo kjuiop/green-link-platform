@@ -104,6 +104,9 @@ public enum ShopErrorCode implements ErrorCode {
 
     CUSTOMER_NOT_FOUND(404, "SHOP_CUSTOMER_001", "고객을 찾을 수 없습니다."),
     CUSTOMER_MEMO_INVALID(400, "SHOP_CUSTOMER_002", "메모는 1,000자 이하로 입력해주세요."),
+    CUSTOMER_PROFILE_FIELD_INVALID(400, "SHOP_CUSTOMER_003", "고객 정보를 확인해 주세요. (이름 50자, 회사명 100자, 담당자 50자, 사업자번호 10자리, 이메일 형식)"),
+    CUSTOMER_PHONE_DUPLICATE(409, "SHOP_CUSTOMER_004", "이미 등록된 전화번호예요."),
+    CUSTOMER_PHONE_FIELD_INVALID(400, "SHOP_CUSTOMER_005", "전화번호를 확인해 주세요. (0으로 시작하는 9~11자리)"),
     CONVERSATION_NOT_FOUND(404, "SHOP_CONVERSATION_001", "상담 기록을 찾을 수 없습니다."),
 
     PLACE_QUERY_INVALID(400, "SHOP_PLACE_001", "찾을 장소 이름을 1~100자로 입력해주세요."),
