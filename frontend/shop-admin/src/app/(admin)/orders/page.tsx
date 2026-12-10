@@ -19,13 +19,17 @@ import { fetchBrands } from '@/lib/api/brandApi'
 import { ReassignVendor } from '@/components/orders/ReassignVendor'
 import { NewOrderDialog } from '@/components/orders/NewOrderDialog'
 import { formatPhone } from '@/lib/phone'
-import { fetchOrder, fetchOrders, markTestPayment, retryOnurimOrder } from '@/lib/api/orderApi'
+import { checkOrder, fetchOrder, fetchOrders, markTestPayment, retryOnurimOrder } from '@/lib/api/orderApi'
 import { useSession } from '@/lib/useSession'
 import type { Brand } from '@/types/brand'
 import {
   ONURIM_PROGRESS_LABEL,
   ORDER_CHANNEL_LABEL,
   ORDER_STATUS_LABEL,
+  ORDER_TABS,
+  parseOrderTab,
+  type OrderChannel,
+  type OrderTab,
   PAYMENT_TERMS_LABEL,
   ORDER_PROGRESS_OPTIONS,
   ORDER_STATUS_OPTIONS,
@@ -38,6 +42,15 @@ import {
 } from '@/types/order'
 
 const SELECT_CLASS = 'h-8 rounded-md border border-gray-200 bg-white px-2 text-sm'
+const DATE_CLASS = 'h-8 rounded-md border border-gray-200 bg-white px-2 text-sm'
+/** 직원이 고를 수 있는 접수 경로 필터 */
+const CHANNEL_OPTIONS: OrderChannel[] = ['PHONE', 'SMS', 'KAKAO', 'SHOP', 'AI_FLOWER', 'OTHER']
+
+function localDate(offsetDays: number): string {
+  const d = new Date()
+  d.setDate(d.getDate() + offsetDays)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
 const PAGE_SIZE = 20
 const EVENT_KIND_LABEL = { FUNERAL: '근조', WEDDING: '결혼', OTHER: '기타' } as const
 
@@ -122,6 +135,14 @@ function OrdersView() {
   // ?keyword= 로 들어오면 바로 검색(고객 관리에서 주문번호를 눌렀을 때)
   const [keywordInput, setKeywordInput] = useState(() => searchParams.get('keyword') ?? '')
   const [keyword, setKeyword] = useState(() => searchParams.get('keyword') ?? '')
+  // 상태 탭: ?tab= 가 있으면 그것, 대시보드·고객 관리 링크(?status·progress·keyword)로 오면 전체, 아니면 접수
+  const [tab, setTab] = useState<OrderTab>(() =>
+    parseOrderTab(searchParams.get('tab'))
+      ?? (searchParams.get('status') || searchParams.get('progress') || searchParams.get('keyword') ? 'ALL' : 'RECEIVED'))
+  const [channel, setChannel] = useState<OrderChannel | 'ALL'>('ALL')
+  const [deliveryFrom, setDeliveryFrom] = useState('')
+  const [deliveryTo, setDeliveryTo] = useState('')
+  const [uncheckedOnly, setUncheckedOnly] = useState(false)
   const [page, setPage] = useState(0)
 
   const [data, setData] = useState<AdminOrderPage | null>(null)
@@ -155,7 +176,7 @@ function OrdersView() {
   useEffect(() => {
     if (brandId === null) return
     let cancelled = false
-    fetchOrders(brandId, { status, progress, keyword, page, size: PAGE_SIZE })
+    fetchOrders(brandId, { status, progress, keyword, tab, channel, deliveryFrom, deliveryTo, uncheckedOnly, page, size: PAGE_SIZE })
       .then((result) => {
         if (cancelled) return
         setData(result)
@@ -163,7 +184,7 @@ function OrdersView() {
       })
       .catch((e) => { if (!cancelled) setLoadError(errorMessage(e, '주문 목록을 불러오지 못했습니다.')) })
     return () => { cancelled = true }
-  }, [brandId, status, progress, keyword, page, reloadKey])
+  }, [brandId, status, progress, keyword, tab, channel, deliveryFrom, deliveryTo, uncheckedOnly, page, reloadKey])
 
   useEffect(() => {
     if (brandId === null || selectedId === null) return
@@ -204,6 +225,11 @@ function OrdersView() {
   function onOrderSaved(saved: AdminOrderDetail) {
     setStatus('ALL')
     setProgress('ALL')
+    setTab('RECEIVED')
+    setChannel('ALL')
+    setDeliveryFrom('')
+    setDeliveryTo('')
+    setUncheckedOnly(false)
     setKeywordInput('')
     setKeyword('')
     setPage(0)
@@ -225,6 +251,11 @@ function OrdersView() {
     setBrandId(Number(next))
     setStatus('ALL')
     setProgress('ALL')
+    setTab('RECEIVED')
+    setChannel('ALL')
+    setDeliveryFrom('')
+    setDeliveryTo('')
+    setUncheckedOnly(false)
     setKeywordInput('')
     setKeyword('')
     setPage(0)
@@ -242,6 +273,24 @@ function OrdersView() {
     setProgress(next)
     setPage(0)
     resetView()
+  }
+
+  /** 필터 하나 바꾸기: 첫 페이지로 */
+  function applyFilter(change: () => void) {
+    change()
+    setPage(0)
+    resetView()
+  }
+
+  function setDeliveryDay(day: string) {
+    applyFilter(() => {
+      setDeliveryFrom(day)
+      setDeliveryTo(day)
+    })
+  }
+
+  async function confirmChecked() {
+    await runAction(checkOrder)
   }
 
   function submitKeyword() {
@@ -295,6 +344,69 @@ function OrdersView() {
         <>
           <Card>
             <CardContent className="space-y-3">
+              <div className="flex flex-wrap items-center gap-1 border-b border-gray-100 pb-2" role="tablist" aria-label="주문 상태 탭">
+                {ORDER_TABS.map((t) => (
+                  <button
+                    key={t.value}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === t.value}
+                    onClick={() => applyFilter(() => setTab(t.value))}
+                    className={`rounded-md px-3 py-1.5 text-sm ${
+                      tab === t.value ? 'bg-gray-900 font-medium text-white' : 'text-gray-600 hover:bg-gray-100'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+                {data && data.uncheckedCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => applyFilter(() => setUncheckedOnly((v) => !v))}
+                    className={`ml-2 rounded-full px-2.5 py-1 text-xs font-medium ${
+                      uncheckedOnly ? 'bg-amber-500 text-white' : 'bg-amber-100 text-amber-800'
+                    }`}
+                  >
+                    미확인 {data.uncheckedCount}건{uncheckedOnly ? ' · 보는 중' : ''}
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="접수 경로 필터"
+                  className={SELECT_CLASS}
+                  value={channel}
+                  onChange={(e) => applyFilter(() => setChannel(e.target.value as OrderChannel | 'ALL'))}
+                >
+                  <option value="ALL">전체 경로</option>
+                  {CHANNEL_OPTIONS.map((c) => (
+                    <option key={c} value={c}>{ORDER_CHANNEL_LABEL[c]}</option>
+                  ))}
+                </select>
+                <span className="text-xs text-gray-500">배송일</span>
+                <Button size="sm" variant={deliveryFrom === localDate(0) && deliveryTo === localDate(0) ? 'default' : 'outline'} onClick={() => setDeliveryDay(localDate(0))}>오늘</Button>
+                <Button size="sm" variant={deliveryFrom === localDate(1) && deliveryTo === localDate(1) ? 'default' : 'outline'} onClick={() => setDeliveryDay(localDate(1))}>내일</Button>
+                <input
+                  type="date"
+                  aria-label="배송일 시작"
+                  className={DATE_CLASS}
+                  value={deliveryFrom}
+                  onChange={(e) => applyFilter(() => setDeliveryFrom(e.target.value))}
+                />
+                <span className="text-gray-400">~</span>
+                <input
+                  type="date"
+                  aria-label="배송일 끝"
+                  className={DATE_CLASS}
+                  value={deliveryTo}
+                  onChange={(e) => applyFilter(() => setDeliveryTo(e.target.value))}
+                />
+                {(deliveryFrom || deliveryTo) && (
+                  <Button size="sm" variant="ghost" onClick={() => applyFilter(() => { setDeliveryFrom(''); setDeliveryTo('') })}>
+                    날짜 지우기
+                  </Button>
+                )}
+              </div>
               <div className="flex flex-wrap items-center gap-2">
                 <select
                   aria-label="상태 필터"
@@ -318,7 +430,7 @@ function OrdersView() {
                 </select>
                 <Input
                   className="min-w-40 flex-1 sm:max-w-72"
-                  placeholder="주문번호·주문자명·휴대폰 검색"
+                  placeholder="주문번호·주문자·받는 분·장소·전화 검색"
                   aria-label="주문 검색"
                   value={keywordInput}
                   onChange={(e) => setKeywordInput(e.target.value)}
@@ -349,12 +461,15 @@ function OrdersView() {
                 </div>
               ) : items.length === 0 ? (
                 <p className="py-8 text-center text-sm text-gray-400">
-                  {data.total === 0 && !keyword && status === 'ALL'
+                  {data.total === 0 && !keyword && status === 'ALL' && tab === 'ALL'
                     ? '접수된 주문이 없습니다.'
                     : '조건에 맞는 주문이 없습니다.'}
                 </p>
               ) : (
                 <div className="overflow-x-auto">
+                  <p className="mb-2 text-sm text-gray-600">
+                    {data.total.toLocaleString('ko-KR')}건 · 합계 <span className="font-semibold">{won(data.totalAmount)}</span>
+                  </p>
                   <Table>
                     <TableHeader>
                       <TableRow>
@@ -373,12 +488,17 @@ function OrdersView() {
                       {items.map((o) => (
                         <TableRow
                           key={o.id}
-                          className="cursor-pointer hover:bg-gray-50"
+                          className={`cursor-pointer ${o.unchecked ? 'bg-amber-50 hover:bg-amber-100' : 'hover:bg-gray-50'}`}
                           tabIndex={0}
                           onClick={() => openDetail(o.id)}
                           onKeyDown={(e) => e.key === 'Enter' && openDetail(o.id)}
                         >
-                          <TableCell className="whitespace-nowrap font-medium">{o.orderNo}</TableCell>
+                          <TableCell className="whitespace-nowrap font-medium">
+                            {o.orderNo}
+                            {o.unchecked && (
+                              <span className="ml-1 rounded bg-amber-500 px-1.5 py-0.5 text-[11px] font-medium text-white">미확인</span>
+                            )}
+                          </TableCell>
                           <TableCell>
                             <StatusBadge status={o.status} />
                             {o.status === 'ORDERED' && <ProgressBadge status={o.onurimStatus} delayed={o.delayed} />}
@@ -446,6 +566,19 @@ function OrdersView() {
                   <span className="text-base font-semibold">{detail.orderNo}</span>
                   <StatusBadge status={detail.status} />
                 </div>
+
+                {detail.unchecked ? (
+                  <div className="flex items-center justify-between gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm">
+                    <span className="text-amber-800">아직 아무도 확인하지 않은 주문이에요.</span>
+                    <Button size="sm" disabled={acting} onClick={confirmChecked}>확인</Button>
+                  </div>
+                ) : (
+                  detail.checkedAt && detail.intake.channel === 'AI_FLOWER' && (
+                    <p className="text-xs text-gray-500">
+                      확인 · {detail.checkedByName ?? '이름 없음'} · {dateTime(detail.checkedAt)}
+                    </p>
+                  )
+                )}
 
                 {(detail.status === 'PAID' || detail.status === 'ORDERED' || detail.status === 'ORDER_FAILED') && (
                   <div className="rounded-md border border-gray-100 bg-gray-50 px-3 py-2 text-sm">

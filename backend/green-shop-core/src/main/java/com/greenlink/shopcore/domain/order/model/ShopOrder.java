@@ -73,6 +73,22 @@ public class ShopOrder {
         return checkedAt == null && status != ShopOrderStatus.PAYMENT_PENDING && status != ShopOrderStatus.EXPIRED;
     }
 
+    /**
+     * 직원이 주문을 확인했다(#1085). 미확인이면 확인자·시각을 남기고 true.
+     * 이미 확인된 주문은 그대로 두고 false(두 사람이 같이 눌러도 오류 아님). 결제 전·만료 주문은 확인할 주문이 아니다.
+     */
+    public boolean check(String byName, LocalDateTime now) {
+        if (status == ShopOrderStatus.PAYMENT_PENDING || status == ShopOrderStatus.EXPIRED) {
+            throw new ShopBusinessException(ShopErrorCode.ORDER_CHECK_NOT_ALLOWED);
+        }
+        if (checkedAt != null) {
+            return false;
+        }
+        checkedAt = now;
+        checkedByName = byName;
+        return true;
+    }
+
     /** 주문을 고객에 연결한다(접수 때, 영속 계층 복원 때). */
     public ShopOrder withCustomer(Long customerId) {
         this.customerId = customerId;
