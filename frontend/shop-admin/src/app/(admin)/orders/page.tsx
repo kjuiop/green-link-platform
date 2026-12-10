@@ -56,10 +56,15 @@ const CUSTOMER_STATUS_TONE: Record<CustomerOrderStatus, string> = {
   CANCELLED: 'bg-gray-100 text-gray-500',
 }
 
+/** 직원이 발주했는데 온우림에서 취소된 주문(#1109) — 다시 발주·고객 주문 취소 가능(서버 ShopOrder.isOnurimCancelled) */
+function isOnurimCancelled(d: AdminOrderDetail): boolean {
+  return d.status === 'ORDERED' && d.intake.channel !== 'AI_FLOWER' && d.onurimStatus === 'CANCELLED'
+}
+
 /** 지금 상태에서 할 수 있는 상태 변경(서버 ShopOrder.changeStatus 와 같은 규칙) */
 function statusActions(d: AdminOrderDetail): { change: OrderStatusChange; label: string }[] {
   if (d.status === 'PAYMENT_PENDING' || d.status === 'EXPIRED') return []
-  const canCancel = d.status === 'NOT_DISPATCHED'
+  const canCancel = d.status === 'NOT_DISPATCHED' || isOnurimCancelled(d)
   const canComplete = d.status === 'NOT_DISPATCHED' || d.status === 'ORDERED'
   if (d.orderStatus === 'RECEIVED') {
     return [
@@ -80,7 +85,11 @@ function statusActions(d: AdminOrderDetail): { change: OrderStatusChange; label:
 /** 접수·보류인데 취소 버튼이 없는 이유 */
 function cancelBlockedReason(d: AdminOrderDetail): string | null {
   if (d.orderStatus !== 'RECEIVED' && d.orderStatus !== 'ON_HOLD') return null
-  if (d.status === 'ORDERED') return '온우림에 발주된 주문 취소는 다음 단계에서 지원해요.'
+  if (d.status === 'ORDERED' && !isOnurimCancelled(d)) {
+    return d.intake.channel === 'AI_FLOWER'
+      ? '온우림에 발주된 AI flower 주문은 아직 여기서 취소할 수 없어요.'
+      : '온우림 발주가 살아 있어요. 온우림에서 먼저 취소하면 여기서 취소할 수 있어요.'
+  }
   if (d.status === 'PAID' || d.status === 'ORDER_FAILED') return '결제된 주문은 환불이 필요해 아직 여기서 취소할 수 없어요.'
   return null
 }
@@ -555,6 +564,17 @@ function OrdersView() {
                           <p className="mt-1 text-red-600">
                             고객에게는 &quot;확인 중이에요&quot;로 보여요. 사유는 온우림 주문 화면에서 확인해 주세요.
                           </p>
+                        )}
+                        {isOnurimCancelled(detail) && detail.orderStatus === 'RECEIVED' && brandId !== null && (
+                          <div className="mt-2">
+                            <DispatchDialog
+                              key={`redispatch-${detail.id}-${detail.version}`}
+                              brandId={brandId}
+                              order={detail}
+                              redispatch
+                              onDone={(next) => { setDetail(next); setReloadKey((k) => k + 1) }}
+                            />
+                          </div>
                         )}
                         {detail.onurimStatus === 'REJECTED' && brandId !== null && (
                           <ReassignVendor

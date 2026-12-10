@@ -36,17 +36,18 @@ final class OnurimOrderRequests {
         if (isBlank(d.sido()) || isBlank(d.sigungu()) || isBlank(d.placeName()) || order.getItems().isEmpty()) {
             throw new IllegalStateException("지역·장소 이름이 없는 주문이라 온우림에 보낼 수 없어요");
         }
-        return build(order, order.getItems(), d.placeName(), d.memo());
+        return build(order, order.getOrderNo(), order.getItems(), d.placeName(), d.memo());
     }
 
     /**
      * 직원 접수 주문(#1107). 필수값은 호출 전에 {@link ShopOrder#missingForDispatch()} 로 확인한다.
      * 꽃집에는 수주사 전달 메모 + 카드 문구만(온우림 요청에 카드 칸이 없다). 고객 요청 메모·내부 메모는 보내지 않는다.
      * mapped: 줄마다 온우림 상품을 매핑한 상품 줄({@link ShopOrderItem#dispatchAs}).
+     * externalRef: 이번 발주 참조번호({@link ShopOrder#nextOnurimRef()}) — 온우림 취소 후 다시 발주면 주문번호-2…
      */
-    static OnurimOrderRequest forStaff(ShopOrder order, List<ShopOrderItem> mapped) {
+    static OnurimOrderRequest forStaff(ShopOrder order, String externalRef, List<ShopOrderItem> mapped) {
         ShopOrderDetails d = order.getDetails();
-        return build(order, mapped, d.placeName() == null ? "" : d.placeName(), staffVendorMemo(order.getIntake()));
+        return build(order, externalRef, mapped, d.placeName() == null ? "" : d.placeName(), staffVendorMemo(order.getIntake()));
     }
 
     static String staffVendorMemo(ShopOrderIntake in) {
@@ -60,7 +61,7 @@ final class OnurimOrderRequests {
         return memo.length() > VENDOR_MEMO_MAX ? memo.substring(0, VENDOR_MEMO_MAX) : memo;
     }
 
-    private static OnurimOrderRequest build(ShopOrder order, List<ShopOrderItem> items, String placeName,
+    private static OnurimOrderRequest build(ShopOrder order, String externalRef, List<ShopOrderItem> items, String placeName,
                                             String vendorMemo) {
         ShopOrderDetails d = order.getDetails();
         LocalDateTime at = d.deliveryAt();
@@ -74,7 +75,7 @@ final class OnurimOrderRequests {
         long expected = items.stream().mapToLong(i -> i.getOnurimPrice() * i.getQuantity()).sum();
         boolean hasReceiverPhone = !isBlank(d.receiverPhone());
         return new OnurimOrderRequest(
-            order.getOrderNo(),
+            externalRef,
             order.getCompanyId(),
             items.get(0).getVendorCompanyId(),
             items.stream().map(i -> new OnurimOrderRequest.Item(i.getOnurimProductId(), i.getQuantity())).toList(),

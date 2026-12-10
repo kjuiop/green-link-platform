@@ -78,6 +78,20 @@ class ShopOrderProgressServiceTest {
     }
 
     @Test
+    void 다시_발주한_주문은_새_참조번호로_묻는다() {
+        ShopOrder o = ordered().withOnurimRef("S-20261205-ABC234-2");
+        given(orderRepository.findById(5L)).willReturn(Optional.of(o));
+        given(gateway.status("S-20261205-ABC234-2")).willReturn(Optional.of(
+            new OnurimOrderGateway.Status("ACCEPTED", NOW.minusMinutes(1), null)));
+
+        service().refresh(5L);
+
+        verify(gateway).status("S-20261205-ABC234-2");
+        verify(gateway, never()).status("S-20261205-ABC234");
+        assertThat(o.getProgress().status()).isEqualTo("ACCEPTED");
+    }
+
+    @Test
     void 일분_안에_확인했거나_끝난_주문은_다시_묻지_않는다() {
         ShopOrder recent = ordered();
         recent.applyProgress(new OnurimProgress("ACCEPTED", NOW, null, NOW.minusSeconds(30)));

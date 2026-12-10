@@ -61,6 +61,8 @@ public class ShopOrder {
     private boolean revised;
     /** 이번에 상품 줄을 바꿨다(직원 발주 확정 #1107 — 줄마다 온우림 상품 매핑). 영속 계층이 줄을 다시 넣는 표시 — 저장하지 않는다 */
     private boolean itemsReplaced;
+    /** 지금 연결된 온우림 주문의 참조번호(externalRef). null 이면 주문번호(처음 발주). 온우림 취소 후 다시 발주하면 주문번호-2… (#1109) */
+    private String onurimRef;
 
     private ShopOrder() {}
 
@@ -101,7 +103,7 @@ public class ShopOrder {
      * HOLD     접수 → 보류
      * RESUME   보류 → 접수
      * COMPLETE 접수 → 완료 — 미발주·발주완료만(발주 대기·실패는 아직 끝난 주문이 아님)
-     * CANCEL   접수·보류 → 취소 — 미발주만(결제된 주문은 환불, 발주된 주문은 온우림 취소와 함께 — 로드맵 8번)
+     * CANCEL   접수·보류 → 취소 — 미발주 또는 온우림에서 취소된 발주(#1109). 결제된 주문은 환불이 필요해 아직 안 됨
      * </pre>
      * 결제 전·만료 주문, 완료·취소된 주문, 규칙 밖 변경은 거부한다.
      */
@@ -129,10 +131,11 @@ public class ShopOrder {
                 if (orderStatus != ShopCustomerOrderStatus.RECEIVED && orderStatus != ShopCustomerOrderStatus.ON_HOLD) {
                     throw new ShopBusinessException(ShopErrorCode.ORDER_STATUS_CHANGE_NOT_ALLOWED);
                 }
-                if (status == ShopOrderStatus.ORDERED) {
+                // 발주된 주문은 온우림에서 취소된 뒤에만(#1109). 살아 있는 발주는 온우림에서 먼저 취소
+                if (status == ShopOrderStatus.ORDERED && !isOnurimCancelled()) {
                     throw new ShopBusinessException(ShopErrorCode.ORDER_CANCEL_DISPATCHED);
                 }
-                if (status != ShopOrderStatus.NOT_DISPATCHED) {
+                if (status != ShopOrderStatus.NOT_DISPATCHED && !isOnurimCancelled()) {
                     throw new ShopBusinessException(ShopErrorCode.ORDER_CANCEL_PAID);
                 }
                 orderStatus = ShopCustomerOrderStatus.CANCELLED;
@@ -382,7 +385,47 @@ public class ShopOrder {
 
     /** 직원 발주 확정(#1107)을 할 수 있는 주문인가: 미발주 + 접수(보류·완료·취소는 안 됨). */
     public boolean isDispatchable() {
-        return status == ShopOrderStatus.NOT_DISPATCHED && orderStatus == ShopCustomerOrderStatus.RECEIVED;
+        return orderStatus == ShopCustomerOrderStatus.RECEIVED
+            && (status == ShopOrderStatus.NOT_DISPATCHED || isOnurimCancelled());
+    }
+
+    /**
+     * 직원이 발주했는데 온우림에서 취소된 주문(#1109) — 다시 발주하거나 고객 주문을 취소할 수 있다.
+     * AI flower 주문은 결제가 있어 환불과 함께 다뤄야 하므로 넣지 않는다.
+     */
+    public boolean isOnurimCancelled() {
+        return status == ShopOrderStatus.ORDERED && intake.channel() != OrderChannel.AI_FLOWER
+            && OnurimProgress.CANCELLED.equals(progress.status());
+    }
+
+    /** 온우림 주문을 찾는 참조번호(externalRef). 처음 발주는 주문번호 */
+    public String getOnurimRef() {
+        return onurimRef != null ? onurimRef : orderNo;
+    }
+
+    /** 저장된 온우림 참조번호를 붙인다(영속 계층 복원용). */
+    public ShopOrder withOnurimRef(String restored) {
+        this.onurimRef = restored;
+        return this;
+    }
+
+    /**
+     * 이번 발주에 쓸 참조번호(#1109). 미발주면 주문번호, 온우림 취소 후 다시 발주면 주문번호-2, -3 …
+     * 온우림은 같은 참조번호를 한 번만 만들기 때문에 취소된 주문을 다시 보내려면 새 번호가 필요하다.
+     */
+    public String nextOnurimRef() {
+        if (status == ShopOrderStatus.NOT_DISPATCHED) {
+            return orderNo;
+        }
+        int seq = 1;
+        if (onurimRef != null && onurimRef.startsWith(orderNo + "-")) {
+            try {
+                seq = Integer.parseInt(onurimRef.substring(orderNo.length() + 1));
+            } catch (NumberFormatException e) {
+                seq = 1;
+            }
+        }
+        return orderNo + "-" + (seq + 1);
     }
 
     /**
@@ -406,20 +449,25 @@ public class ShopOrder {
     }
 
     /**
-     * 온우림 발주 성공 → 발주완료(#1107). 미발주에서만 바뀐다(그사이 다른 요청이 먼저 기록했으면 false).
+     * 온우림 발주 성공 → 발주완료(#1107). 미발주 또는 온우림 취소 주문(다시 발주, #1109)에서만 바뀐다
+     * (그사이 다른 요청이 먼저 기록했으면 false). ref: 이번에 보낸 참조번호.
      * 그사이 직원이 보류했어도 온우림 주문은 이미 생겼으니 기록한다. 상품 줄은 온우림 상품을 매핑한 줄로 바꾼다
      * (고객 쪽 상품명·판매가는 그대로). 진행 상태는 발주대기로 두고 다음 진행 조회가 바로 확인한다.
      */
-    public boolean markDispatched(List<ShopOrderItem> mapped, Long onurimOrderId, String onurimOrderNumber,
+    public boolean markDispatched(List<ShopOrderItem> mapped, String ref, Long onurimOrderId, String onurimOrderNumber,
                                   String vendorName, LocalDateTime now) {
-        if (status != ShopOrderStatus.NOT_DISPATCHED) {
+        if (status != ShopOrderStatus.NOT_DISPATCHED && !isOnurimCancelled()) {
             return false;
+        }
+        if (ref == null || ref.isBlank()) {
+            throw new ShopBusinessException(ShopErrorCode.ORDER_DISPATCH_INVALID);
         }
         if (mapped == null || mapped.size() != items.size()
             || mapped.stream().anyMatch(i -> i.getOnurimProductId() == null || i.getVendorCompanyId() == null)) {
             throw new ShopBusinessException(ShopErrorCode.ORDER_DISPATCH_INVALID);
         }
         status = ShopOrderStatus.ORDERED;
+        onurimRef = ref.equals(orderNo) ? null : ref;
         items = List.copyOf(mapped);
         itemsReplaced = true;
         handOff = new OnurimHandOff(null, onurimOrderId, onurimOrderNumber, 1, null, null);

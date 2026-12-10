@@ -272,7 +272,8 @@ class ShopOrderPersistenceAdapter implements ShopOrderRepository {
         return switch (filter) {
             case DELAYED -> delayed;
             case REJECTED_OR_CANCELLED -> rejected;
-            case ATTENTION -> cb.or(cb.equal(root.get("status"), ShopOrderStatus.ORDER_FAILED), rejected, delayed);
+            case ATTENTION -> cb.and(cb.notEqual(root.get("orderStatus"), ShopCustomerOrderStatus.CANCELLED),
+                cb.or(cb.equal(root.get("status"), ShopOrderStatus.ORDER_FAILED), rejected, delayed));
             case WAITING -> cb.and(ordered, cb.or(cb.isNull(onurim), cb.equal(onurim, OnurimProgress.PENDING)));
             case PREPARING -> cb.and(ordered, cb.equal(onurim, OnurimProgress.ACCEPTED));
         };

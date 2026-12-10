@@ -80,8 +80,9 @@ public class ShopOrderDispatchService implements ShopOrderDispatchUseCase {
         ShopOrder order = loadDispatchable(actor, brandId, orderId);
         List<String> missing = order.missingForDispatch();
         ShopOrderDetails d = order.getDetails();
+        List<DispatchOptions.LiveSimilar> live = liveSimilar(order).stream().map(ShopOrderDispatchService::toLive).toList();
         if (RegionNames.normalizeSido(d.sido()).isEmpty()) {
-            return new DispatchOptions(missing, List.of());
+            return new DispatchOptions(missing, List.of(), order.isOnurimCancelled(), live);
         }
         Map<Long, List<BrandSaleSetting>> byVendor = deliverableByVendor(brandId, d);
         List<DispatchOptions.Vendor> vendors = byVendor.values().stream()
@@ -92,7 +93,7 @@ public class ShopOrderDispatchService implements ShopOrderDispatchUseCase {
             .sorted(Comparator.comparing((DispatchOptions.Vendor v) -> v.name() == null ? "" : v.name())
                 .thenComparing(DispatchOptions.Vendor::companyId))
             .toList();
-        return new DispatchOptions(missing, vendors);
+        return new DispatchOptions(missing, vendors, order.isOnurimCancelled(), live);
     }
 
     @Override
@@ -109,9 +110,18 @@ public class ShopOrderDispatchService implements ShopOrderDispatchUseCase {
             throw new ShopBusinessException(ShopErrorCode.ORDER_DISPATCH_MISSING,
                 "발주 전에 주문 정보를 채워 주세요: " + String.join(", ", missing));
         }
+        List<SimilarOrders.Hit> live = liveSimilar(order);
+        if (!live.isEmpty() && !command.similarAcknowledged()) {
+            throw new ShopBusinessException(ShopErrorCode.ORDER_DISPATCH_SIMILAR_LIVE);
+        }
         List<ShopOrderItem> mapped = mapItems(brandId, order, command);
         String vendorName = mapped.getFirst().getVendorName();
-        OnurimOrderRequest request = OnurimOrderRequests.forStaff(order, mapped);
+        String ref = order.nextOnurimRef();
+        String before = order.isOnurimCancelled() ? order.getHandOff().onurimOrderNumber() : null;
+        String note = (before == null ? "" : " · 이전 발주 " + before + "(온우림 취소) 다시 발주")
+            + (live.isEmpty() ? "" : " · 진행 중 비슷한 주문 확인: "
+                + live.stream().map(h -> h.order().getOrderNo()).collect(Collectors.joining(", ")));
+        OnurimOrderRequest request = OnurimOrderRequests.forStaff(order, ref, mapped);
         OnurimOrderGateway.Placed placed;
         try {
             placed = gateway.place(request);
@@ -119,8 +129,8 @@ public class ShopOrderDispatchService implements ShopOrderDispatchUseCase {
             throw translate(order, e);
         }
         log.info("shop.order.dispatch.ok orderNo={} onurimOrderNumber={}", order.getOrderNo(), placed.orderNumber());
-        return writer.recordDispatched(brandId, orderId, order.getVersion(), mapped, placed.orderId(), placed.orderNumber(), vendorName,
-                LocalDateTime.now(clock))
+        return writer.recordDispatched(brandId, orderId, order.getVersion(), ref, mapped, placed.orderId(),
+                placed.orderNumber(), vendorName, note, LocalDateTime.now(clock))
             .orElseGet(() -> orderRepository.findByIdAndBrandId(orderId, brandId).orElse(order));
     }
 
@@ -181,6 +191,22 @@ public class ShopOrderDispatchService implements ShopOrderDispatchUseCase {
         String sido = RegionNames.normalizeSido(d.sido());
         String sigungu = RegionNames.normalizeSigungu(sido, d.sigungu());
         return RegionNames.matches(regionRepository.findByVendorCompanyIdIn(List.of(vendorCompanyId)), sido, sigungu);
+    }
+
+    /** 같은 브랜드에서 이미 발주돼 온우림에서 진행 중인(수락 대기·수락) 비슷한 주문 — 복사해 또 발주하는 중복 제작 위험(T-012) */
+    private List<SimilarOrders.Hit> liveSimilar(ShopOrder order) {
+        return SimilarOrders.find(orderRepository, order, o -> !o.getId().equals(order.getId())
+            && o.getStatus() == com.greenlink.shopcore.domain.order.model.ShopOrderStatus.ORDERED
+            && o.getProgress().isOpen());
+    }
+
+    private static DispatchOptions.LiveSimilar toLive(SimilarOrders.Hit hit) {
+        var c = SimilarOrders.candidate(hit);
+        ShopOrder o = hit.order();
+        String vendor = o.getProgress().vendorName() != null ? o.getProgress().vendorName()
+            : o.getItems().isEmpty() ? null : o.getItems().getFirst().getVendorName();
+        return new DispatchOptions.LiveSimilar(o.getId(), o.getOrderNo(), o.getHandOff().onurimOrderNumber(), vendor,
+            o.getProgress().status(), c.receiverName(), c.placeName(), c.deliveryAt(), c.itemSummary(), c.matched());
     }
 
     private ShopOrder loadDispatchable(ManagementActor actor, Long brandId, Long orderId) {

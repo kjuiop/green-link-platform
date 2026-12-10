@@ -73,7 +73,7 @@ public class ShopOrderProgressService implements ShopOrderProgressUseCase {
     private void fetchAndApply(ShopOrder order) {
         Optional<OnurimOrderGateway.Status> found;
         try {
-            found = gateway.status(order.getOrderNo());
+            found = gateway.status(order.getOnurimRef());
         } catch (OnurimOrderException e) {
             log.warn("shop.order.progress.unavailable orderNo={} code={} reason={}", order.getOrderNo(), e.getCode(),
                 e.getMessage());
