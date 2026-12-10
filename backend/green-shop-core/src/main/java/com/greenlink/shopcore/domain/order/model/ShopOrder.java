@@ -59,6 +59,8 @@ public class ShopOrder {
      * 이번에 직원이 수정했다(#1093). 영속 계층이 상품 줄을 지우고 다시 넣고, 고객 연결을 null 포함 그대로 반영하는 표시 — 저장하지 않는다
      */
     private boolean revised;
+    /** 이번에 상품 줄을 바꿨다(직원 발주 확정 #1107 — 줄마다 온우림 상품 매핑). 영속 계층이 줄을 다시 넣는 표시 — 저장하지 않는다 */
+    private boolean itemsReplaced;
 
     private ShopOrder() {}
 
@@ -374,6 +376,60 @@ public class ShopOrder {
     }
 
     public boolean isRevised() { return revised; }
+
+    /** 상품 줄을 다시 저장해야 하나(직원 수정 또는 발주 확정 때 온우림 상품 매핑) */
+    public boolean isItemsReplaced() { return revised || itemsReplaced; }
+
+    /** 직원 발주 확정(#1107)을 할 수 있는 주문인가: 미발주 + 접수(보류·완료·취소는 안 됨). */
+    public boolean isDispatchable() {
+        return status == ShopOrderStatus.NOT_DISPATCHED && orderStatus == ShopCustomerOrderStatus.RECEIVED;
+    }
+
+    /**
+     * 온우림 발주 때 필수값(설계 D3: 저장은 가볍게, 발주 때 엄격하게) 중 빠진 항목 이름. 비어 있으면 발주할 수 있다.
+     * 온우림 발주 API 필수: 시도·시군구·주소·주문자 연락처·받는 분. 행사 종류는 온우림 사진 발송 규칙(결혼식 예약)에 쓴다.
+     */
+    public List<String> missingForDispatch() {
+        List<String> missing = new java.util.ArrayList<>();
+        ShopOrderDetails d = details;
+        if (isBlank(d.sido())) missing.add("시도");
+        // 세종은 시군구가 없다(온우림 '세종시' 하나)
+        if (isBlank(d.sigungu()) && !com.greenlink.shopcore.domain.vendorregion.model.RegionNames.isSejong(d.sido())) {
+            missing.add("시군구");
+        }
+        if (isBlank(d.eventKind())) missing.add("행사 종류");
+        if (isBlank(d.deliveryAddress())) missing.add("배송 주소");
+        if (isBlank(d.receiverName())) missing.add("받는 분");
+        if (isBlank(d.ordererName())) missing.add("주문자");
+        if (isBlank(d.ordererPhone())) missing.add("주문자 연락처");
+        return missing;
+    }
+
+    /**
+     * 온우림 발주 성공 → 발주완료(#1107). 미발주에서만 바뀐다(그사이 다른 요청이 먼저 기록했으면 false).
+     * 그사이 직원이 보류했어도 온우림 주문은 이미 생겼으니 기록한다. 상품 줄은 온우림 상품을 매핑한 줄로 바꾼다
+     * (고객 쪽 상품명·판매가는 그대로). 진행 상태는 발주대기로 두고 다음 진행 조회가 바로 확인한다.
+     */
+    public boolean markDispatched(List<ShopOrderItem> mapped, Long onurimOrderId, String onurimOrderNumber,
+                                  String vendorName, LocalDateTime now) {
+        if (status != ShopOrderStatus.NOT_DISPATCHED) {
+            return false;
+        }
+        if (mapped == null || mapped.size() != items.size()
+            || mapped.stream().anyMatch(i -> i.getOnurimProductId() == null || i.getVendorCompanyId() == null)) {
+            throw new ShopBusinessException(ShopErrorCode.ORDER_DISPATCH_INVALID);
+        }
+        status = ShopOrderStatus.ORDERED;
+        items = List.copyOf(mapped);
+        itemsReplaced = true;
+        handOff = new OnurimHandOff(null, onurimOrderId, onurimOrderNumber, 1, null, null);
+        progress = new OnurimProgress(OnurimProgress.PENDING, null, null, null, vendorName);
+        return true;
+    }
+
+    private static boolean isBlank(String v) {
+        return v == null || v.isBlank();
+    }
 
     private static ShopOrderDetails normalizeReceived(ShopOrderDetails d, LocalDateTime now) {
         return normalizeReceived(d, now, null);

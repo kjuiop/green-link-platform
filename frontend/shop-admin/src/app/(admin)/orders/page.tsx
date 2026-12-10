@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/table'
 import { fetchBrands } from '@/lib/api/brandApi'
 import { ReassignVendor } from '@/components/orders/ReassignVendor'
+import { DispatchDialog } from '@/components/orders/DispatchDialog'
 import { NewOrderDialog, type NewOrderDialogHandle } from '@/components/orders/NewOrderDialog'
 import { formatPhone } from '@/lib/phone'
 import { changeOrderStatus, checkOrder, fetchOrder, fetchOrderHistory, fetchOrderSummary, fetchOrders, markTestPayment, retryOnurimOrder } from '@/lib/api/orderApi'
@@ -468,6 +469,14 @@ function OrdersView() {
                         {a.label}
                       </Button>
                     ))}
+                    {detail.status === 'NOT_DISPATCHED' && detail.orderStatus === 'RECEIVED' && brandId !== null && (
+                      <DispatchDialog
+                        key={`dispatch-${detail.id}`}
+                        brandId={brandId}
+                        order={detail}
+                        onDone={(next) => { setDetail(next); setReloadKey((k) => k + 1) }}
+                      />
+                    )}
                     {detail.status === 'NOT_DISPATCHED' && (detail.orderStatus === 'RECEIVED' || detail.orderStatus === 'ON_HOLD') && (
                       <Button size="sm" variant="outline" disabled={acting} onClick={openEdit}>수정</Button>
                     )}

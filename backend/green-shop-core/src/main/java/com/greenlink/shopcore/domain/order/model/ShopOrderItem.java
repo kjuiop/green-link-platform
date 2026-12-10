@@ -113,6 +113,15 @@ public class ShopOrderItem {
             existing.ownProductId);
     }
 
+    /**
+     * 직원 발주 확정(#1107): 이 줄을 온우림 상품(같은 브랜드 판매 설정)으로 보낸다. 고객 쪽 스냅샷(판매 설정 id·자체 상품 id·
+     * 상품명·규격·수량·판매단가)은 그대로 두고 온우림 상품·수주사·발주가만 그 상품의 지금 값으로 바꾼 새 줄.
+     */
+    public ShopOrderItem dispatchAs(BrandSaleSetting product) {
+        return restore(null, saleSettingId, product.getOnurimProductId(), product.getVendorCompanyId(),
+            product.getVendorName(), name, spec, quantity, unitPrice, product.getOnurimPrice(), lineAmount, ownProductId);
+    }
+
     /** 판매 설정(온우림 상품)에 연결되지 않은 상품인가 — 직접 입력·자체 상품 */
     public boolean isDirect() {
         return saleSettingId == null;
