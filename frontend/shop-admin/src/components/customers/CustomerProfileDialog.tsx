@@ -1,0 +1,250 @@
+'use client'
+
+import { useState } from 'react'
+import { Dialog } from '@base-ui/react/dialog'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { ApiError } from '@/lib/api/client'
+import { findCustomerDuplicates, registerCustomer, updateCustomerProfile } from '@/lib/api/customerApi'
+import { formatPhone, formatPhoneInput } from '@/lib/phone'
+import {
+  CUSTOMER_FIELD_MAX,
+  CUSTOMER_SEGMENT_LABEL,
+  CUSTOMER_SEGMENTS,
+  type AdminCustomerDetail,
+  type CustomerDuplicateItem,
+  type CustomerProfileInput,
+  type CustomerSegment,
+} from '@/types/customer'
+import { PAYMENT_TERMS_LABEL, type PaymentTerms } from '@/types/order'
+
+const SELECT_CLASS = 'h-8 w-full rounded-md border border-gray-200 bg-white px-2 text-sm'
+const PAYMENT_TERMS: PaymentTerms[] = ['IMMEDIATE', 'TRANSFER', 'MONTHLY', 'OTHER']
+const PHONE_RE = /^0\d{8,10}$/
+
+function digits(v: string): string {
+  return v.replace(/\D/g, '')
+}
+
+function formatBizNo(v: string | null): string {
+  if (!v) return ''
+  const m = v.match(/^(\d{3})(\d{2})(\d{5})$/)
+  return m ? `${m[1]}-${m[2]}-${m[3]}` : v
+}
+
+function initial(detail: AdminCustomerDetail | null): CustomerProfileInput {
+  if (!detail) {
+    return { phone: '', name: '', segment: 'PERSONAL', companyName: '', contactName: '', bizNo: '', email: '', paymentTerms: null }
+  }
+  const p = detail.profile
+  return {
+    name: detail.name,
+    segment: p.segment,
+    companyName: p.companyName ?? '',
+    contactName: p.contactName ?? '',
+    bizNo: formatBizNo(p.bizNo),
+    email: p.email ?? '',
+    paymentTerms: p.paymentTerms,
+  }
+}
+
+/** 입력 오류 문구(없으면 null). 서버도 같은 규칙으로 다시 검사한다 */
+function validate(f: CustomerProfileInput, creating: boolean, member: boolean): string | null {
+  if (creating && !PHONE_RE.test(digits(f.phone ?? ''))) return '전화번호를 확인해 주세요. (0으로 시작하는 9~11자리, 유선 가능)'
+  if (!member && (!f.name.trim() || f.name.trim().length > CUSTOMER_FIELD_MAX.name)) return '이름을 1~50자로 입력해 주세요.'
+  if (f.companyName.trim().length > CUSTOMER_FIELD_MAX.companyName) return '회사명은 100자까지예요.'
+  if (f.contactName.trim().length > CUSTOMER_FIELD_MAX.contactName) return '담당자는 50자까지예요.'
+  if (f.bizNo.trim() && !/^\d{10}$/.test(f.bizNo.replace(/[\s-]/g, ''))) return '사업자번호는 숫자 10자리예요.'
+  const mail = f.email.trim()
+  if (mail && (mail.length > CUSTOMER_FIELD_MAX.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail))) return '이메일 형식을 확인해 주세요.'
+  return null
+}
+
+interface Props {
+  brandId: number
+  /** null 이면 등록, 있으면 그 고객 수정 */
+  detail: AdminCustomerDetail | null
+  onClose: () => void
+  onSaved: (saved: AdminCustomerDetail) => void
+  /** 중복 안내에서 기존 고객을 고를 때 */
+  onOpenExisting: (customerId: number) => void
+}
+
+/**
+ * 고객 등록·거래처 정보 수정(#1095). 열 때마다 새로 마운트해 초기값을 잡는다(부모가 key 로).
+ * 등록 전 같은 전화번호(등록 불가)·같은 사업자번호(경고 후 선택)를 찾는다. 주소 동일은 보지 않는다.
+ */
+export function CustomerProfileDialog({ brandId, detail, onClose, onSaved, onOpenExisting }: Props) {
+  const creating = detail === null
+  const member = detail?.type === 'MEMBER'
+  const [form, setForm] = useState<CustomerProfileInput>(() => initial(detail))
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [samePhone, setSamePhone] = useState<CustomerDuplicateItem | null>(null)
+  const [sameBiz, setSameBiz] = useState<CustomerDuplicateItem[]>([])
+  /** 같은 사업자번호 경고를 본 뒤 "새로 등록·그대로 저장"을 고른 사업자번호 */
+  const [acknowledgedBiz, setAcknowledgedBiz] = useState<string | null>(null)
+
+  function set<K extends keyof CustomerProfileInput>(key: K, value: CustomerProfileInput[K]) {
+    setForm((f) => ({ ...f, [key]: value }))
+    setError('')
+    if (key === 'phone') setSamePhone(null)
+    if (key === 'bizNo') setSameBiz([])
+  }
+
+  async function submit() {
+    if (saving) return
+    const problem = validate(form, creating, member)
+    if (problem) {
+      setError(problem)
+      return
+    }
+    setSaving(true)
+    setError('')
+    try {
+      const biz = digits(form.bizNo)
+      const bizChanged = biz !== '' && biz !== (detail?.profile.bizNo ?? '')
+      if (creating || (bizChanged && acknowledgedBiz !== biz)) {
+        const found = await findCustomerDuplicates(brandId, creating ? digits(form.phone ?? '') : '', bizChanged ? biz : '')
+        if (creating && found.samePhone) {
+          setSamePhone(found.samePhone)
+          return
+        }
+        const others = found.sameBizNo.filter((c) => c.id !== detail?.id)
+        if (others.length > 0 && acknowledgedBiz !== biz) {
+          setSameBiz(others)
+          return
+        }
+      }
+      const body: CustomerProfileInput = { ...form, phone: creating ? digits(form.phone ?? '') : undefined }
+      const saved = creating ? await registerCustomer(brandId, body) : await updateCustomerProfile(brandId, detail.id, body)
+      onSaved(saved)
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'SHOP_CUSTOMER_004') {
+        setError('그 사이 같은 전화번호 고객이 생겼어요. 고객 목록에서 찾아 주세요.')
+      } else {
+        setError(e instanceof Error ? e.message : '저장하지 못했습니다.')
+      }
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function registerAnyway() {
+    setAcknowledgedBiz(digits(form.bizNo))
+    setSameBiz([])
+  }
+
+  return (
+    <Dialog.Root open onOpenChange={(next) => { if (!next) onClose() }}>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="fixed inset-0 z-[60] bg-black/30" />
+        <Dialog.Popup className="fixed inset-0 z-[60] flex flex-col bg-white shadow-xl sm:inset-auto sm:top-1/2 sm:left-1/2 sm:max-h-[92vh] sm:w-[calc(100%-2rem)] sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-lg">
+          <div className="border-b border-gray-100 px-4 py-3">
+            <Dialog.Title className="text-base font-semibold">{creating ? '고객 등록' : `고객 정보 수정 · ${detail.name}`}</Dialog.Title>
+            <Dialog.Description className="text-xs text-gray-400">
+              {creating ? '유선 번호도 등록할 수 있어요. 같은 번호로 들어온 주문은 이 고객에 연결돼요.' : '전화번호는 바꾸지 않아요.'}
+            </Dialog.Description>
+          </div>
+
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3 text-sm">
+            <div className="space-y-1">
+              <span className="text-xs font-medium text-gray-600">구분</span>
+              <div className="flex gap-1.5">
+                {CUSTOMER_SEGMENTS.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    aria-pressed={form.segment === s}
+                    onClick={() => set('segment', s as CustomerSegment)}
+                    className={`rounded-full border px-3 py-1 text-xs ${
+                      form.segment === s ? 'border-green-600 bg-green-50 text-green-700' : 'border-gray-200 text-gray-600'
+                    }`}
+                  >
+                    {CUSTOMER_SEGMENT_LABEL[s].label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {creating ? (
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-gray-600">전화번호*</span>
+                <Input aria-label="전화번호" placeholder="010-0000-0000 / 02-000-0000" value={form.phone ?? ''}
+                  onChange={(e) => set('phone', formatPhoneInput(e.target.value))} />
+              </label>
+            ) : (
+              <p className="text-xs text-gray-500">전화번호 {formatPhone(detail.phone)}</p>
+            )}
+
+            {samePhone && (
+              <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                이미 등록된 전화번호예요 · {samePhone.name}{samePhone.companyName ? ` (${samePhone.companyName})` : ''}
+                <Button size="sm" variant="outline" className="ml-2" onClick={() => onOpenExisting(samePhone.id)}>이 고객 보기</Button>
+              </div>
+            )}
+
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-gray-600">{form.segment === 'PERSONAL' ? '이름*' : '거래처명*'}</span>
+              <Input aria-label="이름" value={form.name} disabled={member} onChange={(e) => set('name', e.target.value)} />
+              {member && <span className="text-xs text-gray-400">회원은 가입한 이름을 써요</span>}
+            </label>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-gray-600">회사명</span>
+                <Input aria-label="회사명" value={form.companyName} onChange={(e) => set('companyName', e.target.value)} />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-gray-600">담당자</span>
+                <Input aria-label="담당자" value={form.contactName} onChange={(e) => set('contactName', e.target.value)} />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-gray-600">사업자번호</span>
+                <Input aria-label="사업자번호" placeholder="000-00-00000" value={form.bizNo} onChange={(e) => set('bizNo', e.target.value)} />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-gray-600">이메일</span>
+                <Input aria-label="이메일" type="email" value={form.email} onChange={(e) => set('email', e.target.value)} />
+              </label>
+              <label className="block space-y-1 sm:col-span-2">
+                <span className="text-xs font-medium text-gray-600">기본 결제조건</span>
+                <select aria-label="기본 결제조건" className={SELECT_CLASS} value={form.paymentTerms ?? ''}
+                  onChange={(e) => set('paymentTerms', (e.target.value || null) as PaymentTerms | null)}>
+                  <option value="">정하지 않음</option>
+                  {PAYMENT_TERMS.map((t) => <option key={t} value={t}>{PAYMENT_TERMS_LABEL[t]}</option>)}
+                </select>
+              </label>
+            </div>
+
+            {sameBiz.length > 0 && (
+              <div className="space-y-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                <p>같은 사업자번호 고객이 있어요. 기존 고객을 쓰거나 그래도 새로 저장할 수 있어요.</p>
+                <ul className="space-y-1">
+                  {sameBiz.map((c) => (
+                    <li key={c.id} className="flex items-center justify-between gap-2">
+                      <span className="min-w-0 truncate">
+                        {c.name}{c.companyName ? ` (${c.companyName})` : ''} · {formatPhone(c.phone)}
+                      </span>
+                      <Button size="sm" variant="outline" onClick={() => onOpenExisting(c.id)}>기존 고객 사용</Button>
+                    </li>
+                  ))}
+                </ul>
+                <Button size="sm" variant="outline" onClick={registerAnyway}>{creating ? '그래도 새로 등록' : '그래도 저장'}</Button>
+              </div>
+            )}
+
+            {error && <p className="text-sm text-red-600">{error}</p>}
+          </div>
+
+          <div className="flex justify-end gap-2 border-t border-gray-100 px-4 py-3">
+            <Button size="sm" variant="outline" onClick={onClose}>닫기</Button>
+            <Button size="sm" disabled={saving || samePhone !== null || sameBiz.length > 0} onClick={submit}>
+              {saving ? '저장 중…' : creating ? '등록' : '저장'}
+            </Button>
+          </div>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}

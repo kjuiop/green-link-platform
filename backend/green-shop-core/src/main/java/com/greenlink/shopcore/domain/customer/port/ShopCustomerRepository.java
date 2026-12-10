@@ -2,8 +2,10 @@ package com.greenlink.shopcore.domain.customer.port;
 
 import com.greenlink.shopcore.domain.customer.model.ShopCustomer;
 import com.greenlink.shopcore.domain.customer.model.ShopCustomerPage;
+import com.greenlink.shopcore.domain.customer.model.ShopCustomerSegment;
 import com.greenlink.shopcore.domain.customer.model.ShopCustomerType;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface ShopCustomerRepository {
@@ -39,6 +41,19 @@ public interface ShopCustomerRepository {
     /** 회원에 합친 비회원 기록 삭제. 같은 번호로 바로 바꿀 수 있게 즉시 반영한다. */
     void deleteGuest(ShopCustomer guest);
     Optional<ShopCustomer> findByIdAndBrandId(Long id, Long brandId);
-    /** 브랜드 안에서 최근 주문순. keyword 는 이름 또는 휴대폰 숫자 부분 일치, type 은 없으면 전체. */
-    ShopCustomerPage search(Long brandId, String keyword, ShopCustomerType type, int page, int size);
+    /**
+     * 브랜드 안에서 최근 주문순. keyword 는 이름·회사명 또는 전화·사업자번호 숫자 부분 일치,
+     * type·segment 는 없으면 전체.
+     */
+    ShopCustomerPage search(Long brandId, String keyword, ShopCustomerType type, ShopCustomerSegment segment,
+                            int page, int size);
+
+    /** 직원 등록(#1095): 바로 insert 해 (brand_id, phone) 유니크 충돌이면 DataIntegrityViolationException */
+    ShopCustomer register(ShopCustomer customer);
+
+    /** 거래처 정보·이름·수정자만 반영(주문·메모·회원 컬럼과 서로 덮어쓰지 않게) */
+    ShopCustomer saveProfile(ShopCustomer customer);
+
+    /** 같은 사업자번호 고객(중복 경고용), 최근 등록순 최대 limit */
+    List<ShopCustomer> findByBrandIdAndBizNo(Long brandId, String bizNo, int limit);
 }

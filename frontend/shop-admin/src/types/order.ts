@@ -288,6 +288,9 @@ export interface IntakeCustomer {
   phone: string
   type: 'GUEST' | 'MEMBER'
   lastOrderAt: string | null
+  /** 거래처 정보(#1095) */
+  segment: 'PERSONAL' | 'BUSINESS' | 'FLORIST'
+  companyName: string | null
 }
 
 export interface IntakeProduct {

@@ -42,9 +42,10 @@ public class ShopOrderIntakeLookupService implements ShopOrderIntakeLookupUseCas
         if (kw.length() < KEYWORD_MIN) {
             return List.of();
         }
-        return customerRepository.search(brandId, kw, null, 0, CUSTOMER_LIMIT).items().stream()
+        return customerRepository.search(brandId, kw, null, null, 0, CUSTOMER_LIMIT).items().stream()
             .filter(c -> c.getWithdrawnAt() == null)
-            .map(c -> new IntakeCustomerOption(c.getId(), c.getName(), c.getPhone(), c.getType().name(), c.getLastOrderAt()))
+            .map(c -> new IntakeCustomerOption(c.getId(), c.getName(), c.getPhone(), c.getType().name(),
+                c.getLastOrderAt(), c.getProfile().segment().name(), c.getProfile().companyName()))
             .toList();
     }
 

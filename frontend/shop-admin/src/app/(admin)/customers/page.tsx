@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { CustomerConversations } from '@/components/customers/CustomerConversations'
 import { CustomerPoints } from '@/components/customers/CustomerPoints'
+import { CustomerProfileDialog } from '@/components/customers/CustomerProfileDialog'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -20,18 +21,22 @@ import {
 } from '@/components/ui/table'
 import { fetchBrands } from '@/lib/api/brandApi'
 import { fetchCustomer, fetchCustomers, saveCustomerMemo } from '@/lib/api/customerApi'
+import { formatPhone } from '@/lib/phone'
 import { useSession } from '@/lib/useSession'
 import type { Brand } from '@/types/brand'
 import {
   CUSTOMER_MEMO_MAX,
+  CUSTOMER_SEGMENT_LABEL,
+  CUSTOMER_SEGMENT_OPTIONS,
   CUSTOMER_TYPE_LABEL,
   CUSTOMER_TYPE_OPTIONS,
   LOGIN_METHOD_LABEL,
   type AdminCustomerDetail,
   type AdminCustomerPage,
+  type CustomerSegmentFilter,
   type CustomerTypeFilter,
 } from '@/types/customer'
-import { ORDER_STATUS_LABEL } from '@/types/order'
+import { ORDER_STATUS_LABEL, PAYMENT_TERMS_LABEL } from '@/types/order'
 
 const SELECT_CLASS = 'h-8 rounded-md border border-gray-200 bg-white px-2 text-sm'
 const PAGE_SIZE = 20
@@ -47,8 +52,7 @@ function date(value: string | null): string {
 }
 
 function phone(value: string): string {
-  const m = value.match(/^(\d{3})(\d{3,4})(\d{4})$/)
-  return m ? `${m[1]}-${m[2]}-${m[3]}` : value
+  return formatPhone(value)
 }
 
 function errorMessage(e: unknown, fallback: string): string {
@@ -102,6 +106,7 @@ function CustomersView() {
   const [brandId, setBrandId] = useState<number | null>(null)
 
   const [type, setType] = useState<CustomerTypeFilter>('ALL')
+  const [segment, setSegment] = useState<CustomerSegmentFilter>('ALL')
   const [keywordInput, setKeywordInput] = useState('')
   const [keyword, setKeyword] = useState('')
   const [page, setPage] = useState(0)
@@ -117,6 +122,9 @@ function CustomersView() {
   const [saving, setSaving] = useState(false)
   const [memoError, setMemoError] = useState('')
   const [memoSaved, setMemoSaved] = useState(false)
+  /** 등록·수정 팝업: 'create' 등록, 'edit' 지금 상세 수정. 열 때마다 key 로 새로 마운트 */
+  const [profileDialog, setProfileDialog] = useState<null | 'create' | 'edit'>(null)
+  const [dialogKey, setDialogKey] = useState(0)
 
   useEffect(() => {
     if (!session) return
@@ -138,7 +146,7 @@ function CustomersView() {
   useEffect(() => {
     if (brandId === null) return
     let cancelled = false
-    fetchCustomers(brandId, { type, keyword, page, size: PAGE_SIZE })
+    fetchCustomers(brandId, { type, segment, keyword, page, size: PAGE_SIZE })
       .then((result) => {
         if (cancelled) return
         setData(result)
@@ -146,7 +154,7 @@ function CustomersView() {
       })
       .catch((e) => { if (!cancelled) setLoadError(errorMessage(e, '고객 목록을 불러오지 못했습니다.')) })
     return () => { cancelled = true }
-  }, [brandId, type, keyword, page, reloadKey])
+  }, [brandId, type, segment, keyword, page, reloadKey])
 
   useEffect(() => {
     if (brandId === null || selectedId === null) return
@@ -186,6 +194,7 @@ function CustomersView() {
   function changeBrand(next: string) {
     setBrandId(Number(next))
     setType('ALL')
+    setSegment('ALL')
     setKeywordInput('')
     setKeyword('')
     setPage(0)
@@ -197,6 +206,34 @@ function CustomersView() {
     setType(next)
     setPage(0)
     resetView()
+  }
+
+  function changeSegment(next: CustomerSegmentFilter) {
+    setSegment(next)
+    setPage(0)
+    resetView()
+  }
+
+  function openProfileDialog(mode: 'create' | 'edit') {
+    setDialogKey((k) => k + 1)
+    setProfileDialog(mode)
+  }
+
+  function onProfileSaved(saved: AdminCustomerDetail) {
+    setProfileDialog(null)
+    setReloadKey((k) => k + 1)
+    if (saved.id === selectedId) {
+      setDetail(saved)
+      setMemo(saved.memo ?? '')
+    } else {
+      // 새로 등록한 고객은 상세를 바로 연다
+      openDetail(saved.id)
+    }
+  }
+
+  function openExisting(id: number) {
+    setProfileDialog(null)
+    if (id !== selectedId) openDetail(id)
   }
 
   function submitKeyword() {
@@ -238,6 +275,8 @@ function CustomersView() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-xl font-bold">고객 관리</h1>
         {brands && brands.length > 0 && (
+          <div className="flex items-center gap-2">
+          <Button size="sm" onClick={() => openProfileDialog('create')} disabled={brandId === null}>고객 등록</Button>
           <select
             aria-label="브랜드 선택"
             className={SELECT_CLASS}
@@ -248,6 +287,7 @@ function CustomersView() {
               <option key={b.id} value={b.id}>{b.name}</option>
             ))}
           </select>
+          </div>
         )}
       </div>
 
@@ -278,9 +318,19 @@ function CustomersView() {
                     <option key={o.value} value={o.value}>{o.label}</option>
                   ))}
                 </select>
+                <select
+                  aria-label="거래처 구분 필터"
+                  className={SELECT_CLASS}
+                  value={segment}
+                  onChange={(e) => changeSegment(e.target.value as CustomerSegmentFilter)}
+                >
+                  {CUSTOMER_SEGMENT_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>{o.label}</option>
+                  ))}
+                </select>
                 <Input
                   className="min-w-40 flex-1 sm:max-w-72"
-                  placeholder="이름·휴대폰 검색"
+                  placeholder="이름·회사명·전화·사업자번호 검색"
                   aria-label="고객 검색"
                   value={keywordInput}
                   onChange={(e) => setKeywordInput(e.target.value)}
@@ -297,7 +347,7 @@ function CustomersView() {
                 </Button>
               </div>
               <p className="text-xs text-gray-400">
-                주문서의 보내는 분 휴대폰으로 고객을 묶어요. 가입 전 고객은 비회원이고, 회원가입하거나 카카오로 로그인하면 같은 번호의 비회원이 회원으로 바뀌어요. 탈퇴하면 주문 기록은 남고 비회원으로 돌아가요.
+                주문서의 보내는 분 휴대폰으로 고객을 묶어요. 유선 번호 거래처는 [고객 등록]으로 먼저 등록하면 그 번호 주문이 연결돼요. 가입 전 고객은 비회원이고, 회원가입하거나 카카오로 로그인하면 같은 번호의 비회원이 회원으로 바뀌어요. 탈퇴하면 주문 기록은 남고 비회원으로 돌아가요.
               </p>
             </CardContent>
           </Card>
@@ -314,7 +364,7 @@ function CustomersView() {
                 </div>
               ) : items.length === 0 ? (
                 <p className="py-8 text-center text-sm text-gray-400">
-                  {data.total === 0 && !keyword && type === 'ALL' ? '아직 고객이 없습니다.' : '조건에 맞는 고객이 없습니다.'}
+                  {data.total === 0 && !keyword && type === 'ALL' && segment === 'ALL' ? '아직 고객이 없습니다.' : '조건에 맞는 고객이 없습니다.'}
                 </p>
               ) : (
                 <div className="overflow-x-auto">
@@ -322,8 +372,9 @@ function CustomersView() {
                     <TableHeader>
                       <TableRow>
                         <TableHead>유형</TableHead>
+                        <TableHead>구분</TableHead>
                         <TableHead>이름</TableHead>
-                        <TableHead>휴대폰</TableHead>
+                        <TableHead>전화</TableHead>
                         <TableHead className="text-right">결제 주문</TableHead>
                         <TableHead className="text-right">결제 합계</TableHead>
                         <TableHead>최근 주문</TableHead>
@@ -343,7 +394,15 @@ function CustomersView() {
                             <Badge map={CUSTOMER_TYPE_LABEL} value={c.type} />
                             <TypeNote loginMethod={c.loginMethod} withdrawn={!!c.withdrawnAt} />
                           </TableCell>
-                          <TableCell className="whitespace-nowrap font-medium">{c.name}</TableCell>
+                          <TableCell className="whitespace-nowrap">
+                            <Badge map={CUSTOMER_SEGMENT_LABEL} value={c.segment} />
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap font-medium">
+                            {c.name}
+                            {c.companyName && c.companyName !== c.name && (
+                              <span className="ml-1 text-xs font-normal text-gray-500">{c.companyName}</span>
+                            )}
+                          </TableCell>
                           <TableCell className="whitespace-nowrap">{phone(c.phone)}</TableCell>
                           <TableCell className="whitespace-nowrap text-right">{c.orderCount.toLocaleString('ko-KR')}건</TableCell>
                           <TableCell className="whitespace-nowrap text-right">{won(c.paidAmount)}</TableCell>
@@ -394,18 +453,33 @@ function CustomersView() {
                 <div className="flex items-center gap-2">
                   <span className="text-base font-semibold">{detail.name}</span>
                   <Badge map={CUSTOMER_TYPE_LABEL} value={detail.type} />
+                  <Badge map={CUSTOMER_SEGMENT_LABEL} value={detail.profile.segment} />
+                  <Button size="sm" variant="outline" className="ml-auto" onClick={() => openProfileDialog('edit')}>
+                    정보 수정
+                  </Button>
                 </div>
 
                 <dl>
-                  <InfoRow label="휴대폰">
+                  <InfoRow label="전화">
                     <a href={`tel:${detail.phone}`} className="text-green-700 underline-offset-2 hover:underline">
                       {phone(detail.phone)}
                     </a>
                   </InfoRow>
+                  {detail.profile.companyName && <InfoRow label="회사명">{detail.profile.companyName}</InfoRow>}
+                  {detail.profile.contactName && <InfoRow label="담당자">{detail.profile.contactName}</InfoRow>}
+                  {detail.profile.bizNo && (
+                    <InfoRow label="사업자번호">
+                      {detail.profile.bizNo.replace(/^(\d{3})(\d{2})(\d{5})$/, '$1-$2-$3')}
+                    </InfoRow>
+                  )}
+                  {detail.profile.email && <InfoRow label="이메일">{detail.profile.email}</InfoRow>}
+                  {detail.profile.paymentTerms && (
+                    <InfoRow label="결제조건">{PAYMENT_TERMS_LABEL[detail.profile.paymentTerms]}</InfoRow>
+                  )}
                   <InfoRow label="결제 주문">
                     {detail.orderCount.toLocaleString('ko-KR')}건 · {won(detail.paidAmount)}
                   </InfoRow>
-                  <InfoRow label="첫 주문">{dateTime(detail.createdAt)}</InfoRow>
+                  <InfoRow label="등록">{dateTime(detail.createdAt)}</InfoRow>
                   <InfoRow label="최근 주문">{dateTime(detail.lastOrderAt)}</InfoRow>
                   {detail.loginMethod && (
                     <>
@@ -418,6 +492,11 @@ function CustomersView() {
                     </>
                   )}
                   {detail.withdrawnAt && <InfoRow label="탈퇴 이력">{dateTime(detail.withdrawnAt)}</InfoRow>}
+                  {detail.profile.updatedAt && (
+                    <InfoRow label="정보 수정">
+                      {detail.profile.updatedByName ?? '관리자'} · {dateTime(detail.profile.updatedAt)}
+                    </InfoRow>
+                  )}
                 </dl>
 
                 {brandId !== null && (
@@ -495,6 +574,17 @@ function CustomersView() {
           </div>
         </SheetContent>
       </Sheet>
+
+      {profileDialog !== null && brandId !== null && (profileDialog === 'create' || detail !== null) && (
+        <CustomerProfileDialog
+          key={dialogKey}
+          brandId={brandId}
+          detail={profileDialog === 'edit' ? detail : null}
+          onClose={() => setProfileDialog(null)}
+          onSaved={onProfileSaved}
+          onOpenExisting={openExisting}
+        />
+      )}
     </div>
   )
 }

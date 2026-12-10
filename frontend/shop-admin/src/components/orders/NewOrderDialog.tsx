@@ -285,7 +285,7 @@ export function NewOrderDialog({
     setChannel(src.intake.channel === 'AI_FLOWER' ? 'PHONE' : src.intake.channel)
     setEventKind(src.eventKind ?? 'OTHER')
     if (src.customerId != null) {
-      setCustomer({ id: src.customerId, name: src.ordererName, phone: digits(src.ordererPhone), type: 'GUEST', lastOrderAt: null })
+      setCustomer({ id: src.customerId, name: src.ordererName, phone: digits(src.ordererPhone), type: 'GUEST', lastOrderAt: null, segment: 'PERSONAL', companyName: null })
     }
     setOrdererName(src.ordererName)
     setOrdererPhone(formatPhone(src.ordererPhone))
@@ -524,7 +524,7 @@ export function NewOrderDialog({
                 <div className="relative">
                   <Input
                     aria-label="고객 검색"
-                    placeholder="이름·전화번호로 기존 고객 찾기"
+                    placeholder="이름·회사명·전화번호로 기존 고객 찾기"
                     value={customerQuery}
                     onChange={(e) => {
                       setCustomerQuery(e.target.value)
@@ -545,6 +545,11 @@ export function NewOrderDialog({
                           >
                             <span>
                               {c.name}
+                              {c.companyName && c.companyName !== c.name && (
+                                <span className="ml-1 text-xs text-gray-500">{c.companyName}</span>
+                              )}
+                              {c.segment === 'BUSINESS' && <span className="ml-1 text-xs text-blue-600">기업</span>}
+                              {c.segment === 'FLORIST' && <span className="ml-1 text-xs text-pink-600">화원</span>}
                               {c.type === 'MEMBER' && <span className="ml-1 text-xs text-blue-600">회원</span>}
                             </span>
                             <span className="text-gray-500">{formatPhone(c.phone)}</span>

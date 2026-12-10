@@ -1078,7 +1078,7 @@ class ShopSecurityRulesTest {
     void 고객_목록은_전체_휴대폰과_결제_합계_메모_첫_줄을_준다() throws Exception {
         var stats = new com.greenlink.shopcore.domain.customer.model.CustomerOrderStats(2, 140000);
         when(customerUseCase.list(any(), eq(1L), eq("1234"), eq(com.greenlink.shopcore.domain.customer.model.ShopCustomerType.GUEST),
-            eq(0), eq(20))).thenReturn(new com.greenlink.shopcore.application.customer.dto.CustomerListView(
+            isNull(), eq(0), eq(20))).thenReturn(new com.greenlink.shopcore.application.customer.dto.CustomerListView(
                 List.of(new com.greenlink.shopcore.application.customer.dto.CustomerSummary(customer(), stats)), 1, 0, 20));
 
         mvc.perform(get("/api/brands/1/customers?keyword=1234&type=GUEST").header("Authorization", brandAdmin()))
@@ -1107,6 +1107,53 @@ class ShopSecurityRulesTest {
                 .contentType(MediaType.APPLICATION_JSON).content("{\"memo\":\"전화 선호\"}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.id").value(55));
+    }
+
+    @Test
+    void 고객_등록_정보_수정_중복_찾기는_인증이_필요하고_거래처_정보를_준다() throws Exception {
+        mvc.perform(post("/api/brands/1/customers").contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(put("/api/brands/1/customers/55/profile").contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/brands/1/customers/duplicates?phone=0255551234")).andExpect(status().isUnauthorized());
+        verifyNoInteractions(customerUseCase);
+
+        var c = customer().withProfile(new com.greenlink.shopcore.domain.customer.model.CustomerProfile(
+                com.greenlink.shopcore.domain.customer.model.ShopCustomerSegment.BUSINESS, "한빛건설(주)", "김과장",
+                "1234567890", null, com.greenlink.shopcore.domain.order.model.PaymentTerms.MONTHLY),
+            9L, "김관리", java.time.LocalDateTime.of(2026, 12, 10, 10, 0));
+        var view = new com.greenlink.shopcore.application.customer.dto.CustomerDetailView(c,
+            com.greenlink.shopcore.domain.customer.model.CustomerOrderStats.EMPTY, List.of());
+        when(customerUseCase.register(any(), eq(1L), argThat(cmd -> "02-555-1234".equals(cmd.phone())
+            && cmd.profile().segment() == com.greenlink.shopcore.domain.customer.model.ShopCustomerSegment.BUSINESS)))
+            .thenReturn(view);
+        when(customerUseCase.updateProfile(any(), eq(1L), eq(55L), any())).thenReturn(view);
+        when(customerUseCase.duplicates(any(), eq(1L), eq("0255551234"), eq("1234567890"))).thenReturn(
+            new com.greenlink.shopcore.application.customer.dto.CustomerDuplicates(null, List.of(c)));
+
+        mvc.perform(post("/api/brands/1/customers").header("Authorization", brandAdmin())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"phone\":\"02-555-1234\",\"name\":\"한빛건설\",\"segment\":\"BUSINESS\"}"))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.profile.segment").value("BUSINESS"))
+            .andExpect(jsonPath("$.profile.companyName").value("한빛건설(주)"))
+            .andExpect(jsonPath("$.profile.paymentTerms").value("MONTHLY"))
+            .andExpect(jsonPath("$.profile.updatedByName").value("김관리"));
+        mvc.perform(put("/api/brands/1/customers/55/profile").header("Authorization", partnerAdmin())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"한빛건설\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(55));
+        mvc.perform(get("/api/brands/1/customers/duplicates?phone=0255551234&bizNo=1234567890")
+                .header("Authorization", brandAdmin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.samePhone").doesNotExist())
+            .andExpect(jsonPath("$.sameBizNo[0].companyName").value("한빛건설(주)"));
+        when(customerUseCase.list(any(), eq(1L), any(), any(), any(), eq(0), eq(20))).thenReturn(
+            new com.greenlink.shopcore.application.customer.dto.CustomerListView(List.of(), 0, 0, 20));
+        mvc.perform(get("/api/brands/1/customers?segment=BUSINESS").header("Authorization", brandAdmin()))
+            .andExpect(status().isOk());
+        verify(customerUseCase).list(any(), eq(1L), any(), any(),
+            eq(com.greenlink.shopcore.domain.customer.model.ShopCustomerSegment.BUSINESS), eq(0), eq(20));
     }
 
     @Test
@@ -1861,7 +1908,7 @@ class ShopSecurityRulesTest {
 
     @Test
     void 메뉴_권한이_있는_역할은_그_메뉴_API를_쓸_수_있다() throws Exception {
-        when(customerUseCase.list(any(), eq(1L), any(), any(), eq(0), eq(20))).thenReturn(
+        when(customerUseCase.list(any(), eq(1L), any(), any(), any(), eq(0), eq(20))).thenReturn(
             new com.greenlink.shopcore.application.customer.dto.CustomerListView(List.of(), 0, 0, 20));
         menus(menu(12, "/customers", Set.of(ShopRole.BRAND_ADMIN, ShopRole.PARTNER_ADMIN), "/api/brands/*/customers/**", "GET /api/brands/*/customers"));
 
@@ -1883,7 +1930,7 @@ class ShopSecurityRulesTest {
 
     @Test
     void 메뉴_권한을_다시_주면_배포_없이_바로_열린다() throws Exception {
-        when(customerUseCase.list(any(), eq(1L), any(), any(), eq(0), eq(20))).thenReturn(
+        when(customerUseCase.list(any(), eq(1L), any(), any(), any(), eq(0), eq(20))).thenReturn(
             new com.greenlink.shopcore.application.customer.dto.CustomerListView(List.of(), 0, 0, 20));
         menus(menu(12, "/customers", Set.of(ShopRole.PARTNER_ADMIN), "/api/brands/*/customers"));
         mvc.perform(get("/api/brands/1/customers").header("Authorization", brandAdmin())).andExpect(status().isForbidden());
@@ -1894,7 +1941,7 @@ class ShopSecurityRulesTest {
 
     @Test
     void 슈퍼관리자는_메뉴_권한과_무관하게_통과한다() throws Exception {
-        when(customerUseCase.list(any(), eq(1L), any(), any(), eq(0), eq(20))).thenReturn(
+        when(customerUseCase.list(any(), eq(1L), any(), any(), any(), eq(0), eq(20))).thenReturn(
             new com.greenlink.shopcore.application.customer.dto.CustomerListView(List.of(), 0, 0, 20));
         menus(menu(12, "/customers", Set.of(ShopRole.PARTNER_ADMIN), "/api/brands/*/customers"));
 
@@ -1903,7 +1950,7 @@ class ShopSecurityRulesTest {
 
     @Test
     void 메뉴에_없는_API는_미연결_모드가_DENY면_거절하고_기본은_허용한다() throws Exception {
-        when(customerUseCase.list(any(), eq(1L), any(), any(), eq(0), eq(20))).thenReturn(
+        when(customerUseCase.list(any(), eq(1L), any(), any(), any(), eq(0), eq(20))).thenReturn(
             new com.greenlink.shopcore.application.customer.dto.CustomerListView(List.of(), 0, 0, 20));
         menus(menu(1, "/dashboard", Set.of(ShopRole.BRAND_ADMIN), "/api/brands/*/dashboard"));
         mvc.perform(get("/api/brands/1/customers").header("Authorization", brandAdmin())).andExpect(status().isOk());
@@ -1958,7 +2005,7 @@ class ShopSecurityRulesTest {
 
     @Test
     void 역할이_바뀌면_토큰이_아니라_현재_역할로_메뉴_권한을_본다() throws Exception {
-        when(customerUseCase.list(any(), eq(1L), any(), any(), eq(0), eq(20))).thenReturn(
+        when(customerUseCase.list(any(), eq(1L), any(), any(), any(), eq(0), eq(20))).thenReturn(
             new com.greenlink.shopcore.application.customer.dto.CustomerListView(List.of(), 0, 0, 20));
         menus(menu(12, "/customers", Set.of(ShopRole.PARTNER_ADMIN), "/api/brands/*/customers"));
         mvc.perform(get("/api/brands/1/customers").header("Authorization", partnerAdmin())).andExpect(status().isOk());
@@ -1972,11 +2019,11 @@ class ShopSecurityRulesTest {
         when(adminAccessState.current(5L)).thenReturn(java.util.Optional.of(
             new com.greenlink.shopcore.application.access.dto.AdminAccessState(105L, ShopRole.BRAND_ADMIN, 9L,
                 ShopAdminStatus.APPROVED, Set.of(1L))));
-        when(customerUseCase.list(any(), eq(1L), any(), any(), eq(0), eq(20))).thenReturn(
+        when(customerUseCase.list(any(), eq(1L), any(), any(), any(), eq(0), eq(20))).thenReturn(
             new com.greenlink.shopcore.application.customer.dto.CustomerListView(List.of(), 0, 0, 20));
         mvc.perform(get("/api/brands/1/customers").header("Authorization", partnerAdmin())).andExpect(status().isOk());
         verify(customerUseCase).list(argThat(a -> a.role() == ShopRole.BRAND_ADMIN && Long.valueOf(9L).equals(a.companyId())),
-            eq(1L), any(), any(), eq(0), eq(20));
+            eq(1L), any(), any(), any(), eq(0), eq(20));
     }
 
     @Test
