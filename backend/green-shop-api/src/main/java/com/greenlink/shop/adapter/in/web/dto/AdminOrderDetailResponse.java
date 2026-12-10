@@ -19,7 +19,7 @@ public record AdminOrderDetailResponse(Long id, String orderNo, String status, l
                                        LocalDateTime onurimCompletedAt, LocalDateTime onurimCheckedAt,
                                        String onurimVendorName, boolean delayed, Payment payment,
                                        String orderStatus, boolean unchecked, LocalDateTime checkedAt,
-                                       String checkedByName, Intake intake) {
+                                       String checkedByName, Intake intake, Long customerId) {
 
     /** 접수 정보(#1079). AI flower 주문은 channel=AI_FLOWER 외 대부분 null. internalMemo 는 shop 관리자에게만 */
     public record Intake(String channel, String receivedByName, LocalDateTime eventAt, String cardMessage,
@@ -46,10 +46,10 @@ public record AdminOrderDetailResponse(Long id, String orderNo, String status, l
 
     /** onurimPrice·vendorName 은 직접 입력 상품이면 null */
     public record Item(String name, String spec, boolean direct, String vendorName, int quantity, long unitPrice,
-                       Long onurimPrice, long lineAmount) {
+                       Long onurimPrice, long lineAmount, Long saleSettingId) {
         static Item from(ShopOrderItem i) {
             return new Item(i.getName(), i.getSpec(), i.isDirect(), i.getVendorName(), i.getQuantity(), i.getUnitPrice(),
-                i.getOnurimPrice(), i.getLineAmount());
+                i.getOnurimPrice(), i.getLineAmount(), i.getSaleSettingId());
         }
     }
 
@@ -65,6 +65,7 @@ public record AdminOrderDetailResponse(Long id, String orderNo, String status, l
             h.paidAt(), h.onurimOrderNumber(), h.attempts(), h.nextAttemptAt(), h.failReason(), testPaymentEnabled,
             o.getProgress().status(), o.getProgress().acceptedAt(), o.getProgress().completedAt(),
             o.getProgress().checkedAt(), o.getProgress().vendorName(), o.isDelayed(now), Payment.from(o.getPayment()),
-            o.getOrderStatus().name(), o.isUnchecked(), o.getCheckedAt(), o.getCheckedByName(), Intake.from(o.getIntake()));
+            o.getOrderStatus().name(), o.isUnchecked(), o.getCheckedAt(), o.getCheckedByName(), Intake.from(o.getIntake()),
+            o.getCustomerId());
     }
 }

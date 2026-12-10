@@ -89,6 +89,57 @@ public class ShopOrder {
         return true;
     }
 
+    /**
+     * 직원이 고객 주문 상태를 바꾼다(#1091). 발주 상태는 바꾸지 않는다.
+     * <pre>
+     * HOLD     접수 → 보류
+     * RESUME   보류 → 접수
+     * COMPLETE 접수 → 완료 — 미발주·발주완료만(발주 대기·실패는 아직 끝난 주문이 아님)
+     * CANCEL   접수·보류 → 취소 — 미발주만(결제된 주문은 환불, 발주된 주문은 온우림 취소와 함께 — 로드맵 8번)
+     * </pre>
+     * 결제 전·만료 주문, 완료·취소된 주문, 규칙 밖 변경은 거부한다.
+     */
+    public void changeStatus(ShopOrderStatusChange change) {
+        if (status == ShopOrderStatus.PAYMENT_PENDING || status == ShopOrderStatus.EXPIRED || change == null) {
+            throw new ShopBusinessException(ShopErrorCode.ORDER_STATUS_CHANGE_NOT_ALLOWED);
+        }
+        switch (change) {
+            case HOLD -> {
+                requireOrderStatus(ShopCustomerOrderStatus.RECEIVED);
+                orderStatus = ShopCustomerOrderStatus.ON_HOLD;
+            }
+            case RESUME -> {
+                requireOrderStatus(ShopCustomerOrderStatus.ON_HOLD);
+                orderStatus = ShopCustomerOrderStatus.RECEIVED;
+            }
+            case COMPLETE -> {
+                requireOrderStatus(ShopCustomerOrderStatus.RECEIVED);
+                if (status != ShopOrderStatus.NOT_DISPATCHED && status != ShopOrderStatus.ORDERED) {
+                    throw new ShopBusinessException(ShopErrorCode.ORDER_STATUS_CHANGE_NOT_ALLOWED);
+                }
+                orderStatus = ShopCustomerOrderStatus.COMPLETED;
+            }
+            case CANCEL -> {
+                if (orderStatus != ShopCustomerOrderStatus.RECEIVED && orderStatus != ShopCustomerOrderStatus.ON_HOLD) {
+                    throw new ShopBusinessException(ShopErrorCode.ORDER_STATUS_CHANGE_NOT_ALLOWED);
+                }
+                if (status == ShopOrderStatus.ORDERED) {
+                    throw new ShopBusinessException(ShopErrorCode.ORDER_CANCEL_DISPATCHED);
+                }
+                if (status != ShopOrderStatus.NOT_DISPATCHED) {
+                    throw new ShopBusinessException(ShopErrorCode.ORDER_CANCEL_PAID);
+                }
+                orderStatus = ShopCustomerOrderStatus.CANCELLED;
+            }
+        }
+    }
+
+    private void requireOrderStatus(ShopCustomerOrderStatus expected) {
+        if (orderStatus != expected) {
+            throw new ShopBusinessException(ShopErrorCode.ORDER_STATUS_CHANGE_NOT_ALLOWED);
+        }
+    }
+
     /** 주문을 고객에 연결한다(접수 때, 영속 계층 복원 때). */
     public ShopOrder withCustomer(Long customerId) {
         this.customerId = customerId;

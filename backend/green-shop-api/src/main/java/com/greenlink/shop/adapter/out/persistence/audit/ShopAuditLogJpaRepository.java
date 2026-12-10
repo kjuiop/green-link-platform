@@ -18,4 +18,7 @@ interface ShopAuditLogJpaRepository extends JpaRepository<ShopAuditLogJpaEntity,
     Page<ShopAuditLogJpaEntity> search(@Param("companyId") Long companyId, @Param("from") LocalDateTime from,
                                        @Param("to") LocalDateTime to, @Param("action") AuditAction action,
                                        @Param("actorAdminId") Long actorAdminId, Pageable pageable);
+
+    java.util.List<ShopAuditLogJpaEntity> findByBrandIdAndTargetTypeAndTargetIdOrderByAtAscIdAsc(
+        Long brandId, String targetType, String targetId, Pageable pageable);
 }

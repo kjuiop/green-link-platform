@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useImperativeHandle, useMemo, useState, type Ref } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -134,7 +134,21 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
  * 신규 주문 팝업(#1081). 직원이 전화·문자·카톡 등으로 받은 주문을 입력해 저장한다. 온우림으로는 보내지 않는다.
  * 저장 고유키는 팝업을 열 때 만들고 저장에 성공할 때까지 같은 값을 쓴다(두 번 눌러도 주문 1건).
  */
-export function NewOrderDialog({ brandId, onSaved }: { brandId: number; onSaved: (detail: AdminOrderDetail) => void }) {
+/** 바깥에서 팝업을 여는 손잡이(#1091 복사) */
+export interface NewOrderDialogHandle {
+  /** 고객·상품·장소·받는 분·리본·카드 문구를 채워 연다. 배송일·메모·조정·결제 조건은 비운다 */
+  openCopy: (source: AdminOrderDetail) => void
+}
+
+export function NewOrderDialog({
+  brandId,
+  onSaved,
+  ref,
+}: {
+  brandId: number
+  onSaved: (detail: AdminOrderDetail) => void
+  ref?: Ref<NewOrderDialogHandle>
+}) {
   const [open, setOpen] = useState(false)
   const [idempotencyKey, setIdempotencyKey] = useState('')
   const [busy, setBusy] = useState(false)
@@ -258,6 +272,42 @@ export function NewOrderDialog({ brandId, onSaved }: { brandId: number; onSaved:
     setIdempotencyKey(newKey())
     setOpen(true)
   }
+
+  function openCopy(src: AdminOrderDetail) {
+    reset()
+    // AI flower 주문을 복사하면 직원 접수로 받는다 — 경로는 전화로 두고 직원이 고른다
+    setChannel(src.intake.channel === 'AI_FLOWER' ? 'PHONE' : src.intake.channel)
+    setEventKind(src.eventKind ?? 'OTHER')
+    if (src.customerId != null) {
+      setCustomer({ id: src.customerId, name: src.ordererName, phone: digits(src.ordererPhone), type: 'GUEST', lastOrderAt: null })
+    }
+    setOrdererName(src.ordererName)
+    setOrdererPhone(formatPhone(src.ordererPhone))
+    setLines(src.items.slice(0, MAX_LINES).map((i) => ({
+      key: newKey(),
+      saleSettingId: i.direct ? null : i.saleSettingId,
+      name: i.name,
+      spec: i.spec ?? '',
+      quantity: String(i.quantity),
+      unitPrice: String(i.unitPrice),
+      vendorName: i.vendorName,
+      onurimPrice: i.onurimPrice,
+    })))
+    setPlaceName(src.placeName ?? '')
+    setAddress(src.deliveryAddress ?? '')
+    setAddressDetail(src.deliveryAddressDetail ?? '')
+    setSido(src.sido ?? '')
+    setSigungu(src.sigungu ?? '')
+    setReceiverName(src.receiverName)
+    setReceiverPhone(src.receiverPhone ? formatPhone(src.receiverPhone) : '')
+    setRibbonLeft(src.ribbonLeft ?? '')
+    setRibbonRight(src.ribbonRight ?? '')
+    setCardMessage(src.intake.cardMessage ?? '')
+    setIdempotencyKey(newKey())
+    setOpen(true)
+  }
+
+  useImperativeHandle(ref, () => ({ openCopy }))
 
   function requestClose() {
     if (busy) return

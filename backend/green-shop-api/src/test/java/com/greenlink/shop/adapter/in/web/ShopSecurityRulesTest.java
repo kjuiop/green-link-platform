@@ -159,6 +159,9 @@ class ShopSecurityRulesTest {
         @Bean com.greenlink.shopcore.application.order.usecase.ShopOrderIntakeLookupUseCase shopOrderIntakeLookupUseCase() {
             return mock(com.greenlink.shopcore.application.order.usecase.ShopOrderIntakeLookupUseCase.class);
         }
+        @Bean com.greenlink.shopcore.application.order.usecase.ShopOrderStatusChangeUseCase shopOrderStatusChangeUseCase() {
+            return mock(com.greenlink.shopcore.application.order.usecase.ShopOrderStatusChangeUseCase.class);
+        }
         @Bean com.greenlink.shopcore.application.order.usecase.ShopOrderCheckUseCase shopOrderCheckUseCase() {
             return mock(com.greenlink.shopcore.application.order.usecase.ShopOrderCheckUseCase.class);
         }
@@ -240,6 +243,7 @@ class ShopSecurityRulesTest {
     @Autowired com.greenlink.shopcore.application.access.usecase.AdminAccessStateQuery adminAccessState;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderIntakeUseCase intakeUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderCheckUseCase orderCheckUseCase;
+    @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderStatusChangeUseCase statusChangeUseCase;
 
     MockMvc mvc;
 
@@ -983,6 +987,33 @@ class ShopSecurityRulesTest {
         mvc.perform(post("/api/brands/1/orders/5/check").header("Authorization", brandAdmin()))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.orderNo").value("S-20261202-ABC234"));
+    }
+
+    @Test
+    void 주문_상태_변경과_이력은_인증이_필요하고_변경_종류가_없으면_400() throws Exception {
+        mvc.perform(post("/api/brands/1/orders/5/status").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"change\":\"HOLD\"}")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/brands/1/orders/5/history")).andExpect(status().isUnauthorized());
+        verifyNoInteractions(statusChangeUseCase);
+
+        mvc.perform(post("/api/brands/1/orders/5/status").header("Authorization", brandAdmin())
+            .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isBadRequest());
+
+        when(statusChangeUseCase.change(any(), eq(1L), eq(5L),
+            eq(com.greenlink.shopcore.domain.order.model.ShopOrderStatusChange.CANCEL), eq("고객 변심"))).thenReturn(order());
+        mvc.perform(post("/api/brands/1/orders/5/status").header("Authorization", brandAdmin())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"change\":\"CANCEL\",\"reason\":\"고객 변심\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.orderNo").value("S-20261202-ABC234"));
+
+        when(statusChangeUseCase.history(any(), eq(1L), eq(5L))).thenReturn(List.of(
+            new com.greenlink.shopcore.application.audit.dto.OrderHistoryEntry(java.time.LocalDateTime.of(2026, 12, 10, 9, 0),
+                com.greenlink.shopcore.domain.audit.model.AuditAction.ORDER_STATUS_CHANGE, "김직원", "접수 → 보류")));
+        mvc.perform(get("/api/brands/1/orders/5/history").header("Authorization", brandAdmin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].actionLabel").value("주문 상태 변경"))
+            .andExpect(jsonPath("$[0].actorName").value("김직원"))
+            .andExpect(jsonPath("$[0].summary").value("접수 → 보류"));
     }
 
     @Test

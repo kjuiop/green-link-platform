@@ -19,7 +19,8 @@ import java.time.LocalDateTime;
 @Entity
 @Table(name = "shop_audit_logs", indexes = {
     @Index(name = "idx_shop_audit_company_at", columnList = "company_id, at"),
-    @Index(name = "idx_shop_audit_at", columnList = "at")
+    @Index(name = "idx_shop_audit_at", columnList = "at"),
+    @Index(name = "idx_shop_audit_target", columnList = "target_type, target_id")
 })
 public class ShopAuditLogJpaEntity {
 

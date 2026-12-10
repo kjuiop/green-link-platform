@@ -32,4 +32,11 @@ public class ShopAuditLogPersistenceAdapter implements AuditLogRepository {
         return new AuditLogPage(result.map(ShopAuditLogJpaEntity::toDomain).getContent(), result.getTotalElements(),
             page, size);
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.List<AuditLog> findByTarget(Long brandId, String targetType, String targetId, int limit) {
+        return jpaRepository.findByBrandIdAndTargetTypeAndTargetIdOrderByAtAscIdAsc(brandId, targetType, targetId,
+            PageRequest.of(0, limit)).stream().map(ShopAuditLogJpaEntity::toDomain).toList();
+    }
 }

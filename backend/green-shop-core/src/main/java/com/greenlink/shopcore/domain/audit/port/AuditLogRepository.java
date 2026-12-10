@@ -9,4 +9,7 @@ public interface AuditLogRepository {
 
     /** 최신순 */
     AuditLogPage search(AuditLogFilter filter, int page, int size);
+
+    /** 한 대상의 기록, 시간순(오래된 것 먼저) 최대 limit 건(#1091 주문 이력) */
+    java.util.List<AuditLog> findByTarget(Long brandId, String targetType, String targetId, int limit);
 }

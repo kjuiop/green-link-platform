@@ -43,6 +43,7 @@ public class ShopAdminOrderController {
     private final ShopOrderIntakeUseCase intakeUseCase;
     private final ShopOrderIntakeLookupUseCase intakeLookup;
     private final ShopOrderCheckUseCase checkUseCase;
+    private final com.greenlink.shopcore.application.order.usecase.ShopOrderStatusChangeUseCase statusChangeUseCase;
     private final Clock clock;
 
     public ShopAdminOrderController(ShopOrderManagementUseCase managementUseCase,
@@ -51,7 +52,9 @@ public class ShopAdminOrderController {
                                     ShopOrderIntakeUseCase intakeUseCase,
                                     ShopOrderIntakeLookupUseCase intakeLookup,
                                     ShopOrderCheckUseCase checkUseCase,
+                                    com.greenlink.shopcore.application.order.usecase.ShopOrderStatusChangeUseCase statusChangeUseCase,
                                     Clock clock) {
+        this.statusChangeUseCase = statusChangeUseCase;
         this.checkUseCase = checkUseCase;
         this.intakeUseCase = intakeUseCase;
         this.intakeLookup = intakeLookup;
@@ -91,6 +94,24 @@ public class ShopAdminOrderController {
     }
 
     /** 미확인 주문 확인(#1085). 이미 확인된 주문이면 그대로 돌려준다 */
+    /** 고객 주문 상태 변경(#1091): 보류·접수로·완료·취소(사유 필수) */
+    @PostMapping("/{orderId}/status")
+    public AdminOrderDetailResponse changeStatus(@PathVariable Long brandId, @PathVariable Long orderId,
+                                                 @jakarta.validation.Valid @org.springframework.web.bind.annotation.RequestBody
+                                                 com.greenlink.shop.adapter.in.web.dto.ChangeOrderStatusRequest request,
+                                                 @AuthenticationPrincipal ShopPrincipal principal) {
+        return AdminOrderDetailResponse.from(statusChangeUseCase.change(principal.toActor(), brandId, orderId,
+            request.change(), request.reason()), handOffUseCase.testPaymentEnabled(), now());
+    }
+
+    /** 주문 이력(#1091): 이 주문의 접수·확인·상태 변경·재발주 기록, 시간순 */
+    @GetMapping("/{orderId}/history")
+    public java.util.List<com.greenlink.shop.adapter.in.web.dto.OrderHistoryResponse> history(
+        @PathVariable Long brandId, @PathVariable Long orderId, @AuthenticationPrincipal ShopPrincipal principal) {
+        return statusChangeUseCase.history(principal.toActor(), brandId, orderId).stream()
+            .map(com.greenlink.shop.adapter.in.web.dto.OrderHistoryResponse::from).toList();
+    }
+
     @PostMapping("/{orderId}/check")
     public AdminOrderDetailResponse check(@PathVariable Long brandId, @PathVariable Long orderId,
                                           @AuthenticationPrincipal ShopPrincipal principal) {
