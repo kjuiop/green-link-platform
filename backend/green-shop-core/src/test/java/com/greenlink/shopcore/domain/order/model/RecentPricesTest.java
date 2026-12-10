@@ -76,4 +76,19 @@ class RecentPricesTest {
         });
         assertThat(RecentPrices.of(List.of())).isEmpty();
     }
+
+    @Test
+    void 자체_상품은_상품_id로_묶어_이름이_바뀌어도_같은_상품이다() {
+        List<RecentPrices.Price> prices = RecentPrices.of(List.of(
+            normal(1L, 1, ShopOrderItem.restore(null, null, null, null, null, "근조 3단(새 이름)", "특대", 1, 130000L, null,
+                130000L, 9L)),
+            normal(2L, 2, ShopOrderItem.restore(null, null, null, null, null, "근조 3단", "특대", 1, 120000L, null,
+                120000L, 9L)),
+            // 이름·규격이 같아도 직접 입력은 따로
+            normal(3L, 3, ShopOrderItem.direct("근조 3단", "특대", 1, 100000L))));
+
+        assertThat(prices).extracting(RecentPrices.Price::ownProductId, RecentPrices.Price::unitPrice)
+            .containsExactly(org.assertj.core.groups.Tuple.tuple(9L, 130000L),
+                org.assertj.core.groups.Tuple.tuple(null, 100000L));
+    }
 }

@@ -7,6 +7,8 @@ import com.greenlink.shopcore.domain.customer.model.ShopCustomer;
 import com.greenlink.shopcore.domain.customer.port.ShopCustomerRepository;
 import com.greenlink.shopcore.domain.order.model.ShopOrder;
 import com.greenlink.shopcore.domain.order.model.ShopOrderItem;
+import com.greenlink.shopcore.domain.ownproduct.model.OwnProduct;
+import com.greenlink.shopcore.domain.ownproduct.port.OwnProductRepository;
 import com.greenlink.shopcore.domain.salesetting.model.BrandSaleSetting;
 import com.greenlink.shopcore.domain.salesetting.port.BrandSaleSettingRepository;
 import com.greenlink.shopcore.global.exception.ShopBusinessException;
@@ -19,6 +21,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -36,17 +39,24 @@ final class OrderWriteSupport {
     private final BrandSaleSettingRepository saleSettingRepository;
     private final ShopCustomerRepository customerRepository;
     private final ShopCustomerRegistry customerRegistry;
+    private final OwnProductRepository ownProductRepository;
 
     OrderWriteSupport(BrandSaleSettingRepository saleSettingRepository, ShopCustomerRepository customerRepository,
-                      ShopCustomerRegistry customerRegistry) {
+                      ShopCustomerRegistry customerRegistry, OwnProductRepository ownProductRepository) {
         this.saleSettingRepository = saleSettingRepository;
+        this.ownProductRepository = ownProductRepository;
         this.customerRepository = customerRepository;
         this.customerRegistry = customerRegistry;
     }
 
-    List<ShopOrderItem> buildItems(Long brandId, List<ReceiveOrderCommand.Line> lines) {
+    /**
+     * 상품 줄 만들기. 자체 상품(#1099)은 같은 브랜드 상품만, 사용 중지 상품은 keepOwnIds(수정 전 주문에 이미 있던 자체 상품)일 때만
+     * 받는다 — 중지 때문에 기존 주문 수정이 막히지 않게. 새 접수는 빈 집합.
+     */
+    List<ShopOrderItem> buildItems(Long brandId, List<ReceiveOrderCommand.Line> lines, Set<Long> keepOwnIds) {
         if (lines == null || lines.isEmpty() || lines.size() > ShopOrder.MAX_ITEMS
-            || lines.stream().anyMatch(java.util.Objects::isNull)) {
+            || lines.stream().anyMatch(java.util.Objects::isNull)
+            || lines.stream().anyMatch(l -> !l.isDirect() && l.isOwn())) {
             throw new ShopBusinessException(ShopErrorCode.ORDER_INTAKE_ITEM_INVALID);
         }
         List<Long> settingIds = lines.stream().filter(l -> !l.isDirect()).map(ReceiveOrderCommand.Line::saleSettingId)
@@ -55,8 +65,17 @@ final class OrderWriteSupport {
         Map<Long, BrandSaleSetting> settings = settingIds.isEmpty() ? Map.of()
             : saleSettingRepository.findAllByIdInAndBrandId(settingIds, brandId).stream()
                 .collect(Collectors.toMap(BrandSaleSetting::getId, Function.identity()));
+        List<Long> ownIds = lines.stream().filter(ReceiveOrderCommand.Line::isOwn)
+            .map(ReceiveOrderCommand.Line::ownProductId).distinct().toList();
+        Map<Long, OwnProduct> owns = ownIds.isEmpty() ? Map.of()
+            : ownProductRepository.findAllByIdInAndBrandId(ownIds, brandId).stream()
+                .collect(Collectors.toMap(OwnProduct::getId, Function.identity()));
         List<ShopOrderItem> items = new ArrayList<>();
         for (ReceiveOrderCommand.Line line : lines) {
+            if (line.isOwn()) {
+                items.add(ownItem(owns.get(line.ownProductId()), line, keepOwnIds));
+                continue;
+            }
             if (line.isDirect()) {
                 if (line.unitPrice() == null) {
                     throw new ShopBusinessException(ShopErrorCode.ORDER_INTAKE_ITEM_INVALID);
@@ -71,6 +90,16 @@ final class OrderWriteSupport {
             items.add(ShopOrderItem.of(setting, line.quantity(), line.unitPrice()));
         }
         return items;
+    }
+
+    private static ShopOrderItem ownItem(OwnProduct product, ReceiveOrderCommand.Line line, Set<Long> keepOwnIds) {
+        if (product == null) {
+            throw new ShopBusinessException(ShopErrorCode.OWN_PRODUCT_NOT_FOUND);
+        }
+        if (!product.isActive() && !keepOwnIds.contains(product.getId())) {
+            throw new ShopBusinessException(ShopErrorCode.OWN_PRODUCT_INACTIVE);
+        }
+        return ShopOrderItem.own(product, line.quantity(), line.unitPrice());
     }
 
     /** 고른 고객: 최근 주문 시각만 갱신(이름은 고객 관리에서) */

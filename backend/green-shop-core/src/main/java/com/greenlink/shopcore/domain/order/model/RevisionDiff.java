@@ -86,7 +86,7 @@ final class RevisionDiff {
         return t == null ? "없음" : t.format(AT);
     }
 
-    /** 순서·상품·이름·규격·수량·단가가 모두 같으면 같은 상품 줄 */
+    /** 순서·상품(판매 설정·자체 상품)·이름·규격·수량·단가가 모두 같으면 같은 상품 줄 */
     private static boolean sameItems(List<ShopOrderItem> a, List<ShopOrderItem> b) {
         if (a.size() != b.size()) {
             return false;
@@ -94,7 +94,8 @@ final class RevisionDiff {
         for (int i = 0; i < a.size(); i++) {
             ShopOrderItem x = a.get(i);
             ShopOrderItem y = b.get(i);
-            if (!Objects.equals(x.getSaleSettingId(), y.getSaleSettingId()) || !Objects.equals(x.getName(), y.getName())
+            if (!Objects.equals(x.getSaleSettingId(), y.getSaleSettingId())
+                || !Objects.equals(x.getOwnProductId(), y.getOwnProductId()) || !Objects.equals(x.getName(), y.getName())
                 || !Objects.equals(x.getSpec(), y.getSpec()) || x.getQuantity() != y.getQuantity()
                 || x.getUnitPrice() != y.getUnitPrice()) {
                 return false;

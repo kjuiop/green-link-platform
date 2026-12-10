@@ -1,5 +1,6 @@
 package com.greenlink.shopcore.domain.order.model;
 
+import com.greenlink.shopcore.domain.ownproduct.model.OwnProduct;
 import com.greenlink.shopcore.domain.salesetting.model.BrandSaleSetting;
 import com.greenlink.shopcore.global.exception.ShopBusinessException;
 import com.greenlink.shopcore.global.exception.ShopErrorCode;
@@ -22,6 +23,8 @@ public class ShopOrderItem {
     /** 규격(대·특대·3단 등). 직접 입력 상품에서 쓴다 */
     private String spec;
     private long lineAmount;
+    /** 자체 상품(#1099)에서 고른 줄. 이름·규격·단가는 접수 때 값 그대로(스냅샷) */
+    private Long ownProductId;
 
     private ShopOrderItem() {}
 
@@ -85,7 +88,18 @@ public class ShopOrderItem {
         return item;
     }
 
-    /** 판매 설정(온우림 상품)에 연결되지 않은 직접 입력 상품인가 */
+    /**
+     * 직원 접수: 자체 상품(#1099). 상품명·규격은 지금 값으로 스냅샷, 판매단가는 직원이 바꿀 수 있다(null 이면 지금 판매가).
+     * 온우림 상품·수주사가 없어 발주 때는 직접 입력 상품처럼 다룬다.
+     */
+    public static ShopOrderItem own(OwnProduct product, int quantity, Long unitPrice) {
+        long price = unitPrice != null ? unitPrice : product.getSalePrice();
+        ShopOrderItem item = direct(product.getName(), product.getSpec(), quantity, price);
+        item.ownProductId = product.getId();
+        return item;
+    }
+
+    /** 판매 설정(온우림 상품)에 연결되지 않은 상품인가 — 직접 입력·자체 상품 */
     public boolean isDirect() {
         return saleSettingId == null;
     }
@@ -102,7 +116,16 @@ public class ShopOrderItem {
     public static ShopOrderItem restore(Long id, Long saleSettingId, Long onurimProductId, Long vendorCompanyId,
                                         String vendorName, String name, String spec, int quantity, long unitPrice,
                                         Long onurimPrice, long lineAmount) {
+        return restore(id, saleSettingId, onurimProductId, vendorCompanyId, vendorName, name, spec, quantity, unitPrice,
+            onurimPrice, lineAmount, null);
+    }
+
+    @SuppressWarnings("java:S107")
+    public static ShopOrderItem restore(Long id, Long saleSettingId, Long onurimProductId, Long vendorCompanyId,
+                                        String vendorName, String name, String spec, int quantity, long unitPrice,
+                                        Long onurimPrice, long lineAmount, Long ownProductId) {
         ShopOrderItem item = new ShopOrderItem();
+        item.ownProductId = ownProductId;
         item.id = id;
         item.saleSettingId = saleSettingId;
         item.onurimProductId = onurimProductId;
@@ -128,4 +151,5 @@ public class ShopOrderItem {
     public Long getOnurimPrice() { return onurimPrice; }
     public String getSpec() { return spec; }
     public long getLineAmount() { return lineAmount; }
+    public Long getOwnProductId() { return ownProductId; }
 }

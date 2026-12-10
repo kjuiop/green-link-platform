@@ -45,12 +45,12 @@ public record AdminOrderDetailResponse(Long id, String orderNo, String status, l
         }
     }
 
-    /** onurimPrice·vendorName 은 직접 입력 상품이면 null */
+    /** onurimPrice·vendorName 은 직접 입력·자체 상품이면 null. ownProductId 는 자체 상품 줄(#1099) */
     public record Item(String name, String spec, boolean direct, String vendorName, int quantity, long unitPrice,
-                       Long onurimPrice, long lineAmount, Long saleSettingId) {
+                       Long onurimPrice, long lineAmount, Long saleSettingId, Long ownProductId) {
         static Item from(ShopOrderItem i) {
             return new Item(i.getName(), i.getSpec(), i.isDirect(), i.getVendorName(), i.getQuantity(), i.getUnitPrice(),
-                i.getOnurimPrice(), i.getLineAmount(), i.getSaleSettingId());
+                i.getOnurimPrice(), i.getLineAmount(), i.getSaleSettingId(), i.getOwnProductId());
         }
     }
 

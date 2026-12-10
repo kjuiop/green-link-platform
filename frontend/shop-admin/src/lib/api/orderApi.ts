@@ -3,6 +3,7 @@ import type {
   AdminOrderPage,
   IntakeCustomer,
   IntakeCustomerContext,
+  IntakeOwnProduct,
   IntakeProduct,
   OrderChannel,
   OrderProgressFilter,
@@ -120,4 +121,9 @@ export function fetchIntakeCustomerContext(brandId: number, customerId: number):
 /** 신규 주문 팝업 판매 상품 검색(#1081) — 숨긴 상품 포함, 노출 상품 먼저 */
 export function searchIntakeProducts(brandId: number, q: string): Promise<IntakeProduct[]> {
   return apiFetch<IntakeProduct[]>(`${base(brandId)}/intake/products?${new URLSearchParams({ q })}`)
+}
+
+/** 신규 주문 팝업 자체 상품 검색(#1099) — 사용 중인 상품만, 상품명·코드·규격 */
+export function searchIntakeOwnProducts(brandId: number, q: string): Promise<IntakeOwnProduct[]> {
+  return apiFetch<IntakeOwnProduct[]>(`${base(brandId)}/intake/own-products?${new URLSearchParams({ q })}`)
 }

@@ -5,7 +5,7 @@ import { Dialog } from '@base-ui/react/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ApiError } from '@/lib/api/client'
-import { fetchIntakeCustomerContext, fetchOrder, receiveOrder, reviseOrder, searchIntakeCustomers, searchIntakeProducts } from '@/lib/api/orderApi'
+import { fetchIntakeCustomerContext, fetchOrder, receiveOrder, reviseOrder, searchIntakeCustomers, searchIntakeOwnProducts, searchIntakeProducts } from '@/lib/api/orderApi'
 import { formatPhone, formatPhoneInput } from '@/lib/phone'
 import {
   CUSTOMER_ORDER_STATUS_LABEL,
@@ -18,6 +18,7 @@ import {
   type EventKind,
   type IntakeCustomer,
   type IntakeCustomerContext,
+  type IntakeOwnProduct,
   type IntakeProduct,
   type OrderChannel,
   type PaymentTerms,
@@ -45,6 +46,8 @@ const TEXTAREA_CLASS = 'w-full rounded-md border border-input px-3 py-2 text-sm 
 interface Line {
   key: string
   saleSettingId: number | null
+  /** 자체 상품(#1099): 상품명·규격은 상품 값 그대로(고칠 수 없음), 단가만 바꾼다 */
+  ownProductId: number | null
   name: string
   spec: string
   quantity: string
@@ -92,7 +95,7 @@ function newKey() {
 }
 
 function blankLine(): Line {
-  return { key: newKey(), saleSettingId: null, name: '', spec: '', quantity: '1', unitPrice: '', vendorName: null, onurimPrice: null }
+  return { key: newKey(), saleSettingId: null, ownProductId: null, name: '', spec: '', quantity: '1', unitPrice: '', vendorName: null, onurimPrice: null }
 }
 
 function Section({ title, children, hint }: { title: string; children: React.ReactNode; hint?: string }) {
@@ -178,6 +181,7 @@ export function NewOrderDialog({
 
   const [productQuery, setProductQuery] = useState('')
   const [productResults, setProductResults] = useState<IntakeProduct[] | null>(null)
+  const [ownResults, setOwnResults] = useState<IntakeOwnProduct[]>([])
   const [productError, setProductError] = useState('')
   const [lines, setLines] = useState<Line[]>([])
   const [adjustment, setAdjustment] = useState('')
@@ -230,7 +234,7 @@ export function NewOrderDialog({
     return () => { cancelled = true; clearTimeout(t) }
   }, [open, brandId, customerQuery])
 
-  // 판매 상품 검색(비워도 처음 30개)
+  // 판매 상품·자체 상품 검색(비워도 처음 30개씩). 자체 상품을 못 불러와도 판매 상품은 쓴다
   useEffect(() => {
     if (!open) return
     let cancelled = false
@@ -238,6 +242,9 @@ export function NewOrderDialog({
       searchIntakeProducts(brandId, productQuery.trim())
         .then((r) => { if (!cancelled) { setProductResults(r); setProductError('') } })
         .catch((e) => { if (!cancelled) setProductError(e instanceof Error ? e.message : '상품을 불러오지 못했습니다.') })
+      searchIntakeOwnProducts(brandId, productQuery.trim())
+        .then((r) => { if (!cancelled) setOwnResults(r) })
+        .catch(() => { if (!cancelled) setOwnResults([]) })
     }, 300)
     return () => { cancelled = true; clearTimeout(t) }
   }, [open, brandId, productQuery])
@@ -300,6 +307,7 @@ export function NewOrderDialog({
     setLines(src.items.slice(0, MAX_LINES).map((i) => ({
       key: newKey(),
       saleSettingId: i.direct ? null : i.saleSettingId,
+      ownProductId: i.ownProductId ?? null,
       name: i.name,
       spec: i.spec ?? '',
       quantity: String(i.quantity),
@@ -374,14 +382,17 @@ export function NewOrderDialog({
       .catch(() => { /* 참고 정보라 못 불러와도 접수는 계속 */ })
   }
 
-  /** 상품 줄과 같은 묶음의 최근 판매가(판매 상품은 판매설정, 직접 입력은 이름+규격) */
+  /** 상품 줄과 같은 묶음의 최근 판매가(판매 상품은 판매설정, 자체 상품은 상품 id, 직접 입력은 이름+규격) */
   function recentPriceOf(l: Line) {
     if (!context) return undefined
     if (l.saleSettingId != null) return context.recentPrices.find((p) => p.saleSettingId === l.saleSettingId)
+    if (l.ownProductId != null) return context.recentPrices.find((p) => p.ownProductId === l.ownProductId)
     const name = l.name.trim()
     if (!name) return undefined
     const spec = l.spec.trim()
-    return context.recentPrices.find((p) => p.saleSettingId == null && p.name === name && (p.spec ?? '') === spec)
+    return context.recentPrices.find(
+      (p) => p.saleSettingId == null && p.ownProductId == null && p.name === name && (p.spec ?? '') === spec,
+    )
   }
 
   function chooseCustomer(c: IntakeCustomer) {
@@ -405,12 +416,31 @@ export function NewOrderDialog({
       {
         key: newKey(),
         saleSettingId: p.saleSettingId,
+        ownProductId: null,
         name: p.name,
         spec: '',
         quantity: '1',
         unitPrice: p.salePrice != null ? String(p.salePrice) : '',
         vendorName: p.vendorName,
         onurimPrice: p.onurimPrice,
+      },
+    ])
+  }
+
+  /** 자체 상품(#1099). 같은 상품은 한 줄만(수량으로) */
+  function addOwnProduct(p: IntakeOwnProduct) {
+    setLines((ls) => [
+      ...ls,
+      {
+        key: newKey(),
+        saleSettingId: null,
+        ownProductId: p.ownProductId,
+        name: p.name,
+        spec: p.spec ?? '',
+        quantity: '1',
+        unitPrice: String(p.salePrice),
+        vendorName: null,
+        onurimPrice: null,
       },
     ])
   }
@@ -434,7 +464,7 @@ export function NewOrderDialog({
       lines.every((l) => {
         const q = toNumber(l.quantity)
         const p = toNumber(l.unitPrice)
-        return (l.saleSettingId != null || l.name.trim() !== '') && q != null && q >= 1 && q <= 99 && p != null && p >= 0
+        return (l.saleSettingId != null || l.ownProductId != null || l.name.trim() !== '') && q != null && q >= 1 && q <= 99 && p != null && p >= 0
       }) &&
       total >= 0
     if (!itemsOk) bad.add('items')
@@ -487,8 +517,10 @@ export function NewOrderDialog({
       adjustmentReason: adjustmentAmount !== 0 ? adjustmentReason.trim() || null : null,
       items: lines.map((l) => ({
         saleSettingId: l.saleSettingId,
-        name: l.saleSettingId == null ? l.name.trim() : null,
-        spec: l.saleSettingId == null ? l.spec.trim() || null : null,
+        ownProductId: l.ownProductId,
+        // 판매 설정·자체 상품은 서버가 상품 값으로 채운다
+        name: l.saleSettingId == null && l.ownProductId == null ? l.name.trim() : null,
+        spec: l.saleSettingId == null && l.ownProductId == null ? l.spec.trim() || null : null,
         quantity: toNumber(l.quantity) ?? 1,
         unitPrice: toNumber(l.unitPrice),
       })),
@@ -648,19 +680,40 @@ export function NewOrderDialog({
                 </div>
               </Section>
 
-              <Section title="상품" hint="판매 상품을 고르거나 직접 입력">
+              <Section title="상품" hint="자체·판매 상품을 고르거나 직접 입력">
                 <Input
                   aria-label="상품 검색"
-                  placeholder="상품명·분류·수주사로 찾기"
+                  placeholder="상품명·분류·수주사·상품코드로 찾기"
                   value={productQuery}
                   onChange={(e) => setProductQuery(e.target.value)}
                 />
                 {productError && <p className="text-xs text-red-600">{productError}</p>}
-                <div className="max-h-40 overflow-y-auto rounded-md border border-gray-100">
+                <div className="max-h-48 overflow-y-auto rounded-md border border-gray-100">
+                  {ownResults.map((p) => {
+                    const added = lines.some((l) => l.ownProductId === p.ownProductId)
+                    return (
+                      <div key={`own-${p.ownProductId}`} className="flex items-center justify-between gap-2 border-b border-gray-50 px-3 py-1.5 text-sm">
+                        <div className="min-w-0">
+                          <span className="mr-1 rounded bg-violet-100 px-1.5 py-0.5 text-[11px] font-medium text-violet-700">자체</span>
+                          <span className="font-medium">{p.name}</span>
+                          {p.spec && <span className="ml-1 text-xs text-gray-500">{p.spec}</span>}
+                          <div className="truncate text-xs text-gray-400">{[p.category, p.code].filter(Boolean).join(' · ')}</div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <span className="text-gray-600">{won(p.salePrice)}</span>
+                          <Button size="sm" variant="outline" disabled={added || lines.length >= MAX_LINES} onClick={() => addOwnProduct(p)}>
+                            {added ? '추가됨' : '추가'}
+                          </Button>
+                        </div>
+                      </div>
+                    )
+                  })}
                   {productResults === null ? (
                     <p className="px-3 py-2 text-sm text-gray-400">불러오는 중…</p>
                   ) : productResults.length === 0 ? (
-                    <p className="px-3 py-2 text-sm text-gray-400">맞는 판매 상품이 없어요. [직접 입력 추가]를 쓰세요.</p>
+                    ownResults.length === 0 && (
+                      <p className="px-3 py-2 text-sm text-gray-400">맞는 상품이 없어요. [직접 입력 추가]를 쓰세요.</p>
+                    )
                   ) : (
                     productResults.map((p) => (
                       <div key={p.saleSettingId} className="flex items-center justify-between gap-2 border-t border-gray-50 px-3 py-1.5 text-sm first:border-t-0">
@@ -690,6 +743,15 @@ export function NewOrderDialog({
                               참고 발주가 {l.onurimPrice != null ? won(l.onurimPrice) : '-'}
                               {l.vendorName ? ` · ${l.vendorName}` : ''}
                             </div>
+                          </div>
+                        ) : l.ownProductId != null ? (
+                          <div className="min-w-0 text-sm">
+                            <div className="font-medium">
+                              <span className="mr-1 rounded bg-violet-100 px-1.5 py-0.5 text-[11px] font-medium text-violet-700">자체</span>
+                              {l.name}
+                              {l.spec && <span className="ml-1 text-xs font-normal text-gray-500">{l.spec}</span>}
+                            </div>
+                            <div className="text-xs text-gray-400">상품명·규격은 접수 때 값으로 남아요</div>
                           </div>
                         ) : (
                           <div className="grid grid-cols-[1fr_6rem] gap-2">

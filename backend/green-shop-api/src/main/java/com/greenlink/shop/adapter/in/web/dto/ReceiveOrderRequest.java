@@ -28,7 +28,7 @@ public record ReceiveOrderRequest(@NotNull OrderChannel channel, Long customerId
                                   @NotEmpty @Size(max = 10) List<@Valid @NotNull Line> items,
                                   Boolean duplicateAcknowledged, Long version) {
 
-    public record Line(Long saleSettingId, String name, String spec, int quantity, Long unitPrice) {}
+    public record Line(Long saleSettingId, String name, String spec, int quantity, Long unitPrice, Long ownProductId) {}
 
     public ReceiveOrderCommand toCommand() {
         return new ReceiveOrderCommand(channel, customerId, ordererName, ordererPhone, eventKind, eventAt, deliveryAt,
@@ -36,6 +36,6 @@ public record ReceiveOrderRequest(@NotNull OrderChannel channel, Long customerId
             ribbonRight, cardMessage, memo, vendorMemo, internalMemo, paymentTerms,
             adjustmentAmount == null ? 0 : adjustmentAmount, adjustmentReason,
             items.stream().map(l -> new ReceiveOrderCommand.Line(l.saleSettingId(), l.name(), l.spec(), l.quantity(),
-                l.unitPrice())).toList(), Boolean.TRUE.equals(duplicateAcknowledged));
+                l.unitPrice(), l.ownProductId())).toList(), Boolean.TRUE.equals(duplicateAcknowledged));
     }
 }

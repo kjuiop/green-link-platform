@@ -54,6 +54,10 @@ public class ShopOrderItemJpaEntity {
     @Column(name = "line_amount", nullable = false)
     private long lineAmount;
 
+    /** 자체 상품 줄(#1099). 이름·규격·단가는 위 컬럼에 스냅샷 */
+    @Column(name = "own_product_id")
+    private Long ownProductId;
+
     protected ShopOrderItemJpaEntity() {}
 
     static ShopOrderItemJpaEntity from(ShopOrderJpaEntity order, ShopOrderItem i) {
@@ -69,11 +73,12 @@ public class ShopOrderItemJpaEntity {
         e.onurimPrice = i.getOnurimPrice();
         e.spec = i.getSpec();
         e.lineAmount = i.getLineAmount();
+        e.ownProductId = i.getOwnProductId();
         return e;
     }
 
     ShopOrderItem toDomain() {
         return ShopOrderItem.restore(id, saleSettingId, onurimProductId, vendorCompanyId, vendorName, name, spec,
-            quantity, unitPrice, onurimPrice, lineAmount);
+            quantity, unitPrice, onurimPrice, lineAmount, ownProductId);
     }
 }

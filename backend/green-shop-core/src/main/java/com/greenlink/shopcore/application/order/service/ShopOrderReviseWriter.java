@@ -13,6 +13,7 @@ import com.greenlink.shopcore.domain.order.model.ShopOrder;
 import com.greenlink.shopcore.domain.order.model.ShopOrderIntake;
 import com.greenlink.shopcore.domain.order.model.ShopOrderItem;
 import com.greenlink.shopcore.domain.order.port.ShopOrderRepository;
+import com.greenlink.shopcore.domain.ownproduct.port.OwnProductRepository;
 import com.greenlink.shopcore.domain.salesetting.port.BrandSaleSettingRepository;
 import com.greenlink.shopcore.global.exception.ShopBusinessException;
 import com.greenlink.shopcore.global.exception.ShopErrorCode;
@@ -36,12 +37,13 @@ public class ShopOrderReviseWriter {
     public ShopOrderReviseWriter(ShopOrderRepository orderRepository, ShopBrandRepository brandRepository,
                                  BrandSaleSettingRepository saleSettingRepository,
                                  ShopCustomerRepository customerRepository, ShopCustomerRegistry customerRegistry,
-                                 AuditRecorder audit) {
+                                 AuditRecorder audit, OwnProductRepository ownProductRepository) {
         this.orderRepository = orderRepository;
         this.brandRepository = brandRepository;
         this.customerRepository = customerRepository;
         this.audit = audit;
-        this.support = new OrderWriteSupport(saleSettingRepository, customerRepository, customerRegistry);
+        this.support = new OrderWriteSupport(saleSettingRepository, customerRepository, customerRegistry,
+            ownProductRepository);
     }
 
     @Transactional
@@ -55,7 +57,10 @@ public class ShopOrderReviseWriter {
         if (expectedVersion == null || !expectedVersion.equals(order.getVersion())) {
             throw new ShopBusinessException(ShopErrorCode.ORDER_REVISE_CONFLICT);
         }
-        List<ShopOrderItem> items = support.buildItems(brandId, command.items());
+        // 이 주문에 이미 있던 자체 상품은 그 사이 중지됐어도 그대로 둘 수 있다(#1099)
+        java.util.Set<Long> keepOwnIds = order.getItems().stream().map(ShopOrderItem::getOwnProductId)
+            .filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet());
+        List<ShopOrderItem> items = support.buildItems(brandId, command.items(), keepOwnIds);
         ShopOrderIntake edit = new ShopOrderIntake(command.channel(), null, null, command.eventAt(), command.cardMessage(),
             command.vendorMemo(), command.internalMemo(), command.paymentTerms(), command.adjustmentAmount(),
             command.adjustmentReason(), null);

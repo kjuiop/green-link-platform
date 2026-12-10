@@ -104,7 +104,7 @@ class ShopSecurityRulesTest {
         BrandSaleSettingController.class, ShopCustomerProductController.class, ShopCustomerOrderController.class, ShopAdminOrderController.class, ShopAdminDashboardController.class,
         ShopCustomerAiController.class, ShopAdminAiSettingController.class, ShopConversationLogController.class,
         ShopCustomerPlaceController.class, ShopAdminSiteSettingController.class, ShopCustomerVendorController.class,
-        ShopAdminCustomerController.class, ShopAdminConversationController.class,
+        ShopAdminCustomerController.class, ShopAdminConversationController.class, ShopAdminProductController.class,
         ShopCustomerPhoneVerificationController.class, ShopCustomerAuthController.class,
         ShopCustomerPaymentController.class,
         com.greenlink.shop.security.ShopMenuAuthorizationManager.class, com.greenlink.shop.security.MenuApiAccessCache.class})
@@ -138,6 +138,9 @@ class ShopSecurityRulesTest {
         @Bean ShopOrderUseCase shopOrderUseCase() { return mock(ShopOrderUseCase.class); }
         @Bean ShopOrderManagementUseCase shopOrderManagementUseCase() { return mock(ShopOrderManagementUseCase.class); }
         @Bean ShopCustomerManagementUseCase shopCustomerManagementUseCase() { return mock(ShopCustomerManagementUseCase.class); }
+        @Bean com.greenlink.shopcore.application.ownproduct.usecase.OwnProductManagementUseCase ownProductManagementUseCase() {
+            return mock(com.greenlink.shopcore.application.ownproduct.usecase.OwnProductManagementUseCase.class);
+        }
         @Bean com.greenlink.shopcore.application.point.usecase.CustomerPointUseCase customerPointUseCase() {
             return mock(com.greenlink.shopcore.application.point.usecase.CustomerPointUseCase.class);
         }
@@ -249,6 +252,7 @@ class ShopSecurityRulesTest {
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderStatusChangeUseCase statusChangeUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderReviseUseCase reviseUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderIntakeLookupUseCase intakeLookupUseCase;
+    @Autowired com.greenlink.shopcore.application.ownproduct.usecase.OwnProductManagementUseCase ownProductUseCase;
 
     MockMvc mvc;
 
@@ -260,7 +264,8 @@ class ShopSecurityRulesTest {
             saleSettingQueryUseCase, orderUseCase, orderManagementUseCase, aiReadUseCase, aiInterpretUseCase, aiSettingUseCase,
             conversationLogUseCase, placeSearchUseCase, siteSettingUseCase, customerVendorQueryUseCase, handOffUseCase, customerUseCase, conversationQueryUseCase,
             phoneVerificationUseCase, customerAuthUseCase, kakaoAuthUseCase, accountUseCase, paymentUseCase);
-        org.mockito.Mockito.reset(shopMenuRepository, siteSettingQuery, adminAccessState, intakeUseCase);
+        org.mockito.Mockito.reset(shopMenuRepository, siteSettingQuery, adminAccessState, intakeUseCase, ownProductUseCase,
+            intakeLookupUseCase);
         adminState(5L, ShopRole.PARTNER_ADMIN, ShopAdminStatus.APPROVED);
         adminState(6L, ShopRole.BRAND_ADMIN, ShopAdminStatus.APPROVED);
         when(shopMenuRepository.findAll()).thenReturn(List.of());
@@ -1004,7 +1009,7 @@ class ShopSecurityRulesTest {
                 com.greenlink.shopcore.domain.order.model.PaymentTerms.MONTHLY, "리본 확인",
                 List.of(new com.greenlink.shopcore.application.order.dto.IntakeCustomerContext.RecentOrder(9L,
                     "S-1", now, now.plusDays(1), "근조 3단", 85000L, "NOT_DISPATCHED", "RECEIVED")),
-                List.of(new com.greenlink.shopcore.domain.order.model.RecentPrices.Price(11L, "근조 3단", null, 85000L,
+                List.of(new com.greenlink.shopcore.domain.order.model.RecentPrices.Price(11L, null, "근조 3단", null, 85000L,
                     now, "S-1"))));
 
         mvc.perform(get("/api/brands/1/orders/intake/customers/5").header("Authorization", brandAdmin()))
@@ -1013,6 +1018,71 @@ class ShopSecurityRulesTest {
             .andExpect(jsonPath("$.recentOrders[0].orderNo").value("S-1"))
             .andExpect(jsonPath("$.recentPrices[0].saleSettingId").value(11))
             .andExpect(jsonPath("$.recentPrices[0].unitPrice").value(85000));
+    }
+
+    @Test
+    void 자체_상품_API는_인증이_필요하고_목록_등록_수정_사용_변경을_한다() throws Exception {
+        mvc.perform(get("/api/brands/1/products")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/brands/1/products").contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(put("/api/brands/1/products/3").contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/brands/1/products/3/active").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"active\":false}")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/brands/1/products").header("Authorization", limited())).andExpect(status().isForbidden());
+        verifyNoInteractions(ownProductUseCase);
+
+        var now = java.time.LocalDateTime.of(2026, 12, 10, 10, 0);
+        var p = com.greenlink.shopcore.domain.ownproduct.model.OwnProduct.restore(3L, 1L, "W-01", "근조 3단 특대",
+            com.greenlink.shopcore.domain.ownproduct.model.OwnProductCategory.FUNERAL_WREATH, "특대", 120000L, 80000L,
+            null, true, now, now, "김관리");
+        when(ownProductUseCase.list(any(), eq(1L), any(), eq(0), eq(50))).thenReturn(
+            new com.greenlink.shopcore.domain.ownproduct.model.OwnProductPage(List.of(p), 1, 0, 50));
+        when(ownProductUseCase.create(any(), eq(1L), argThat(f -> "근조 3단 특대".equals(f.name())
+            && f.category() == com.greenlink.shopcore.domain.ownproduct.model.OwnProductCategory.FUNERAL_WREATH
+            && f.salePrice() == 120000L))).thenReturn(p);
+        when(ownProductUseCase.update(any(), eq(1L), eq(3L), any())).thenReturn(p);
+        when(ownProductUseCase.setActive(any(), eq(1L), eq(3L), eq(false))).thenReturn(p);
+
+        mvc.perform(get("/api/brands/1/products?category=FUNERAL_WREATH&priceBand=10&active=true&keyword=근조")
+                .header("Authorization", brandAdmin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].code").value("W-01"))
+            .andExpect(jsonPath("$.items[0].categoryLabel").value("근조화환"))
+            .andExpect(jsonPath("$.items[0].priceBand").value(10))
+            .andExpect(jsonPath("$.total").value(1));
+        verify(ownProductUseCase).list(any(), eq(1L), argThat(f -> f.priceBand() == 10 && Boolean.TRUE.equals(f.active())
+            && "근조".equals(f.keyword())
+            && f.category() == com.greenlink.shopcore.domain.ownproduct.model.OwnProductCategory.FUNERAL_WREATH),
+            eq(0), eq(50));
+        mvc.perform(post("/api/brands/1/products").header("Authorization", partnerAdmin())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"근조 3단 특대\",\"category\":\"FUNERAL_WREATH\",\"salePrice\":120000}"))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.id").value(3));
+        mvc.perform(put("/api/brands/1/products/3").header("Authorization", brandAdmin())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"근조 3단 특대\",\"category\":\"FUNERAL_WREATH\",\"salePrice\":130000}"))
+            .andExpect(status().isOk());
+        mvc.perform(post("/api/brands/1/products/3/active").header("Authorization", brandAdmin())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}"))
+            .andExpect(status().isOk());
+        mvc.perform(post("/api/brands/1/products/3/active").header("Authorization", brandAdmin())
+                .contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 주문_팝업_자체_상품_검색은_인증이_필요하고_사용_중_상품을_준다() throws Exception {
+        mvc.perform(get("/api/brands/1/orders/intake/own-products?q=근조")).andExpect(status().isUnauthorized());
+        verifyNoInteractions(intakeLookupUseCase);
+        when(intakeLookupUseCase.ownProducts(any(), eq(1L), eq("근조"))).thenReturn(List.of(
+            new com.greenlink.shopcore.application.order.dto.IntakeOwnProductOption(3L, "W-01", "근조 3단 특대", "근조화환",
+                "특대", 120000L)));
+        mvc.perform(get("/api/brands/1/orders/intake/own-products?q=근조").header("Authorization", brandAdmin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].ownProductId").value(3))
+            .andExpect(jsonPath("$[0].salePrice").value(120000));
     }
 
     @Test
