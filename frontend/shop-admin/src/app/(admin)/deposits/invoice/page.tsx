@@ -39,7 +39,11 @@ function InvoiceContent() {
   const params = useSearchParams()
   const brandId = Number(params.get('brandId')) || null
   const customerId = Number(params.get('customerId')) || null
-  const [month, setMonth] = useState(() => params.get('month') ?? thisMonth())
+  // 형식이 틀린 month(예: 2026-1)는 이번 달로 — 조회를 건너뛰어 스켈레톤만 도는 일이 없게
+  const [month, setMonth] = useState(() => {
+    const m = params.get('month')
+    return m && /^\d{4}-\d{2}$/.test(m) ? m : thisMonth()
+  })
   const [state, setState] = useState<{ key: string; data: Invoice | null; error: string } | null>(null)
   const [unchecked, setUnchecked] = useState<Set<number>>(new Set())
   const [downloading, setDownloading] = useState(false)
@@ -47,7 +51,7 @@ function InvoiceContent() {
   const key = `${brandId}-${customerId}-${month}`
 
   useEffect(() => {
-    if (brandId === null || customerId === null || !/^\d{4}-\d{2}$/.test(month)) return
+    if (brandId === null || customerId === null) return
     let cancelled = false
     fetchInvoice(brandId, customerId, month)
       .then((d) => { if (!cancelled) { setState({ key, data: d, error: '' }); setUnchecked(new Set()) } })
