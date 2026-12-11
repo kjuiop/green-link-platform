@@ -18,6 +18,7 @@ import {
 import { fetchBrands } from '@/lib/api/brandApi'
 import { ReassignVendor } from '@/components/orders/ReassignVendor'
 import { DispatchDialog } from '@/components/orders/DispatchDialog'
+import { OrderLedgerLine } from '@/components/orders/OrderLedgerLine'
 import { NewOrderDialog, type NewOrderDialogHandle } from '@/components/orders/NewOrderDialog'
 import { formatPhone } from '@/lib/phone'
 import { changeOrderStatus, checkOrder, fetchOrder, fetchOrderHistory, fetchOrderSummary, fetchOrders, markTestPayment, retryOnurimOrder } from '@/lib/api/orderApi'
@@ -715,6 +716,7 @@ function OrdersView() {
                     </p>
                   )}
                   <p className="mt-2 text-right text-sm font-semibold">총 {won(detail.totalAmount)}</p>
+                  {brandId !== null && <OrderLedgerLine brandId={brandId} orderId={detail.id} version={detail.version} />}
                 </div>
 
                 <div>

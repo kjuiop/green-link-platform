@@ -7,6 +7,7 @@ import com.greenlink.shopcore.domain.order.model.ShopDashboard;
 import com.greenlink.shopcore.domain.order.model.ShopOrderProgressFilter;
 import com.greenlink.shopcore.domain.order.model.ShopOrderSearch;
 import com.greenlink.shopcore.domain.order.model.ShopOrderStatus;
+import com.greenlink.shopcore.domain.ledger.port.ShopLedgerRepository;
 import com.greenlink.shopcore.domain.order.port.ShopOrderRepository;
 import com.greenlink.shopcore.domain.salesetting.model.BrandSaleSetting;
 import com.greenlink.shopcore.domain.salesetting.port.BrandSaleSettingRepository;
@@ -22,17 +23,17 @@ import java.util.List;
 public class ShopDashboardService implements ShopDashboardUseCase {
 
     static final int RECENT_SIZE = 5;
-    /** 오늘 결제 금액에 넣는 상태(결제가 끝난 주문) */
-    static final List<ShopOrderStatus> PAID_STATUSES = ShopOrderStatus.PAID_STATUSES;
 
     private final ShopOrderRepository orderRepository;
+    private final ShopLedgerRepository ledgerRepository;
     private final BrandSaleSettingRepository saleSettingRepository;
     private final BrandAccessUseCase brandAccess;
     private final Clock clock;
 
     public ShopDashboardService(ShopOrderRepository orderRepository, BrandSaleSettingRepository saleSettingRepository,
-                                BrandAccessUseCase brandAccess, Clock clock) {
+                                BrandAccessUseCase brandAccess, Clock clock, ShopLedgerRepository ledgerRepository) {
         this.orderRepository = orderRepository;
+        this.ledgerRepository = ledgerRepository;
         this.saleSettingRepository = saleSettingRepository;
         this.brandAccess = brandAccess;
         this.clock = clock;
@@ -48,7 +49,8 @@ public class ShopDashboardService implements ShopDashboardUseCase {
         List<BrandSaleSetting> settings = saleSettingRepository.findAllByBrandId(brandId);
         return new ShopDashboard(
             orderRepository.countCreatedSince(brandId, today),
-            orderRepository.sumAmountCreatedSince(brandId, today, PAID_STATUSES),
+            // 오늘 매출 — 장부 기준(#1111): 오늘 기록된 매출 순액(접수·결제 − 오늘 취소·수정 차액)
+            ledgerRepository.sumSale(brandId, today, today.plusDays(1)),
             count(brandId, ShopOrderStatus.ORDER_FAILED, null, now),
             count(brandId, null, ShopOrderProgressFilter.REJECTED_OR_CANCELLED, now),
             count(brandId, null, ShopOrderProgressFilter.DELAYED, now),

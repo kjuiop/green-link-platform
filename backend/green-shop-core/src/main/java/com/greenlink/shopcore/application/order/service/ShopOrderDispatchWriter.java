@@ -1,5 +1,6 @@
 package com.greenlink.shopcore.application.order.service;
 
+import com.greenlink.shopcore.application.ledger.service.ShopLedgerRecorder;
 import com.greenlink.shopcore.application.audit.dto.AuditEntry;
 import com.greenlink.shopcore.application.audit.service.AuditRecorder;
 import com.greenlink.shopcore.domain.audit.model.AuditAction;
@@ -25,7 +26,11 @@ public class ShopOrderDispatchWriter {
     private final ShopOrderRepository orderRepository;
     private final AuditRecorder audit;
 
-    public ShopOrderDispatchWriter(ShopOrderRepository orderRepository, AuditRecorder audit) {
+    private final ShopLedgerRecorder ledger;
+
+    public ShopOrderDispatchWriter(ShopOrderRepository orderRepository, AuditRecorder audit,
+            ShopLedgerRecorder ledger) {
+        this.ledger = ledger;
         this.orderRepository = orderRepository;
         this.audit = audit;
     }
@@ -52,6 +57,7 @@ public class ShopOrderDispatchWriter {
                 expectedVersion, order.getVersion());
         }
         ShopOrder saved = orderRepository.save(order);
+        ledger.sync(saved);
         long onurimTotal = mapped.stream().mapToLong(i -> i.getOnurimPrice() * i.getQuantity()).sum();
         audit.record(AuditEntry.of(AuditAction.ORDER_DISPATCH, null, brandId, "ORDER", saved.getId(),
             saved.getOrderNo() + " · " + vendorName + " · 발주가 " + String.format("%,d원", onurimTotal)

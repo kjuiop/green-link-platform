@@ -50,11 +50,13 @@ public class ShopOrderHandOffService implements ShopOrderHandOffUseCase {
     private final Clock clock;
     private final boolean testPaymentEnabled;
     private final AuditRecorder audit;
+    private final ShopOrderHandOffWriter writer;
 
     public ShopOrderHandOffService(ShopOrderRepository orderRepository, OnurimOrderGateway gateway,
                                    BrandAccessUseCase brandAccess, Clock clock,
                                    @Value("${shop.order.test-payment-enabled:false}") boolean testPaymentEnabled,
-                                   AuditRecorder audit) {
+                                   AuditRecorder audit, ShopOrderHandOffWriter writer) {
+        this.writer = writer;
         this.audit = audit;
         this.orderRepository = orderRepository;
         this.gateway = gateway;
@@ -77,7 +79,7 @@ public class ShopOrderHandOffService implements ShopOrderHandOffUseCase {
         if (!order.markPaid(LocalDateTime.now(clock))) {
             throw new ShopBusinessException(ShopErrorCode.ORDER_STATE_INVALID);
         }
-        orderRepository.save(order);
+        writer.save(order);
         audit.recordAfterCommit(AuditEntry.of(AuditAction.ORDER_TEST_PAYMENT, null, brandId, "ORDER", orderId, order.getOrderNo()));
         handOff(orderId);
         return reload(orderId);
@@ -92,7 +94,7 @@ public class ShopOrderHandOffService implements ShopOrderHandOffUseCase {
         if (!order.retryOrder(LocalDateTime.now(clock))) {
             throw new ShopBusinessException(ShopErrorCode.ORDER_STATE_INVALID);
         }
-        orderRepository.save(order);
+        writer.save(order);
         audit.recordAfterCommit(AuditEntry.of(AuditAction.ORDER_RETRY_ONURIM, null, brandId, "ORDER", orderId, order.getOrderNo()));
         handOff(orderId);
         return reload(orderId);
@@ -142,9 +144,7 @@ public class ShopOrderHandOffService implements ShopOrderHandOffUseCase {
     /** 최신 상태를 다시 읽어 바꾼다. 이미 다른 경로가 처리했으면(결제 완료가 아니면) 버린다. */
     private void record(Long orderId, Predicate<ShopOrder> transition) {
         try {
-            orderRepository.findById(orderId)
-                .filter(transition)
-                .ifPresent(orderRepository::save);
+            writer.record(orderId, transition);
         } catch (RuntimeException e) {
             log.error("shop.order.handoff.record_failed orderId={}", orderId, e);
         }

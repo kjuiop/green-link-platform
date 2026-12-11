@@ -1,5 +1,6 @@
 package com.greenlink.shopcore.application.order.service;
 
+import com.greenlink.shopcore.application.ledger.service.ShopLedgerRecorder;
 import com.greenlink.shopcore.application.audit.dto.AuditEntry;
 import com.greenlink.shopcore.application.audit.service.AuditRecorder;
 import com.greenlink.shopcore.application.customer.service.ShopCustomerRegistry;
@@ -43,10 +44,14 @@ public class ShopOrderIntakeWriter {
     private final AuditRecorder audit;
     private final OrderWriteSupport support;
 
+    private final ShopLedgerRecorder ledger;
+
     public ShopOrderIntakeWriter(ShopOrderRepository orderRepository, BrandSaleSettingRepository saleSettingRepository,
                                  ShopCustomerRepository customerRepository, ShopCustomerRegistry customerRegistry,
                                  OrderNoGenerator orderNoGenerator, AuditRecorder audit,
-                                 OwnProductRepository ownProductRepository) {
+                                 OwnProductRepository ownProductRepository,
+            ShopLedgerRecorder ledger) {
+        this.ledger = ledger;
         this.orderRepository = orderRepository;
         this.saleSettingRepository = saleSettingRepository;
         this.customerRepository = customerRepository;
@@ -71,6 +76,7 @@ public class ShopOrderIntakeWriter {
         }
         order.withCustomer(chosen != null ? support.touch(chosen, now) : support.recordCustomer(brand, order, now));
         ShopOrder saved = orderRepository.save(order);
+        ledger.sync(saved);
         audit.record(AuditEntry.of(AuditAction.ORDER_CREATE, null, brand.getId(), "ORDER", saved.getId(),
             saved.getOrderNo() + " · " + intake.channel().name() + " · " + saved.getDetails().ordererName()
                 + " · " + String.format("%,d원", saved.getTotalAmount())

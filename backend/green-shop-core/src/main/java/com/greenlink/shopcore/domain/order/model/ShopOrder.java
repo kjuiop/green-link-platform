@@ -63,6 +63,8 @@ public class ShopOrder {
     private boolean itemsReplaced;
     /** 지금 연결된 온우림 주문의 참조번호(externalRef). null 이면 주문번호(처음 발주). 온우림 취소 후 다시 발주하면 주문번호-2… (#1109) */
     private String onurimRef;
+    /** 지금 연결된 온우림 발주 금액(원가, #1111). 발주·다시 발주는 줄 발주가 합, 다른 수주사 재발주는 그때 낸 금액. null(기존 주문)이면 줄 합 */
+    private Long onurimAmount;
 
     private ShopOrder() {}
 
@@ -255,6 +257,7 @@ public class ShopOrder {
             return false;
         }
         status = ShopOrderStatus.ORDERED;
+        onurimAmount = itemsOnurimTotal(items);
         handOff = new OnurimHandOff(handOff.paidAt(), onurimOrderId, onurimOrderNumber, handOff.attempts() + 1, null, null);
         return true;
     }
@@ -409,6 +412,36 @@ public class ShopOrder {
         return this;
     }
 
+    /** 저장된 온우림 발주 금액을 붙인다(영속 계층 복원용) */
+    public ShopOrder withOnurimAmount(Long restored) {
+        this.onurimAmount = restored;
+        return this;
+    }
+
+    /** 다른 수주사로 재발주하며 온우림에 낸 금액(#1111 원가). 발주된 주문에서만 */
+    public boolean markReassigned(long amount) {
+        if (status != ShopOrderStatus.ORDERED || amount < 0) {
+            return false;
+        }
+        onurimAmount = amount;
+        return true;
+    }
+
+    /** 저장된 온우림 발주 금액(null 이면 기존 주문 — 줄 합으로 대신) */
+    public Long getOnurimAmount() {
+        return onurimAmount;
+    }
+
+    /** 원가로 쓸 온우림 발주 금액 */
+    public long getOnurimCost() {
+        return onurimAmount != null ? onurimAmount : itemsOnurimTotal(items);
+    }
+
+    private static long itemsOnurimTotal(List<ShopOrderItem> lines) {
+        return lines == null ? 0 : lines.stream()
+            .mapToLong(i -> i.getOnurimPrice() == null ? 0 : i.getOnurimPrice() * i.getQuantity()).sum();
+    }
+
     /**
      * 이번 발주에 쓸 참조번호(#1109). 미발주면 주문번호, 온우림 취소 후 다시 발주면 주문번호-2, -3 …
      * 온우림은 같은 참조번호를 한 번만 만들기 때문에 취소된 주문을 다시 보내려면 새 번호가 필요하다.
@@ -470,6 +503,7 @@ public class ShopOrder {
         onurimRef = ref.equals(orderNo) ? null : ref;
         items = List.copyOf(mapped);
         itemsReplaced = true;
+        onurimAmount = itemsOnurimTotal(items);
         handOff = new OnurimHandOff(null, onurimOrderId, onurimOrderNumber, 1, null, null);
         progress = new OnurimProgress(OnurimProgress.PENDING, null, null, null, vendorName);
         return true;

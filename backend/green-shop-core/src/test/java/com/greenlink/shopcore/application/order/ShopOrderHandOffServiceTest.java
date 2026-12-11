@@ -52,7 +52,8 @@ class ShopOrderHandOffServiceTest {
 
     private ShopOrderHandOffService service(boolean testPayment) {
         return new ShopOrderHandOffService(orderRepository, gateway, brandAccess,
-            Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE), testPayment, audit);
+            Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE), testPayment, audit,
+            new com.greenlink.shopcore.application.order.service.ShopOrderHandOffWriter(orderRepository, org.mockito.Mockito.mock(com.greenlink.shopcore.application.ledger.service.ShopLedgerRecorder.class)));
     }
 
     private static ShopOrder order(String eventKind, String sido, String sigungu, String receiverPhone,

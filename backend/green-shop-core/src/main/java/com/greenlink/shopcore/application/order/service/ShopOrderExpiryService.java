@@ -1,5 +1,6 @@
 package com.greenlink.shopcore.application.order.service;
 
+import com.greenlink.shopcore.application.ledger.service.ShopLedgerRecorder;
 import com.greenlink.shopcore.application.order.usecase.ShopOrderExpiryUseCase;
 import com.greenlink.shopcore.domain.order.model.ShopOrder;
 import com.greenlink.shopcore.domain.order.port.ShopOrderRepository;
@@ -15,7 +16,11 @@ public class ShopOrderExpiryService implements ShopOrderExpiryUseCase {
     private final ShopOrderRepository orderRepository;
     private final Clock clock;
 
-    public ShopOrderExpiryService(ShopOrderRepository orderRepository, Clock clock) {
+    private final ShopLedgerRecorder ledger;
+
+    public ShopOrderExpiryService(ShopOrderRepository orderRepository, Clock clock,
+            ShopLedgerRecorder ledger) {
+        this.ledger = ledger;
         this.orderRepository = orderRepository;
         this.clock = clock;
     }
@@ -27,7 +32,7 @@ public class ShopOrderExpiryService implements ShopOrderExpiryUseCase {
         int count = 0;
         for (ShopOrder order : orderRepository.findPendingExpired(now)) {
             if (order.expire(now)) {
-                orderRepository.save(order);
+                ledger.sync(orderRepository.save(order));
                 count++;
             }
         }

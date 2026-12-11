@@ -1,5 +1,6 @@
 package com.greenlink.shopcore.application.order.service;
 
+import com.greenlink.shopcore.application.ledger.service.ShopLedgerRecorder;
 import com.greenlink.shopcore.application.audit.dto.AuditEntry;
 import com.greenlink.shopcore.application.audit.service.AuditRecorder;
 import com.greenlink.shopcore.domain.audit.model.AuditAction;
@@ -27,7 +28,11 @@ public class ShopOrderStatusChangeWriter {
     private final ShopOrderRepository orderRepository;
     private final AuditRecorder audit;
 
-    public ShopOrderStatusChangeWriter(ShopOrderRepository orderRepository, AuditRecorder audit) {
+    private final ShopLedgerRecorder ledger;
+
+    public ShopOrderStatusChangeWriter(ShopOrderRepository orderRepository, AuditRecorder audit,
+            ShopLedgerRecorder ledger) {
+        this.ledger = ledger;
         this.orderRepository = orderRepository;
         this.audit = audit;
     }
@@ -39,6 +44,7 @@ public class ShopOrderStatusChangeWriter {
         ShopCustomerOrderStatus before = order.getOrderStatus();
         order.changeStatus(change);
         ShopOrder saved = orderRepository.save(order);
+        ledger.sync(saved);
         audit.record(AuditEntry.of(AuditAction.ORDER_STATUS_CHANGE, null, brandId, "ORDER", saved.getId(),
             saved.getOrderNo() + " " + LABEL.get(before) + " → " + LABEL.get(saved.getOrderStatus())
                 + (reason == null ? "" : " · " + reason)));

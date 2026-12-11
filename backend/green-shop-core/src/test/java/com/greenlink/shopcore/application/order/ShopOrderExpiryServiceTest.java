@@ -37,7 +37,7 @@ class ShopOrderExpiryServiceTest {
     @BeforeEach
     void setUp() {
         now = PLACED.plusMinutes(31);
-        service = new ShopOrderExpiryService(orderRepository, Clock.fixed(now.atZone(ZONE).toInstant(), ZONE));
+        service = new ShopOrderExpiryService(orderRepository, Clock.fixed(now.atZone(ZONE).toInstant(), ZONE), org.mockito.Mockito.mock(com.greenlink.shopcore.application.ledger.service.ShopLedgerRecorder.class));
     }
 
     private static ShopOrder order() {

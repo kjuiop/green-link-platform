@@ -58,7 +58,7 @@ class ShopOrderStatusChangeServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ShopOrderStatusChangeService(brandAccess, new ShopOrderStatusChangeWriter(orderRepository, audit),
+        service = new ShopOrderStatusChangeService(brandAccess, new ShopOrderStatusChangeWriter(orderRepository, audit, org.mockito.Mockito.mock(com.greenlink.shopcore.application.ledger.service.ShopLedgerRecorder.class)),
             orderRepository, auditLogRepository, identityVerifier);
     }
 

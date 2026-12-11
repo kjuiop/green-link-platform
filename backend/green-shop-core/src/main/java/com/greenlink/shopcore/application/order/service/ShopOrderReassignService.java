@@ -87,7 +87,7 @@ public class ShopOrderReassignService implements ShopOrderReassignUseCase {
         } catch (OnurimOrderException e) {
             throw translate(order, e);
         }
-        String after = refreshProgress(order);
+        String after = refreshProgress(order, expectedTotalAmount);
         audit.recordAfterCommit(AuditEntry.of(AuditAction.ORDER_REASSIGN_ONURIM, null, brandId, "ORDER", orderId,
             order.getOrderNo() + " · " + (before == null ? "-" : before) + " → " + (after == null ? "수주사 #" + vendorCompanyId : after)
                 + " · 온우림 결제 " + String.format("%,d원", expectedTotalAmount)));
@@ -106,7 +106,7 @@ public class ShopOrderReassignService implements ShopOrderReassignUseCase {
     }
 
     /** 바로 온우림 상태를 다시 읽어 반영(실패해도 재발주는 끝났으므로 발주대기로 둔다 — 다음 조회가 바로잡는다). */
-    private String refreshProgress(ShopOrder order) {
+    private String refreshProgress(ShopOrder order, long onurimAmount) {
         LocalDateTime now = LocalDateTime.now(clock);
         OnurimProgress latest;
         try {
@@ -117,7 +117,7 @@ public class ShopOrderReassignService implements ShopOrderReassignUseCase {
             log.warn("shop.order.reassign.status_failed orderNo={} reason={}", order.getOrderNo(), e.toString());
             latest = new OnurimProgress(OnurimProgress.PENDING, null, null, now, null);
         }
-        applier.apply(order.getId(), latest);
+        applier.applyReassigned(order.getId(), latest, onurimAmount);
         return latest.vendorName();
     }
 

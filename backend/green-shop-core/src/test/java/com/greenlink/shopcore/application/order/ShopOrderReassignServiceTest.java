@@ -66,7 +66,7 @@ class ShopOrderReassignServiceTest {
     void setUp() {
         Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
         service = new ShopOrderReassignService(orderRepository, gateway, brandAccess,
-            new ShopOrderProgressApplier(orderRepository, pointLedger, clock), audit, clock);
+            new ShopOrderProgressApplier(orderRepository, pointLedger, clock, org.mockito.Mockito.mock(com.greenlink.shopcore.application.ledger.service.ShopLedgerRecorder.class)), audit, clock);
         order = ordered("서울", "강남구");
         order.applyProgress(new OnurimProgress("REJECTED", null, null, NOW.minusMinutes(5), "처음가게"));
         given(orderRepository.findByIdAndBrandId(5L, 1L)).willReturn(Optional.of(order));
@@ -108,6 +108,15 @@ class ShopOrderReassignServiceTest {
         service.reassign(PARTNER, 1L, 5L, 11L, 63000);
         verify(gateway).reassign("S-20261209-AAA111-2", 11L, 63000, "서울특별시", "강남구");
         verify(gateway).status("S-20261209-AAA111-2");
+    }
+
+    @Test
+    void 재발주_금액을_원가로_저장한다() {
+        service.reassign(PARTNER, 1L, 5L, 11L, 63000);
+
+        assertThat(order.getOnurimAmount()).isEqualTo(63000);
+        assertThat(order.getOnurimCost()).isEqualTo(63000);
+        verify(orderRepository).save(order);
     }
 
     @Test
