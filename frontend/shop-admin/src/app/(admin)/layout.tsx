@@ -43,12 +43,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   if (loading || !session || session.accessStatus !== 'APPROVED') return <FullScreenSkeleton />
 
   return (
-    <div className="flex h-screen overflow-hidden">
+    <div className="print-shell flex h-screen overflow-hidden">
       <Sidebar session={session} mobileOpen={drawerOpen} onMobileClose={() => setDrawerOpen(false)} />
-      <div className="flex flex-1 flex-col overflow-hidden">
+      <div className="print-shell flex flex-1 flex-col overflow-hidden">
         <Header session={session} onMenuOpen={() => setDrawerOpen(true)} />
-        <main className="flex-1 overflow-y-auto">
-          <div className="p-4 md:p-6">{children}</div>
+        <main className="print-shell flex-1 overflow-y-auto">
+          <div className="print-flat p-4 md:p-6">{children}</div>
         </main>
       </div>
     </div>

@@ -101,7 +101,7 @@ class ShopSecurityRulesTest {
     @Import({SecurityConfig.class, ShopJwtProvider.class, GlobalExceptionHandler.class,
         ShopAuthController.class, ShopSignupController.class, ShopPasswordSetupController.class, ClientIpResolver.class, AccessRequestController.class, MemberController.class, BrandController.class, MenuController.class, OnurimApplicationController.class,
         MenuManagementController.class, CompanyOverviewController.class,
-        BrandSaleSettingController.class, ShopCustomerProductController.class, ShopCustomerOrderController.class, ShopAdminOrderController.class, ShopAdminDashboardController.class, ShopAdminLedgerController.class, ShopAdminDepositController.class,
+        BrandSaleSettingController.class, ShopCustomerProductController.class, ShopCustomerOrderController.class, ShopAdminOrderController.class, ShopAdminDashboardController.class, ShopAdminLedgerController.class, ShopAdminDepositController.class, ShopAdminInvoiceController.class, InvoiceExcelWriter.class, BrandBusinessInfoController.class,
         ShopCustomerAiController.class, ShopAdminAiSettingController.class, ShopConversationLogController.class,
         ShopCustomerPlaceController.class, ShopAdminSiteSettingController.class, ShopCustomerVendorController.class,
         ShopAdminCustomerController.class, ShopAdminConversationController.class, ShopAdminProductController.class,
@@ -156,6 +156,12 @@ class ShopSecurityRulesTest {
         }
         @Bean com.greenlink.shopcore.application.conversation.usecase.ConversationLogQueryUseCase conversationLogQueryUseCase() {
             return mock(com.greenlink.shopcore.application.conversation.usecase.ConversationLogQueryUseCase.class);
+        }
+        @Bean com.greenlink.shopcore.application.deposit.usecase.ShopInvoiceUseCase shopInvoiceUseCase() {
+            return mock(com.greenlink.shopcore.application.deposit.usecase.ShopInvoiceUseCase.class);
+        }
+        @Bean com.greenlink.shopcore.application.brand.usecase.BrandBusinessInfoUseCase brandBusinessInfoUseCase() {
+            return mock(com.greenlink.shopcore.application.brand.usecase.BrandBusinessInfoUseCase.class);
         }
         @Bean com.greenlink.shopcore.application.deposit.usecase.ShopDepositUseCase shopDepositUseCase() {
             return mock(com.greenlink.shopcore.application.deposit.usecase.ShopDepositUseCase.class);
@@ -248,6 +254,8 @@ class ShopSecurityRulesTest {
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopDashboardUseCase dashboardUseCase;
     @Autowired com.greenlink.shopcore.application.ledger.usecase.ShopLedgerUseCase ledgerUseCase;
     @Autowired com.greenlink.shopcore.application.deposit.usecase.ShopDepositUseCase depositUseCase;
+    @Autowired com.greenlink.shopcore.application.deposit.usecase.ShopInvoiceUseCase invoiceUseCase;
+    @Autowired com.greenlink.shopcore.application.brand.usecase.BrandBusinessInfoUseCase businessInfoUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderHandOffUseCase handOffUseCase;
     @Autowired AiReadUseCase aiReadUseCase;
     @Autowired AiInterpretUseCase aiInterpretUseCase;
@@ -2355,5 +2363,67 @@ class ShopSecurityRulesTest {
                 .contentType(MediaType.APPLICATION_JSON).content("{\"channel\":\"PHONE\",\"items\":[]}"))
             .andExpect(status().isBadRequest());
         verify(intakeUseCase, never()).receive(any(), any(), any(), any());
+    }
+
+    // ---- #1121 월말 청구서·사업체 정보 ----
+
+    private static com.greenlink.shopcore.application.deposit.dto.InvoiceView invoiceView() {
+        var supplier = com.greenlink.shopcore.domain.brand.model.BrandBusinessInfo.of(1L, "꽃집", "김대표", "1234567890",
+            "서울", null, "국민", "123-456", "김대표", null);
+        var order = new com.greenlink.shopcore.application.deposit.dto.InvoiceView.Order(5L, "S-5",
+            java.time.LocalDate.of(2026, 12, 5), null, "장례식장", "김상주",
+            List.of(new com.greenlink.shopcore.application.deposit.dto.InvoiceView.Item("근조화환", "3단", 1, 100000, 100000)),
+            0, null, 100000, 70000, 30000);
+        return new com.greenlink.shopcore.application.deposit.dto.InvoiceView(java.time.YearMonth.of(2026, 12), "샵",
+            supplier, new com.greenlink.shopcore.application.deposit.dto.InvoiceView.Customer(3L, "한빛 상사", "01012345678",
+                com.greenlink.shopcore.domain.customer.model.CustomerProfile.EMPTY),
+            List.of(order), 100000, 70000, 30000);
+    }
+
+    @Test
+    void 청구서는_인증_필요하고_월과_주문을_넘기며_엑셀을_내려준다() throws Exception {
+        when(invoiceUseCase.invoice(any(), eq(1L), eq(3L), any(), any())).thenReturn(invoiceView());
+
+        mvc.perform(get("/api/brands/1/deposits/customers/3/invoice?month=2026-12")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/brands/1/deposits/customers/3/invoice?month=2026-12&orderIds=5,6").header("Authorization", partnerAdmin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.month").value("2026-12"))
+            .andExpect(jsonPath("$.supplier.businessName").value("꽃집"))
+            .andExpect(jsonPath("$.supplier.empty").value(false))
+            .andExpect(jsonPath("$.orders[0].items[0].spec").value("3단"))
+            .andExpect(jsonPath("$.outstandingTotal").value(30000));
+        org.mockito.Mockito.verify(invoiceUseCase).invoice(any(), eq(1L), eq(3L), eq(java.time.YearMonth.of(2026, 12)),
+            eq(java.util.Set.of(5L, 6L)));
+        mvc.perform(get("/api/brands/1/deposits/customers/3/invoice?month=2026-13").header("Authorization", partnerAdmin()))
+            .andExpect(status().isBadRequest());
+
+        mvc.perform(get("/api/brands/1/deposits/customers/3/invoice.xlsx?month=2026-12")).andExpect(status().isUnauthorized());
+        byte[] xlsx = mvc.perform(get("/api/brands/1/deposits/customers/3/invoice.xlsx?month=2026-12").header("Authorization", partnerAdmin()))
+            .andExpect(status().isOk())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Content-Type",
+                org.hamcrest.Matchers.startsWith("application/vnd.openxmlformats")))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Content-Disposition",
+                org.hamcrest.Matchers.containsString("attachment")))
+            .andReturn().getResponse().getContentAsByteArray();
+        org.assertj.core.api.Assertions.assertThat(xlsx).isNotEmpty();
+    }
+
+    @Test
+    void 사업체_정보는_인증_필요하고_입력을_명령으로_넘긴다() throws Exception {
+        var info = com.greenlink.shopcore.domain.brand.model.BrandBusinessInfo.empty(1L);
+        when(businessInfoUseCase.get(any(), eq(1L))).thenReturn(info);
+        when(businessInfoUseCase.update(any(), eq(1L), any())).thenReturn(info);
+
+        mvc.perform(get("/api/brands/1/business-info")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/brands/1/business-info").header("Authorization", partnerAdmin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.empty").value(true));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/brands/1/business-info")
+                .header("Authorization", partnerAdmin()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"businessName\":\"꽃집\",\"bizNo\":\"123-45-67890\"}"))
+            .andExpect(status().isOk());
+        var captor = org.mockito.ArgumentCaptor.forClass(com.greenlink.shopcore.application.brand.dto.BusinessInfoCommand.class);
+        org.mockito.Mockito.verify(businessInfoUseCase).update(any(), eq(1L), captor.capture());
+        org.assertj.core.api.Assertions.assertThat(captor.getValue().bizNo()).isEqualTo("123-45-67890");
     }
 }

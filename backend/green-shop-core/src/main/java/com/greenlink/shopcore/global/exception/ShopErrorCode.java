@@ -191,7 +191,9 @@ public enum ShopErrorCode implements ErrorCode {
     DEPOSIT_HAS_REFUNDS(409, "SHOP_DEPOSIT_012", "환불 기록이 있는 입금은 취소할 수 없어요. 환불을 먼저 취소해 주세요."),
     DEPOSIT_CUSTOMER_ALREADY_SET(409, "SHOP_DEPOSIT_013", "이미 고객이 정해진 입금이에요."),
     DEPOSIT_NO_PREPAID(409, "SHOP_DEPOSIT_014", "이 고객의 선수금이 없어요."),
-    DEPOSIT_ORDER_NO_CUSTOMER(409, "SHOP_DEPOSIT_015", "고객이 연결되지 않은 주문이라 선수금을 쓸 수 없어요.");
+    DEPOSIT_ORDER_NO_CUSTOMER(409, "SHOP_DEPOSIT_015", "고객이 연결되지 않은 주문이라 선수금을 쓸 수 없어요."),
+    BRAND_BUSINESS_INFO_INVALID(400, "SHOP_BRAND_BIZ_001", "사업체 정보를 확인해 주세요. 사업자번호는 숫자 10자리, 전화는 숫자 8~11자리예요."),
+    INVOICE_MONTH_INVALID(400, "SHOP_INVOICE_001", "청구 월을 확인해 주세요.");
 
     private final int status;
     private final String code;
