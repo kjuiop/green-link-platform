@@ -35,7 +35,8 @@ export function OrderDepositSection({ brandId, orderId, orderNo, createdAt, orde
   }, [brandId, orderId, key])
 
   const d = state?.key === key ? state.data : null
-  if (!d) return null
+  // 결제 전·취소돼 매출도 배분도 없는 주문은 보여 줄 것이 없다
+  if (!d || (d.status === 'NONE' && d.allocations.length === 0)) return null
   const badge = RECEIVABLE_STATUS_LABEL[d.status]
 
   return (

@@ -42,7 +42,7 @@ interface ShopDepositJpaRepository extends JpaRepository<ShopDepositJpaEntity, L
 
     List<ShopDepositJpaEntity> findByBrandIdAndCustomerIdOrderByReceivedOnAscIdAsc(Long brandId, Long customerId);
 
-    /** 미수 주문: 장부 매출 누적 − 유효 배분 > 0, AI flower 제외 */
+    /** 미수 주문: 장부 매출 누적 − 유효 배분 > 0, AI flower 제외. customerId 0 = 전체(null 바인딩 타입 추론에 기대지 않게) */
     String RECEIVABLES = "select o.id as order_id, o.created_at as created_at, s.sale as sale,"
         + " coalesce(a.alloc, 0) as alloc"
         + " from shop_orders o"
@@ -53,7 +53,7 @@ interface ShopDepositJpaRepository extends JpaRepository<ShopDepositJpaEntity, L
         + "       where d.brand_id = :brandId and d.status = 'ACTIVE' and al.released_at is null"
         + "       group by al.order_id) a on a.order_id = o.id"
         + " where o.brand_id = :brandId and o.channel <> 'AI_FLOWER'"
-        + " and (:customerId is null or o.customer_id = :customerId)";
+        + " and (:customerId = 0 or o.customer_id = :customerId)";
 
     /** [order_id, created_at, sale, alloc] 오래된 순 */
     @Query(value = "select r.order_id, r.created_at, r.sale, r.alloc from (" + RECEIVABLES + ") r"

@@ -85,10 +85,11 @@ class ShopDepositPersistenceAdapter implements ShopDepositRepository {
 
     @Override
     public ReceivablePage findReceivables(Long brandId, Long customerId, int page, int size) {
-        List<OrderReceivable> items = jpaRepository.findReceivables(brandId, customerId, size, (long) page * size)
+        long customer = customerId == null ? 0L : customerId;
+        List<OrderReceivable> items = jpaRepository.findReceivables(brandId, customer, size, (long) page * size)
             .stream().map(r -> new OrderReceivable(((Number) r[0]).longValue(), ((Number) r[2]).longValue(),
                 ((Number) r[3]).longValue())).toList();
-        Object[] sums = jpaRepository.sumReceivables(brandId, customerId).getFirst();
+        Object[] sums = jpaRepository.sumReceivables(brandId, customer).getFirst();
         return new ReceivablePage(items, ((Number) sums[0]).longValue(), ((Number) sums[1]).longValue());
     }
 
