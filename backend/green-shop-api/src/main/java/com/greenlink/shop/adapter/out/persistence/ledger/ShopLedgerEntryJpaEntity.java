@@ -54,6 +54,10 @@ public class ShopLedgerEntryJpaEntity {
 
     protected ShopLedgerEntryJpaEntity() {}
 
+    LedgerEntry toDomain() {
+        return new LedgerEntry(id, brandId, companyId, orderId, customerId, kind, amount, reason, occurredAt);
+    }
+
     static ShopLedgerEntryJpaEntity from(LedgerEntry e) {
         ShopLedgerEntryJpaEntity j = new ShopLedgerEntryJpaEntity();
         j.brandId = e.brandId();

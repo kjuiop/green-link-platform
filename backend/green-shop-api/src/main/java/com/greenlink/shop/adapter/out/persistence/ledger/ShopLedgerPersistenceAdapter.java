@@ -45,6 +45,11 @@ class ShopLedgerPersistenceAdapter implements ShopLedgerRepository {
         return jpaRepository.sumSale(brandId, from, to);
     }
 
+    @Override
+    public List<LedgerEntry> customerSales(Long brandId, Long customerId) {
+        return jpaRepository.findCustomerSales(brandId, customerId).stream().map(ShopLedgerEntryJpaEntity::toDomain).toList();
+    }
+
     private static Map<Long, OrderLedger.Totals> toMap(List<Object[]> rows) {
         Map<Long, OrderLedger.Totals> out = new LinkedHashMap<>();
         for (Object[] r : rows) {

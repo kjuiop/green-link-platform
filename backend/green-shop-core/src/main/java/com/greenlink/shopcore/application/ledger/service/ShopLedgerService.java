@@ -3,6 +3,7 @@ package com.greenlink.shopcore.application.ledger.service;
 import com.greenlink.shopcore.application.brand.usecase.BrandAccessUseCase;
 import com.greenlink.shopcore.application.common.ManagementActor;
 import com.greenlink.shopcore.application.ledger.usecase.ShopLedgerUseCase;
+import com.greenlink.shopcore.domain.deposit.port.ShopDepositRepository;
 import com.greenlink.shopcore.domain.ledger.model.MonthlyLedger;
 import com.greenlink.shopcore.domain.ledger.model.OrderLedger;
 import com.greenlink.shopcore.domain.ledger.port.ShopLedgerRepository;
@@ -29,12 +30,14 @@ public class ShopLedgerService implements ShopLedgerUseCase {
     private final ShopLedgerRepository ledgerRepository;
     private final ShopOrderRepository orderRepository;
     private final BrandAccessUseCase brandAccess;
+    private final ShopDepositRepository depositRepository;
 
     public ShopLedgerService(ShopLedgerRepository ledgerRepository, ShopOrderRepository orderRepository,
-                             BrandAccessUseCase brandAccess) {
+                             BrandAccessUseCase brandAccess, ShopDepositRepository depositRepository) {
         this.ledgerRepository = ledgerRepository;
         this.orderRepository = orderRepository;
         this.brandAccess = brandAccess;
+        this.depositRepository = depositRepository;
     }
 
     @Override
@@ -62,7 +65,8 @@ public class ShopLedgerService implements ShopLedgerUseCase {
                 o.getDetails().ordererName(), o.getOrderStatus().name(), m.sale(), m.cost(),
                 totals.getOrDefault(id, OrderLedger.Totals.ZERO));
         }).toList();
-        return new MonthlyLedger(month, sale, cost, missing, inMonth.size(), rows);
+        long deposits = depositRepository.sumActiveAmount(brandId, month.atDay(1), month.plusMonths(1).atDay(1));
+        return new MonthlyLedger(month, sale, cost, missing, inMonth.size(), rows, deposits);
     }
 
     @Override

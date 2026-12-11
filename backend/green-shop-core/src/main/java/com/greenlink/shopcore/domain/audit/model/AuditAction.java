@@ -39,7 +39,11 @@ public enum AuditAction {
     ORDER_CHECK("주문 확인"),
     ORDER_STATUS_CHANGE("주문 상태 변경"),
     ORDER_UPDATE("주문 수정"),
-    ORDER_DISPATCH("온우림 발주 확정");
+    ORDER_DISPATCH("온우림 발주 확정"),
+    DEPOSIT_CREATE("입금 등록"),
+    DEPOSIT_ALLOCATE("입금 배분"),
+    DEPOSIT_RELEASE("입금 배분 해제"),
+    DEPOSIT_CANCEL("입금 취소");
 
     private final String label;
 

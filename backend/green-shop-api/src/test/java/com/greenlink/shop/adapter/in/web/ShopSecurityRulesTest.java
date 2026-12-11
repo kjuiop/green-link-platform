@@ -101,7 +101,7 @@ class ShopSecurityRulesTest {
     @Import({SecurityConfig.class, ShopJwtProvider.class, GlobalExceptionHandler.class,
         ShopAuthController.class, ShopSignupController.class, ShopPasswordSetupController.class, ClientIpResolver.class, AccessRequestController.class, MemberController.class, BrandController.class, MenuController.class, OnurimApplicationController.class,
         MenuManagementController.class, CompanyOverviewController.class,
-        BrandSaleSettingController.class, ShopCustomerProductController.class, ShopCustomerOrderController.class, ShopAdminOrderController.class, ShopAdminDashboardController.class, ShopAdminLedgerController.class,
+        BrandSaleSettingController.class, ShopCustomerProductController.class, ShopCustomerOrderController.class, ShopAdminOrderController.class, ShopAdminDashboardController.class, ShopAdminLedgerController.class, ShopAdminDepositController.class,
         ShopCustomerAiController.class, ShopAdminAiSettingController.class, ShopConversationLogController.class,
         ShopCustomerPlaceController.class, ShopAdminSiteSettingController.class, ShopCustomerVendorController.class,
         ShopAdminCustomerController.class, ShopAdminConversationController.class, ShopAdminProductController.class,
@@ -156,6 +156,9 @@ class ShopSecurityRulesTest {
         }
         @Bean com.greenlink.shopcore.application.conversation.usecase.ConversationLogQueryUseCase conversationLogQueryUseCase() {
             return mock(com.greenlink.shopcore.application.conversation.usecase.ConversationLogQueryUseCase.class);
+        }
+        @Bean com.greenlink.shopcore.application.deposit.usecase.ShopDepositUseCase shopDepositUseCase() {
+            return mock(com.greenlink.shopcore.application.deposit.usecase.ShopDepositUseCase.class);
         }
         @Bean com.greenlink.shopcore.application.ledger.usecase.ShopLedgerUseCase shopLedgerUseCase() {
             return mock(com.greenlink.shopcore.application.ledger.usecase.ShopLedgerUseCase.class);
@@ -244,6 +247,7 @@ class ShopSecurityRulesTest {
     @Autowired com.greenlink.shopcore.application.conversation.usecase.ConversationLogQueryUseCase conversationQueryUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopDashboardUseCase dashboardUseCase;
     @Autowired com.greenlink.shopcore.application.ledger.usecase.ShopLedgerUseCase ledgerUseCase;
+    @Autowired com.greenlink.shopcore.application.deposit.usecase.ShopDepositUseCase depositUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderHandOffUseCase handOffUseCase;
     @Autowired AiReadUseCase aiReadUseCase;
     @Autowired AiInterpretUseCase aiInterpretUseCase;
@@ -964,7 +968,7 @@ class ShopSecurityRulesTest {
             new com.greenlink.shopcore.domain.ledger.model.MonthlyLedger(java.time.YearMonth.of(2026, 12), 100000, 70000,
                 1, 2, List.of(new com.greenlink.shopcore.domain.ledger.model.MonthlyLedger.Row(5L, "S-20261211-AAA111",
                     java.time.LocalDateTime.of(2026, 12, 11, 9, 0), java.time.LocalDateTime.of(2026, 12, 12, 10, 0),
-                    "홍길동", "RECEIVED", 100000, 70000, totals))));
+                    "홍길동", "RECEIVED", 100000, 70000, totals)), 30000));
         when(ledgerUseCase.orderTotals(any(), eq(1L), eq(5L)))
             .thenReturn(new com.greenlink.shopcore.domain.ledger.model.OrderLedger.Totals(90000, 0));
 
@@ -980,6 +984,7 @@ class ShopSecurityRulesTest {
             .andExpect(jsonPath("$.grossProfit").value(30000))
             .andExpect(jsonPath("$.profitConfirmed").value(false))
             .andExpect(jsonPath("$.costMissingCount").value(1))
+            .andExpect(jsonPath("$.depositTotal").value(30000))
             .andExpect(jsonPath("$.rows[0].orderNo").value("S-20261211-AAA111"))
             .andExpect(jsonPath("$.rows[0].total.profit").value(30000))
             .andExpect(jsonPath("$.rows[0].ordererPhone").doesNotExist());
@@ -988,6 +993,53 @@ class ShopSecurityRulesTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.sale").value(90000))
             .andExpect(jsonPath("$.costMissing").value(true));
+    }
+
+    @Test
+    void 입금은_인증_필요하고_등록_요청을_명령으로_넘기고_배분과_미수를_준다() throws Exception {
+        var deposit = com.greenlink.shopcore.domain.deposit.model.ShopDeposit.restore(9L, 1L, 7L, 3L,
+            java.time.LocalDate.of(2026, 12, 11), com.greenlink.shopcore.domain.deposit.model.DepositMethod.TRANSFER,
+            200000, "홍길동", null, 5L, "직원", com.greenlink.shopcore.domain.deposit.model.DepositStatus.ACTIVE, null, null,
+            java.time.LocalDateTime.of(2026, 12, 11, 9, 0),
+            List.of(new com.greenlink.shopcore.domain.deposit.model.DepositAllocation(21L, 9L, 5L, 150000,
+                java.time.LocalDateTime.of(2026, 12, 11, 9, 0), null)));
+        var view = new com.greenlink.shopcore.application.deposit.dto.DepositView(deposit, "홍길동",
+            List.of(new com.greenlink.shopcore.application.deposit.dto.DepositView.Allocation(
+                deposit.getAllocations().getFirst(), "S-20261211-AAA111")));
+        when(depositUseCase.register(any(), eq(1L), any())).thenReturn(view);
+        when(depositUseCase.order(any(), eq(1L), eq(5L))).thenReturn(
+            new com.greenlink.shopcore.application.deposit.dto.OrderDepositView(5L,
+                new com.greenlink.shopcore.domain.deposit.model.OrderReceivable(5L, 200000, 150000),
+                com.greenlink.shopcore.domain.deposit.model.ReceivableStatus.PARTIAL, List.of()));
+
+        String body = "{\"customerId\":3,\"receivedOn\":\"2026-12-11\",\"method\":\"TRANSFER\",\"amount\":200000,"
+            + "\"depositorName\":\"홍길동\",\"allocations\":[{\"orderId\":5,\"amount\":150000}]}";
+        mvc.perform(post("/api/brands/1/deposits").contentType("application/json").content(body))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/brands/1/deposits").header("Authorization", limited())
+                .contentType("application/json").content(body))
+            .andExpect(status().isForbidden());
+        mvc.perform(post("/api/brands/1/deposits").header("Authorization", partnerAdmin())
+                .contentType("application/json").content(body))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.allocatedAmount").value(150000))
+            .andExpect(jsonPath("$.unallocatedAmount").value(50000))
+            .andExpect(jsonPath("$.allocations[0].orderNo").value("S-20261211-AAA111"))
+            .andExpect(jsonPath("$.allocations[0].active").value(true));
+        var captor = org.mockito.ArgumentCaptor.forClass(com.greenlink.shopcore.application.deposit.dto.DepositCommand.class);
+        org.mockito.Mockito.verify(depositUseCase).register(any(), eq(1L), captor.capture());
+        org.assertj.core.api.Assertions.assertThat(captor.getValue().allocations())
+            .containsExactly(new com.greenlink.shopcore.application.deposit.dto.AllocationLine(5L, 150000));
+        org.assertj.core.api.Assertions.assertThat(captor.getValue().method())
+            .isEqualTo(com.greenlink.shopcore.domain.deposit.model.DepositMethod.TRANSFER);
+
+        mvc.perform(get("/api/brands/1/deposits/orders/5")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/brands/1/deposits/orders/5").header("Authorization", partnerAdmin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.outstanding").value(50000))
+            .andExpect(jsonPath("$.status").value("PARTIAL"));
+        mvc.perform(get("/api/brands/1/deposits?month=2026-13").header("Authorization", partnerAdmin()))
+            .andExpect(status().isBadRequest());
     }
 
     @Test

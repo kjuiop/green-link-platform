@@ -31,4 +31,6 @@ export interface MonthlyLedger {
   profitConfirmed: boolean
   orderCount: number
   rows: LedgerRow[]
+  /** 입금일이 이 달인 정상 입금 합(#1113, 매출월과 따로) */
+  depositTotal: number
 }

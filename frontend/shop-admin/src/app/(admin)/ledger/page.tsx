@@ -131,7 +131,7 @@ export default function LedgerPage() {
         <Card><CardContent className="py-8 text-center text-sm text-gray-500">브랜드가 없습니다.</CardContent></Card>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
             <SummaryCard title="매출" value={data ? signed(data.sale) : '-'} sub={data ? `주문 ${data.orderCount}건` : undefined} tone="text-blue-600" />
             <SummaryCard title="원가(온우림 발주)" value={data ? signed(data.cost) : '-'} />
             <SummaryCard
@@ -145,6 +145,11 @@ export default function LedgerPage() {
               value={data ? `${data.costMissingCount}건` : '-'}
               sub="발주 전·자체 상품 주문 등 원가 기록이 없는 주문"
               tone={data && data.costMissingCount > 0 ? 'text-red-600' : undefined}
+            />
+            <SummaryCard
+              title="이 달 입금"
+              value={data ? won(data.depositTotal) : '-'}
+              sub="입금일 기준(매출월과 따로)"
             />
           </div>
 

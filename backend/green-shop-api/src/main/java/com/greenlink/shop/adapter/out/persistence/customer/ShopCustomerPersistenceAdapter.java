@@ -124,6 +124,12 @@ class ShopCustomerPersistenceAdapter implements ShopCustomerRepository {
     }
 
     @Override
+    public List<ShopCustomer> findAllByBrandIdAndIdIn(Long brandId, java.util.Collection<Long> ids) {
+        return ids.isEmpty() ? List.of()
+            : jpaRepository.findAllByBrandIdAndIdIn(brandId, ids).stream().map(ShopCustomerJpaEntity::toDomain).toList();
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public ShopCustomerPage search(Long brandId, String keyword, ShopCustomerType type, ShopCustomerSegment segment,
                                    int page, int size) {

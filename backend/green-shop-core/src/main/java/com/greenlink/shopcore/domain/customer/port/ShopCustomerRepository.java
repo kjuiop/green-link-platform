@@ -41,6 +41,9 @@ public interface ShopCustomerRepository {
     /** 회원에 합친 비회원 기록 삭제. 같은 번호로 바로 바꿀 수 있게 즉시 반영한다. */
     void deleteGuest(ShopCustomer guest);
     Optional<ShopCustomer> findByIdAndBrandId(Long id, Long brandId);
+
+    /** 이 브랜드 고객 여러 명(입금 목록 이름 표시용, #1113) */
+    List<ShopCustomer> findAllByBrandIdAndIdIn(Long brandId, java.util.Collection<Long> ids);
     /**
      * 브랜드 안에서 최근 주문순. keyword 는 이름·회사명 또는 전화·사업자번호 숫자 부분 일치,
      * type·segment 는 없으면 전체.

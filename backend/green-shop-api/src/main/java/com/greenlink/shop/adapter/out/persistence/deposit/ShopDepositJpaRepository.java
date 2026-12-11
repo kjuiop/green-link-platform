@@ -1,0 +1,69 @@
+package com.greenlink.shop.adapter.out.persistence.deposit;
+
+import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.time.LocalDate;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+
+interface ShopDepositJpaRepository extends JpaRepository<ShopDepositJpaEntity, Long> {
+
+    String ACTIVE = "com.greenlink.shopcore.domain.deposit.model.DepositStatus.ACTIVE";
+
+    Optional<ShopDepositJpaEntity> findByIdAndBrandId(Long id, Long brandId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select d from ShopDepositJpaEntity d where d.id = :id")
+    Optional<ShopDepositJpaEntity> findByIdForUpdate(@Param("id") Long id);
+
+    Page<ShopDepositJpaEntity> findByBrandIdAndReceivedOnGreaterThanEqualAndReceivedOnLessThan(
+        Long brandId, LocalDate from, LocalDate to, Pageable pageable);
+
+    @Query("select coalesce(sum(d.amount), 0) from ShopDepositJpaEntity d where d.brandId = :brandId"
+        + " and d.status = " + ACTIVE + " and d.receivedOn >= :from and d.receivedOn < :to")
+    long sumActiveAmount(@Param("brandId") Long brandId, @Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    /** [orderId, 유효 배분 합] */
+    @Query("select a.orderId, sum(a.amount) from ShopDepositAllocationJpaEntity a"
+        + " where a.orderId in :ids and a.releasedAt is null and a.deposit.status = " + ACTIVE
+        + " group by a.orderId")
+    List<Object[]> sumAllocatedByOrder(@Param("ids") Collection<Long> orderIds);
+
+    @Query("select a from ShopDepositAllocationJpaEntity a join fetch a.deposit where a.orderId = :orderId"
+        + " order by a.id desc")
+    List<ShopDepositAllocationJpaEntity> findAllocationsOfOrder(@Param("orderId") Long orderId);
+
+    List<ShopDepositJpaEntity> findByBrandIdAndCustomerIdOrderByReceivedOnAscIdAsc(Long brandId, Long customerId);
+
+    /** 미수 주문: 장부 매출 누적 − 유효 배분 > 0, AI flower 제외 */
+    String RECEIVABLES = "select o.id as order_id, o.created_at as created_at, s.sale as sale,"
+        + " coalesce(a.alloc, 0) as alloc"
+        + " from shop_orders o"
+        + " join (select order_id, sum(amount) as sale from shop_ledger_entries"
+        + "       where brand_id = :brandId and kind = 'SALE' group by order_id) s on s.order_id = o.id"
+        + " left join (select al.order_id, sum(al.amount) as alloc from shop_deposit_allocations al"
+        + "       join shop_deposits d on d.id = al.deposit_id"
+        + "       where d.brand_id = :brandId and d.status = 'ACTIVE' and al.released_at is null"
+        + "       group by al.order_id) a on a.order_id = o.id"
+        + " where o.brand_id = :brandId and o.channel <> 'AI_FLOWER'"
+        + " and (:customerId is null or o.customer_id = :customerId)";
+
+    /** [order_id, created_at, sale, alloc] 오래된 순 */
+    @Query(value = "select r.order_id, r.created_at, r.sale, r.alloc from (" + RECEIVABLES + ") r"
+        + " where r.sale - r.alloc > 0 order by r.created_at asc, r.order_id asc limit :limit offset :offset",
+        nativeQuery = true)
+    List<Object[]> findReceivables(@Param("brandId") Long brandId, @Param("customerId") Long customerId,
+                                   @Param("limit") int limit, @Param("offset") long offset);
+
+    /** [건수, 미수 합] */
+    @Query(value = "select count(*), coalesce(sum(r.sale - r.alloc), 0) from (" + RECEIVABLES + ") r"
+        + " where r.sale - r.alloc > 0", nativeQuery = true)
+    List<Object[]> sumReceivables(@Param("brandId") Long brandId, @Param("customerId") Long customerId);
+}

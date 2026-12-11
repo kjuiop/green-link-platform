@@ -54,12 +54,13 @@ class ShopLedgerServiceTest {
     @Mock ShopLedgerRepository ledgerRepository;
     @Mock ShopOrderRepository orderRepository;
     @Mock BrandAccessUseCase brandAccess;
+    @Mock com.greenlink.shopcore.domain.deposit.port.ShopDepositRepository depositRepository;
 
     ShopLedgerService service;
 
     @BeforeEach
     void setUp() {
-        service = new ShopLedgerService(ledgerRepository, orderRepository, brandAccess);
+        service = new ShopLedgerService(ledgerRepository, orderRepository, brandAccess, depositRepository);
     }
 
     private static ShopOrder order(long id, String no) {
@@ -85,6 +86,8 @@ class ShopLedgerServiceTest {
             4L, new OrderLedger.Totals(0, 0)));
         given(orderRepository.findAllByBrandIdAndIdIn(1L, List.of(6L, 5L)))
             .willReturn(List.of(order(5L, "S-5"), order(6L, "S-6")));
+        given(depositRepository.sumActiveAmount(1L, java.time.LocalDate.of(2026, 12, 1), java.time.LocalDate.of(2027, 1, 1)))
+            .willReturn(80000L);
 
         MonthlyLedger m = service.monthly(PARTNER, 1L, YearMonth.of(2026, 12), 0, 2);
 
@@ -94,6 +97,7 @@ class ShopLedgerServiceTest {
         assertThat(m.costMissingCount()).isEqualTo(1);     // 취소돼 누적 0 인 주문은 미등록 아님
         assertThat(m.profitConfirmed()).isFalse();
         assertThat(m.orderCount()).isEqualTo(3);
+        assertThat(m.depositTotal()).isEqualTo(80000);    // 입금은 입금일 기준(매출월과 따로)
         assertThat(m.rows()).extracting(MonthlyLedger.Row::orderNo).containsExactly("S-6", "S-5");   // 최근 주문 먼저
         assertThat(m.rows().get(1).total().profit()).isEqualTo(30000);
         verify(brandAccess).requireAccess(10L, ShopRole.PARTNER_ADMIN, 7L, 1L);

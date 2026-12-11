@@ -11,6 +11,8 @@ interface ShopCustomerJpaRepository extends JpaRepository<ShopCustomerJpaEntity,
     JpaSpecificationExecutor<ShopCustomerJpaEntity> {
     Optional<ShopCustomerJpaEntity> findByBrandIdAndPhone(Long brandId, String phone);
     Optional<ShopCustomerJpaEntity> findByIdAndBrandId(Long id, Long brandId);
+
+    java.util.List<ShopCustomerJpaEntity> findAllByBrandIdAndIdIn(Long brandId, java.util.Collection<Long> ids);
     Optional<ShopCustomerJpaEntity> findByBrandIdAndLoginId(Long brandId, String loginId);
     boolean existsByBrandIdAndLoginId(Long brandId, String loginId);
     Optional<ShopCustomerJpaEntity> findByBrandIdAndKakaoId(Long brandId, String kakaoId);

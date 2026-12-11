@@ -174,7 +174,18 @@ public enum ShopErrorCode implements ErrorCode {
     SITE_SETTING_FORMAT_INVALID(400, "SHOP_SITE_006", "키 형식이 맞지 않아요. 항목 설명의 키 형식을 확인해 주세요."),
 
     // 장부(#1111)
-    LEDGER_MONTH_INVALID(400, "SHOP_LEDGER_001", "월을 YYYY-MM 형식으로 골라 주세요.");
+    LEDGER_MONTH_INVALID(400, "SHOP_LEDGER_001", "월을 YYYY-MM 형식으로 골라 주세요."),
+
+    // 입금·미수(#1113)
+    DEPOSIT_INVALID(400, "SHOP_DEPOSIT_001", "입금일(오늘까지)·수단·금액(1원~1억 원)과 입금자·메모 길이를 확인해 주세요."),
+    DEPOSIT_NOT_FOUND(404, "SHOP_DEPOSIT_002", "입금을 찾을 수 없어요."),
+    DEPOSIT_CANCELLED(409, "SHOP_DEPOSIT_003", "취소된 입금이에요. 새로 등록해 주세요."),
+    DEPOSIT_EXCEEDS_AMOUNT(409, "SHOP_DEPOSIT_004", "배분 합계가 입금액(미배분 잔액)보다 많아요."),
+    DEPOSIT_EXCEEDS_RECEIVABLE(409, "SHOP_DEPOSIT_005", "주문 미수금보다 많이 배분할 수 없어요. 새로고침해 미수금을 확인해 주세요."),
+    DEPOSIT_ORDER_PG(409, "SHOP_DEPOSIT_006", "AI flower(PG 결제) 주문에는 입금을 배분할 수 없어요."),
+    DEPOSIT_ALLOCATION_NOT_FOUND(404, "SHOP_DEPOSIT_007", "배분 내역을 찾을 수 없어요. 이미 해제됐을 수 있어요."),
+    DEPOSIT_CANCEL_REASON_REQUIRED(400, "SHOP_DEPOSIT_008", "취소 사유를 200자 이내로 입력해 주세요."),
+    DEPOSIT_ALLOCATION_INVALID(400, "SHOP_DEPOSIT_009", "배분할 주문과 1원 이상 금액을 입력해 주세요.");
 
     private final int status;
     private final String code;
