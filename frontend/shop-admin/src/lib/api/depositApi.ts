@@ -21,13 +21,13 @@ export function fetchDeposit(brandId: number, depositId: number): Promise<Deposi
 }
 
 export function registerDeposit(brandId: number, body: DepositInput): Promise<Deposit> {
-  return apiFetch<Deposit>(base(brandId), { method: 'POST', body: JSON.stringify(body) })
+  return apiFetch<Deposit>(base(brandId), { method: 'POST', body })
 }
 
 export function allocateDeposit(brandId: number, depositId: number, allocations: AllocationInput[]): Promise<Deposit> {
   return apiFetch<Deposit>(`${base(brandId)}/${depositId}/allocations`, {
     method: 'POST',
-    body: JSON.stringify({ allocations }),
+    body: { allocations },
   })
 }
 
@@ -36,7 +36,7 @@ export function releaseAllocation(brandId: number, depositId: number, allocation
 }
 
 export function cancelDeposit(brandId: number, depositId: number, reason: string): Promise<Deposit> {
-  return apiFetch<Deposit>(`${base(brandId)}/${depositId}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) })
+  return apiFetch<Deposit>(`${base(brandId)}/${depositId}/cancel`, { method: 'POST', body: { reason } })
 }
 
 export function fetchReceivables(brandId: number, customerId: number | null, page: number, size: number): Promise<ReceivableList> {
