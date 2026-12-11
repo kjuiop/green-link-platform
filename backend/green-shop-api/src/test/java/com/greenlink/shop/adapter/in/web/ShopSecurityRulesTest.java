@@ -101,7 +101,7 @@ class ShopSecurityRulesTest {
     @Import({SecurityConfig.class, ShopJwtProvider.class, GlobalExceptionHandler.class,
         ShopAuthController.class, ShopSignupController.class, ShopPasswordSetupController.class, ClientIpResolver.class, AccessRequestController.class, MemberController.class, BrandController.class, MenuController.class, OnurimApplicationController.class,
         MenuManagementController.class, CompanyOverviewController.class,
-        BrandSaleSettingController.class, ShopCustomerProductController.class, ShopCustomerOrderController.class, ShopAdminOrderController.class, ShopAdminDashboardController.class, ShopAdminLedgerController.class, ShopAdminDepositController.class, ShopAdminInvoiceController.class, InvoiceExcelWriter.class, BrandBusinessInfoController.class, ShopAdminOrderPhotoController.class,
+        BrandSaleSettingController.class, ShopCustomerProductController.class, ShopCustomerOrderController.class, ShopAdminOrderController.class, ShopAdminDashboardController.class, ShopAdminLedgerController.class, ShopAdminDepositController.class, ShopAdminInvoiceController.class, InvoiceExcelWriter.class, BrandBusinessInfoController.class, ShopAdminOrderPhotoController.class, ShopAdminPrintController.class,
         ShopCustomerAiController.class, ShopAdminAiSettingController.class, ShopConversationLogController.class,
         ShopCustomerPlaceController.class, ShopAdminSiteSettingController.class, ShopCustomerVendorController.class,
         ShopAdminCustomerController.class, ShopAdminConversationController.class, ShopAdminProductController.class,
@@ -159,6 +159,9 @@ class ShopSecurityRulesTest {
         }
         @Bean com.greenlink.shopcore.application.deposit.usecase.ShopInvoiceUseCase shopInvoiceUseCase() {
             return mock(com.greenlink.shopcore.application.deposit.usecase.ShopInvoiceUseCase.class);
+        }
+        @Bean com.greenlink.shopcore.application.print.usecase.ShopPrintUseCase shopPrintUseCase() {
+            return mock(com.greenlink.shopcore.application.print.usecase.ShopPrintUseCase.class);
         }
         @Bean com.greenlink.shopcore.application.order.usecase.ShopOrderPhotoUseCase shopOrderPhotoUseCase() {
             return mock(com.greenlink.shopcore.application.order.usecase.ShopOrderPhotoUseCase.class);
@@ -260,6 +263,7 @@ class ShopSecurityRulesTest {
     @Autowired com.greenlink.shopcore.application.deposit.usecase.ShopInvoiceUseCase invoiceUseCase;
     @Autowired com.greenlink.shopcore.application.brand.usecase.BrandBusinessInfoUseCase businessInfoUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderPhotoUseCase orderPhotoUseCase;
+    @Autowired com.greenlink.shopcore.application.print.usecase.ShopPrintUseCase printUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderHandOffUseCase handOffUseCase;
     @Autowired AiReadUseCase aiReadUseCase;
     @Autowired AiInterpretUseCase aiInterpretUseCase;
@@ -2443,5 +2447,41 @@ class ShopSecurityRulesTest {
             .andExpect(jsonPath("$[0].url").value("https://b.s3.amazonaws.com/orders/500/a.jpg"))
             .andExpect(jsonPath("$[0].type").value("SITE"))
             .andExpect(jsonPath("$[0].sentToCustomer").value(true));
+    }
+
+    @Test
+    void 출력_기록은_인증_필요하고_요청_결과_이력을_돌려준다() throws Exception {
+        var log = com.greenlink.shopcore.domain.print.model.PrintLog.request(1L, 5L,
+            com.greenlink.shopcore.domain.print.model.PrintDocType.DELIVERY_RECEIPT, 6L, "김직원",
+            java.time.LocalDateTime.of(2026, 12, 11, 15, 0), null, false, "왼", "오", null, false);
+        when(printUseCase.request(any(), eq(1L), eq(5L), any()))
+            .thenReturn(new com.greenlink.shopcore.application.print.dto.PrintRequested(log, 4L));
+        when(printUseCase.resolve(any(), eq(1L), eq(5L), eq(9L), eq(false))).thenReturn(log);
+        when(printUseCase.history(any(), eq(1L), eq(5L))).thenReturn(java.util.List.of(log));
+
+        mvc.perform(get("/api/brands/1/orders/5/prints")).andExpect(status().isUnauthorized());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/brands/1/orders/5/prints")
+                .header("Authorization", brandAdmin()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"docType\":\"DELIVERY_RECEIPT\",\"ribbonRight\":\"근조\",\"applyToOrder\":true,\"expectedVersion\":3}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.print.status").value("REQUESTED"))
+            .andExpect(jsonPath("$.print.canResolve").value(true))
+            .andExpect(jsonPath("$.orderVersion").value(4));
+        var captor = org.mockito.ArgumentCaptor.forClass(com.greenlink.shopcore.application.print.dto.PrintRequestCommand.class);
+        org.mockito.Mockito.verify(printUseCase).request(any(), eq(1L), eq(5L), captor.capture());
+        org.assertj.core.api.Assertions.assertThat(captor.getValue().ribbonRight()).isEqualTo("근조");
+        org.assertj.core.api.Assertions.assertThat(captor.getValue().ribbonLeft()).isNull();
+        org.assertj.core.api.Assertions.assertThat(captor.getValue().applyToOrder()).isTrue();
+
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/brands/1/orders/5/prints")
+                .header("Authorization", brandAdmin()).contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/brands/1/orders/5/prints/9")
+                .header("Authorization", brandAdmin()).contentType(MediaType.APPLICATION_JSON).content("{\"printed\":false}"))
+            .andExpect(status().isOk());
+        mvc.perform(get("/api/brands/1/orders/5/prints").header("Authorization", partnerAdmin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].docType").value("DELIVERY_RECEIPT"))
+            .andExpect(jsonPath("$[0].canResolve").value(false)); // 요청자(6)가 아닌 파트너(5)
     }
 }
