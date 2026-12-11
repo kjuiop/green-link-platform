@@ -127,7 +127,8 @@ public class ShopDepositService implements ShopDepositUseCase {
         Map<Long, String> orderNos = orderNos(brandId, result.items().stream()
             .flatMap(d -> d.getAllocations().stream()).map(DepositAllocation::orderId).collect(Collectors.toSet()));
         List<DepositView> items = result.items().stream()
-            .map(d -> toView(d, customers.get(d.getCustomerId()), orderNos)).toList();
+            // customers 가 불변 Map.of() 일 수 있어 null 키로 조회하면 NPE — 고객 미지정 입금은 조회하지 않는다(#1117)
+            .map(d -> toView(d, d.getCustomerId() == null ? null : customers.get(d.getCustomerId()), orderNos)).toList();
         return new DepositListView(items, result.totalCount(), result.totalAmount());
     }
 
