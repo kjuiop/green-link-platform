@@ -587,7 +587,7 @@ function OrdersView() {
                             onDone={(next) => { setDetail(next); setReloadKey((k) => k + 1) }}
                           />
                         )}
-                        {brandId !== null && (
+                        {brandId !== null && (detail.onurimStatus === 'ACCEPTED' || detail.onurimStatus === 'DELIVERED') && (
                           <DeliveryPhotos
                             brandId={brandId}
                             orderId={detail.id}

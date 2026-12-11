@@ -29,6 +29,13 @@ export function DeliveryPhotos({ brandId, orderId, refreshKey }: { brandId: numb
     return () => { cancelled = true }
   }, [brandId, orderId, key, retry])
 
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(null) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open])
+
   const current = state?.key === key ? state : null
 
   return (
@@ -69,7 +76,7 @@ export function DeliveryPhotos({ brandId, orderId, refreshKey }: { brandId: numb
         </div>
       )}
       {open && typeof document !== 'undefined' && createPortal(
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/80" onClick={() => setOpen(null)}>
+        <div role="dialog" aria-modal="true" aria-label="배송사진 크게 보기" className="fixed inset-0 z-50 overflow-y-auto bg-black/80" onClick={() => setOpen(null)}>
           <div className="flex min-h-full items-center justify-center p-4">
             <div className="max-w-3xl" onClick={(e) => e.stopPropagation()}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
