@@ -67,7 +67,7 @@ class ShopOrderReviseServiceTest {
     @BeforeEach
     void setUp() {
         ShopOrderReviseWriter writer = new ShopOrderReviseWriter(orderRepository, brandRepository, saleSettingRepository,
-            customerRepository, customerRegistry, audit, ownProductRepository);
+            customerRepository, customerRegistry, audit, ownProductRepository, org.mockito.Mockito.mock(com.greenlink.shopcore.application.ledger.service.ShopLedgerRecorder.class));
         service = new ShopOrderReviseService(brandAccess, writer, Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE));
     }
 

@@ -152,7 +152,7 @@ export default function DashboardPage() {
             <StatCard
               title="오늘 주문"
               value={loading ? '-' : `${summary.todayOrders}건`}
-              sub={loading ? undefined : `결제 ${won(summary.todayPaidAmount)}`}
+              sub={loading ? undefined : `매출 ${won(summary.todayPaidAmount)}`}
               tone="text-blue-600"
             />
             <StatCard

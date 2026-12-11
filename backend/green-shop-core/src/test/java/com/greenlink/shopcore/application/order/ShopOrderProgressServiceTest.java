@@ -46,7 +46,7 @@ class ShopOrderProgressServiceTest {
     private ShopOrderProgressService service() {
         Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
         return new ShopOrderProgressService(orderRepository, gateway,
-            new ShopOrderProgressApplier(orderRepository, pointLedger, clock), clock);
+            new ShopOrderProgressApplier(orderRepository, pointLedger, clock, org.mockito.Mockito.mock(com.greenlink.shopcore.application.ledger.service.ShopLedgerRecorder.class)), clock);
     }
 
     private static ShopOrder ordered() {
@@ -167,7 +167,8 @@ class ShopOrderProgressServiceTest {
         o.applyProgress(new OnurimProgress("DELIVERED", NOW.minusHours(2), NOW.minusHours(1), NOW.minusHours(1)));
         given(orderRepository.findById(5L)).willReturn(Optional.of(o));
 
-        new ShopOrderProgressApplier(orderRepository, pointLedger, Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE))
+        new ShopOrderProgressApplier(orderRepository, pointLedger, Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE),
+            org.mockito.Mockito.mock(com.greenlink.shopcore.application.ledger.service.ShopLedgerRecorder.class))
             .apply(5L, new OnurimProgress("DELIVERED", NOW.minusHours(2), NOW.minusHours(1), NOW));
 
         verify(pointLedger, never()).earnForDelivery(any(), any());

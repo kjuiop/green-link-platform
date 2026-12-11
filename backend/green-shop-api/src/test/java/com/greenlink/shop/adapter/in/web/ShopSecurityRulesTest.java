@@ -101,7 +101,7 @@ class ShopSecurityRulesTest {
     @Import({SecurityConfig.class, ShopJwtProvider.class, GlobalExceptionHandler.class,
         ShopAuthController.class, ShopSignupController.class, ShopPasswordSetupController.class, ClientIpResolver.class, AccessRequestController.class, MemberController.class, BrandController.class, MenuController.class, OnurimApplicationController.class,
         MenuManagementController.class, CompanyOverviewController.class,
-        BrandSaleSettingController.class, ShopCustomerProductController.class, ShopCustomerOrderController.class, ShopAdminOrderController.class, ShopAdminDashboardController.class,
+        BrandSaleSettingController.class, ShopCustomerProductController.class, ShopCustomerOrderController.class, ShopAdminOrderController.class, ShopAdminDashboardController.class, ShopAdminLedgerController.class,
         ShopCustomerAiController.class, ShopAdminAiSettingController.class, ShopConversationLogController.class,
         ShopCustomerPlaceController.class, ShopAdminSiteSettingController.class, ShopCustomerVendorController.class,
         ShopAdminCustomerController.class, ShopAdminConversationController.class, ShopAdminProductController.class,
@@ -156,6 +156,9 @@ class ShopSecurityRulesTest {
         }
         @Bean com.greenlink.shopcore.application.conversation.usecase.ConversationLogQueryUseCase conversationLogQueryUseCase() {
             return mock(com.greenlink.shopcore.application.conversation.usecase.ConversationLogQueryUseCase.class);
+        }
+        @Bean com.greenlink.shopcore.application.ledger.usecase.ShopLedgerUseCase shopLedgerUseCase() {
+            return mock(com.greenlink.shopcore.application.ledger.usecase.ShopLedgerUseCase.class);
         }
         @Bean com.greenlink.shopcore.application.order.usecase.ShopDashboardUseCase shopDashboardUseCase() {
             return mock(com.greenlink.shopcore.application.order.usecase.ShopDashboardUseCase.class);
@@ -240,6 +243,7 @@ class ShopSecurityRulesTest {
     @Autowired com.greenlink.shopcore.application.point.usecase.ShopPointManagementUseCase pointManagementUseCase;
     @Autowired com.greenlink.shopcore.application.conversation.usecase.ConversationLogQueryUseCase conversationQueryUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopDashboardUseCase dashboardUseCase;
+    @Autowired com.greenlink.shopcore.application.ledger.usecase.ShopLedgerUseCase ledgerUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderHandOffUseCase handOffUseCase;
     @Autowired AiReadUseCase aiReadUseCase;
     @Autowired AiInterpretUseCase aiInterpretUseCase;
@@ -951,6 +955,39 @@ class ShopSecurityRulesTest {
             .andExpect(jsonPath("$.items[0].itemSummary").value("근조화환"))
             .andExpect(jsonPath("$.items[0].vendorName").value("가게A"))
             .andExpect(jsonPath("$.items[0].ordererPhone").doesNotExist());
+    }
+
+    @Test
+    void 장부는_인증_필요하고_월_형식을_검사하고_월_합계와_주문별_행을_준다() throws Exception {
+        var totals = new com.greenlink.shopcore.domain.ledger.model.OrderLedger.Totals(100000, 70000);
+        when(ledgerUseCase.monthly(any(), eq(1L), eq(java.time.YearMonth.of(2026, 12)), eq(0), eq(50))).thenReturn(
+            new com.greenlink.shopcore.domain.ledger.model.MonthlyLedger(java.time.YearMonth.of(2026, 12), 100000, 70000,
+                1, 2, List.of(new com.greenlink.shopcore.domain.ledger.model.MonthlyLedger.Row(5L, "S-20261211-AAA111",
+                    java.time.LocalDateTime.of(2026, 12, 11, 9, 0), java.time.LocalDateTime.of(2026, 12, 12, 10, 0),
+                    "홍길동", "RECEIVED", 100000, 70000, totals))));
+        when(ledgerUseCase.orderTotals(any(), eq(1L), eq(5L)))
+            .thenReturn(new com.greenlink.shopcore.domain.ledger.model.OrderLedger.Totals(90000, 0));
+
+        mvc.perform(get("/api/brands/1/ledger/monthly?month=2026-12")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/brands/1/ledger/monthly?month=2026-12").header("Authorization", limited()))
+            .andExpect(status().isForbidden());
+        mvc.perform(get("/api/brands/1/ledger/monthly?month=2026-13").header("Authorization", partnerAdmin()))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("SHOP_LEDGER_001"));
+        mvc.perform(get("/api/brands/1/ledger/monthly?month=2026-12").header("Authorization", partnerAdmin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.month").value("2026-12"))
+            .andExpect(jsonPath("$.grossProfit").value(30000))
+            .andExpect(jsonPath("$.profitConfirmed").value(false))
+            .andExpect(jsonPath("$.costMissingCount").value(1))
+            .andExpect(jsonPath("$.rows[0].orderNo").value("S-20261211-AAA111"))
+            .andExpect(jsonPath("$.rows[0].total.profit").value(30000))
+            .andExpect(jsonPath("$.rows[0].ordererPhone").doesNotExist());
+        mvc.perform(get("/api/brands/1/ledger/orders/5")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/brands/1/ledger/orders/5").header("Authorization", partnerAdmin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.sale").value(90000))
+            .andExpect(jsonPath("$.costMissing").value(true));
     }
 
     @Test

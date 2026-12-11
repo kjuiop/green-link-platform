@@ -60,7 +60,7 @@ class ShopOrderServiceTest {
     void setUp() {
         Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
         service = new ShopOrderService(brandRepository, saleSettingRepository, orderRepository, rateLimiter,
-            orderNoGenerator, aiUsageLimiter, clock, 30, 3, progress, customerRegistry);
+            orderNoGenerator, aiUsageLimiter, clock, 30, 3, progress, customerRegistry, org.mockito.Mockito.mock(com.greenlink.shopcore.application.ledger.service.ShopLedgerRecorder.class));
     }
 
     private static BrandSaleSetting setting(long id, long vendor, Long salePrice, boolean display, boolean sellable, long onurimPrice) {

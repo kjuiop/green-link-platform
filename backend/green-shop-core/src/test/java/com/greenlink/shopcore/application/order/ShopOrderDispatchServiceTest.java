@@ -89,7 +89,7 @@ class ShopOrderDispatchServiceTest {
     void setUp() {
         Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
         service = new ShopOrderDispatchService(orderRepository, saleSettingRepository, regionRepository, gateway,
-            brandAccess, new ShopOrderDispatchWriter(orderRepository, audit), clock);
+            brandAccess, new ShopOrderDispatchWriter(orderRepository, audit, org.mockito.Mockito.mock(com.greenlink.shopcore.application.ledger.service.ShopLedgerRecorder.class)), clock);
         order = staffOrder(details("서울", "종로구"), ShopCustomerOrderStatus.RECEIVED);
         given(orderRepository.findByIdAndBrandId(5L, 1L)).willAnswer(inv -> Optional.of(order));
         given(orderRepository.save(any())).willAnswer(inv -> inv.getArgument(0));

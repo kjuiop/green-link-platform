@@ -79,7 +79,7 @@ class ShopOrderIntakeServiceTest {
     void setUp() {
         Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
         ShopOrderIntakeWriter writer = new ShopOrderIntakeWriter(orderRepository, saleSettingRepository,
-            customerRepository, customerRegistry, orderNoGenerator, audit, ownProductRepository);
+            customerRepository, customerRegistry, orderNoGenerator, audit, ownProductRepository, org.mockito.Mockito.mock(com.greenlink.shopcore.application.ledger.service.ShopLedgerRecorder.class));
         service = new ShopOrderIntakeService(brandAccess, brandRepository, orderRepository, identityVerifier, writer, clock);
     }
 

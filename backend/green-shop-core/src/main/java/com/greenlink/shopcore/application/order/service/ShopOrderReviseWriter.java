@@ -1,5 +1,6 @@
 package com.greenlink.shopcore.application.order.service;
 
+import com.greenlink.shopcore.application.ledger.service.ShopLedgerRecorder;
 import com.greenlink.shopcore.application.audit.dto.AuditEntry;
 import com.greenlink.shopcore.application.audit.service.AuditRecorder;
 import com.greenlink.shopcore.application.customer.service.ShopCustomerRegistry;
@@ -34,10 +35,14 @@ public class ShopOrderReviseWriter {
     private final AuditRecorder audit;
     private final OrderWriteSupport support;
 
+    private final ShopLedgerRecorder ledger;
+
     public ShopOrderReviseWriter(ShopOrderRepository orderRepository, ShopBrandRepository brandRepository,
                                  BrandSaleSettingRepository saleSettingRepository,
                                  ShopCustomerRepository customerRepository, ShopCustomerRegistry customerRegistry,
-                                 AuditRecorder audit, OwnProductRepository ownProductRepository) {
+                                 AuditRecorder audit, OwnProductRepository ownProductRepository,
+            ShopLedgerRecorder ledger) {
+        this.ledger = ledger;
         this.orderRepository = orderRepository;
         this.brandRepository = brandRepository;
         this.customerRepository = customerRepository;
@@ -80,6 +85,7 @@ public class ShopOrderReviseWriter {
             order.withCustomer(support.recordCustomer(brand, order, now));
         }
         ShopOrder saved = orderRepository.save(order);
+        ledger.sync(saved);
         audit.record(AuditEntry.of(AuditAction.ORDER_UPDATE, null, brandId, "ORDER", saved.getId(),
             saved.getOrderNo() + " 수정: " + (changes.isEmpty() ? "고객 연결" : String.join(", ", changes))));
         return saved;

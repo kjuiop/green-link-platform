@@ -14,6 +14,9 @@ public interface ShopOrderRepository {
     ShopOrder save(ShopOrder order);
     Optional<ShopOrder> findByBrandIdAndOrderNo(Long brandId, String orderNo);
     Optional<ShopOrder> findByIdAndBrandId(Long id, Long brandId);
+
+    /** 브랜드 안 주문 여러 건(순서 보장 없음, 장부 행 #1111) */
+    List<ShopOrder> findAllByBrandIdAndIdIn(Long brandId, Collection<Long> ids);
     /** 직원 접수 저장 고유키로 찾는다(같은 요청 재전송이면 이미 만든 주문) */
     Optional<ShopOrder> findByBrandIdAndIdempotencyKey(Long brandId, String idempotencyKey);
     /** 브랜드 안에서 최신순. status·keyword는 없으면 조건에서 뺀다. keyword는 주문번호·주문자명·주문자 휴대폰 부분 일치. */

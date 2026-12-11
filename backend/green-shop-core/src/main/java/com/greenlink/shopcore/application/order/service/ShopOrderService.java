@@ -1,5 +1,6 @@
 package com.greenlink.shopcore.application.order.service;
 
+import com.greenlink.shopcore.application.ledger.service.ShopLedgerRecorder;
 import com.greenlink.shopcore.application.ai.port.AiUsageLimiter;
 import com.greenlink.shopcore.application.auth.port.SignupRateLimiter;
 import com.greenlink.shopcore.application.auth.port.SignupRateLimiter.Bucket;
@@ -50,12 +51,16 @@ public class ShopOrderService implements ShopOrderUseCase {
     private final ShopOrderProgressUseCase progress;
     private final ShopCustomerRegistry customerRegistry;
 
+    private final ShopLedgerRecorder ledger;
+
     public ShopOrderService(ShopBrandRepository brandRepository, BrandSaleSettingRepository saleSettingRepository,
                             ShopOrderRepository orderRepository, SignupRateLimiter rateLimiter,
                             OrderNoGenerator orderNoGenerator, AiUsageLimiter aiUsageLimiter, Clock clock,
                             @Value("${shop.order.expiry-minutes:30}") long expiryMinutes,
                             @Value("${shop.order.min-lead-hours:3}") long minLeadHours,
-                            ShopOrderProgressUseCase progress, ShopCustomerRegistry customerRegistry) {
+                            ShopOrderProgressUseCase progress, ShopCustomerRegistry customerRegistry,
+            ShopLedgerRecorder ledger) {
+        this.ledger = ledger;
         this.brandRepository = brandRepository;
         this.saleSettingRepository = saleSettingRepository;
         this.orderRepository = orderRepository;
@@ -95,6 +100,7 @@ public class ShopOrderService implements ShopOrderUseCase {
             ? customerRegistry.recordMemberOrder(brand.getId(), member.customerId(), toLocal(member.issuedAt()), now) : null;
         order.withCustomer(memberId != null ? memberId : recordCustomer(brand, order, now));
         ShopOrder saved = orderRepository.save(order);
+        ledger.sync(saved);
         // 주문까지 온 고객은 AI 호출 횟수를 비운다. 토스 연동 시 결제 완료 시점으로 옮긴다(결제 전 주문으로 우회 방지).
         aiUsageLimiter.reset(userKey);
         return saved;

@@ -55,7 +55,7 @@ class ShopOrderCheckServiceTest {
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
-        service = new ShopOrderCheckService(brandAccess, identityVerifier, new ShopOrderCheckWriter(orderRepository, audit), clock);
+        service = new ShopOrderCheckService(brandAccess, identityVerifier, new ShopOrderCheckWriter(orderRepository, audit, org.mockito.Mockito.mock(com.greenlink.shopcore.application.ledger.service.ShopLedgerRecorder.class)), clock);
     }
 
     /** AI flower 결제 완료 주문(restore 는 확인 전) */

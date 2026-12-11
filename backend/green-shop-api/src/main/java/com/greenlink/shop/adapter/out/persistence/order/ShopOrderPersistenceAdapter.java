@@ -76,6 +76,11 @@ class ShopOrderPersistenceAdapter implements ShopOrderRepository {
     }
 
     @Override
+    public List<ShopOrder> findAllByBrandIdAndIdIn(Long brandId, Collection<Long> ids) {
+        return jpaRepository.findAllByBrandIdAndIdIn(brandId, ids).stream().map(ShopOrderJpaEntity::toDomain).toList();
+    }
+
+    @Override
     public ShopOrderPage search(Long brandId, ShopOrderSearch search, int page, int size) {
         // 정렬은 Specification 의 orderBy(미확인 먼저는 CASE 식이라 Sort 로 못 쓴다). 건수 쿼리에는 붙이지 않는다
         Specification<ShopOrderJpaEntity> filter = searchSpec(brandId, search);
