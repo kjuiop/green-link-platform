@@ -27,4 +27,11 @@ interface ShopLedgerEntryJpaRepository extends JpaRepository<ShopLedgerEntryJpaE
         + " and e.kind = com.greenlink.shopcore.domain.ledger.model.LedgerKind.SALE"
         + " and e.occurredAt >= :from and e.occurredAt < :to")
     long sumSale(@Param("brandId") Long brandId, @Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+    @Query("select e from ShopLedgerEntryJpaEntity e, com.greenlink.shop.adapter.out.persistence.order.ShopOrderJpaEntity o"
+        + " where o.id = e.orderId and e.brandId = :brandId and o.customerId = :customerId"
+        + " and e.kind = com.greenlink.shopcore.domain.ledger.model.LedgerKind.SALE"
+        + " and o.channel <> com.greenlink.shopcore.domain.order.model.OrderChannel.AI_FLOWER"
+        + " order by e.occurredAt asc, e.id asc")
+    List<ShopLedgerEntryJpaEntity> findCustomerSales(@Param("brandId") Long brandId, @Param("customerId") Long customerId);
 }

@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { CustomerConversations } from '@/components/customers/CustomerConversations'
 import { CustomerPoints } from '@/components/customers/CustomerPoints'
+import { CustomerStatement } from '@/components/customers/CustomerStatement'
 import { CustomerProfileDialog } from '@/components/customers/CustomerProfileDialog'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -507,6 +508,8 @@ function CustomersView() {
                     member={detail.type === 'MEMBER'}
                   />
                 )}
+
+                {brandId !== null && <CustomerStatement key={`statement-${detail.id}`} brandId={brandId} customerId={detail.id} />}
 
                 <section className="space-y-2">
                   <label htmlFor="customer-memo" className="text-sm font-medium">메모</label>

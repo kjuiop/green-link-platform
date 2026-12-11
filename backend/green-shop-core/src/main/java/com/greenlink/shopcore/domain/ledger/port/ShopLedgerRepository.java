@@ -22,4 +22,7 @@ public interface ShopLedgerRepository {
 
     /** 기간 [from, to) 에 기록된 매출 순액 */
     long sumSale(Long brandId, LocalDateTime from, LocalDateTime to);
+
+    /** 고객 주문의 매출 줄 전부(AI flower 주문 제외) 기록 순 — 거래 장부(#1113) */
+    List<LedgerEntry> customerSales(Long brandId, Long customerId);
 }

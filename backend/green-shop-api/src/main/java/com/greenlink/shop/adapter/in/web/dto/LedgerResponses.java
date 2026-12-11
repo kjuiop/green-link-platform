@@ -19,10 +19,10 @@ public final class LedgerResponses {
     }
 
     public record Monthly(String month, long sale, long cost, long grossProfit, long costMissingCount,
-                          boolean profitConfirmed, long orderCount, List<Row> rows) {
+                          boolean profitConfirmed, long orderCount, List<Row> rows, long depositTotal) {
         public static Monthly from(MonthlyLedger m) {
             return new Monthly(m.month().toString(), m.sale(), m.cost(), m.grossProfit(), m.costMissingCount(),
-                m.profitConfirmed(), m.orderCount(), m.rows().stream().map(Row::from).toList());
+                m.profitConfirmed(), m.orderCount(), m.rows().stream().map(Row::from).toList(), m.depositTotal());
         }
     }
 
