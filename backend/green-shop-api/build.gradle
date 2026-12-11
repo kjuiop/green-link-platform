@@ -26,6 +26,8 @@ dependencies {
     // 부고·청첩 링크 읽기: SSRF 방어용 DNS 제어(anthropic-java 와 같은 버전 고정) + HTML 파싱
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     implementation 'org.jsoup:jsoup:1.24.1'
+    // 월말 청구서 엑셀(#1121) — admin-api 와 같은 버전
+    implementation 'org.apache.poi:poi-ooxml:5.3.0'
 
     // 자체 상품 사진(#1103): S3 업로드 + JPEG 축소(온우림 admin-api 와 같은 버전)
     implementation platform('software.amazon.awssdk:bom:2.28.0')

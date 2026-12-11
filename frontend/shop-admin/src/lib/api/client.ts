@@ -49,3 +49,37 @@ export async function apiFetch<T>(
   if (res.status === 204) return undefined as T
   return (await res.json()) as T
 }
+
+/**
+ * 인증 헤더를 붙여 파일을 내려받는다(#1121 청구서 엑셀). 서버가 준 파일 이름(Content-Disposition)을 쓰고 없으면 fallbackName.
+ */
+export async function apiDownload(path: string, fallbackName: string): Promise<void> {
+  const headers: Record<string, string> = {}
+  const token = getSession()?.accessToken
+  if (token) headers.Authorization = `Bearer ${token}`
+  let res: Response
+  try {
+    res = await fetch(path, { headers })
+  } catch {
+    throw new ApiError(503, 'NETWORK', NETWORK_MESSAGE)
+  }
+  if (!res.ok) {
+    if (res.status === 401) {
+      clearSession()
+      window.location.replace('/login')
+    }
+    const err = (await res.json().catch(() => null)) as { code?: string; message?: string } | null
+    throw new ApiError(res.status, err?.code ?? 'UNKNOWN', err?.message ?? '파일을 내려받지 못했습니다.', err ?? undefined)
+  }
+  const disposition = res.headers.get('Content-Disposition') ?? ''
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1]
+  const name = encoded ? decodeURIComponent(encoded) : fallbackName
+  const url = URL.createObjectURL(await res.blob())
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+}

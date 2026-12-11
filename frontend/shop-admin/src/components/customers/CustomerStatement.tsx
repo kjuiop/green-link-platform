@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { day, signedWon, won } from '@/components/deposits/depositFormat'
 import { fetchCustomerStatement } from '@/lib/api/depositApi'
@@ -33,7 +34,15 @@ export function CustomerStatement({ brandId, customerId }: { brandId: number; cu
   return (
     <div>
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-        <p className="text-sm font-medium">거래 장부</p>
+        <p className="flex items-center gap-2 text-sm font-medium">
+          거래 장부
+          <Link
+            className="text-xs font-normal text-blue-600 underline"
+            href={`/deposits/invoice?brandId=${brandId}&customerId=${customerId}`}
+          >
+            월말 청구서
+          </Link>
+        </p>
         <p className="text-xs text-gray-600">
           매출 {won(s.saleTotal)} · 입금 {won(s.depositTotal)}
           {s.refundTotal > 0 && <> · 환불 {won(s.refundTotal)}</>} ·{' '}
