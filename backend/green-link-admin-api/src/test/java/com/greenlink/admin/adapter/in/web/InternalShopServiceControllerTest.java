@@ -52,10 +52,13 @@ class InternalShopServiceControllerTest {
     private final com.greenlink.core.application.shopservice.usecase.ReassignShopOrderUseCase reassign =
             mock(com.greenlink.core.application.shopservice.usecase.ReassignShopOrderUseCase.class);
 
+    private final com.greenlink.core.application.shopservice.usecase.GetShopOrderPhotosUseCase photos =
+            mock(com.greenlink.core.application.shopservice.usecase.GetShopOrderPhotosUseCase.class);
+
     private MockMvc mvc(String secret) {
         return MockMvcBuilders.standaloneSetup(
                         new InternalShopServiceController(new InternalSecretVerifier(secret), catalog, snapshot, placeOrder, status,
-                                verificationSms, reassign))
+                                verificationSms, reassign, photos))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }
@@ -67,6 +70,22 @@ class InternalShopServiceControllerTest {
                 .andExpect(status().isForbidden());
 
         verify(placeOrder, never()).place(any());
+    }
+
+    @Test
+    void 배송사진은_시크릿이_맞아야_돌려준다() throws Exception {
+        given(photos.getPhotos("shop-1")).willReturn(List.of(new com.greenlink.core.application.shopservice.dto.ShopOrderPhotoResult(
+                3L, "https://b.s3.ap-northeast-2.amazonaws.com/orders/5/a.jpg", "SITE", true, "2026-12-11 10:00")));
+
+        mvc("s3cret").perform(get("/internal/shop/orders/shop-1/photos").header("X-Internal-Secret", "bad"))
+                .andExpect(status().isForbidden());
+        verify(photos, never()).getPhotos(any());
+
+        mvc("s3cret").perform(get("/internal/shop/orders/shop-1/photos").header("X-Internal-Secret", "s3cret"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].photoUrl").value("https://b.s3.ap-northeast-2.amazonaws.com/orders/5/a.jpg"))
+                .andExpect(jsonPath("$[0].photoType").value("SITE"))
+                .andExpect(jsonPath("$[0].sendToCustomer").value(true));
     }
 
     @Test

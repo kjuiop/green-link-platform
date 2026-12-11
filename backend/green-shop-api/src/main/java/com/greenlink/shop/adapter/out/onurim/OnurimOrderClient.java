@@ -108,6 +108,32 @@ public class OnurimOrderClient implements OnurimOrderGateway {
     }
 
     @Override
+    public java.util.List<DeliveryPhoto> photos(String externalRef) {
+        requireSecret();
+        try {
+            PhotoBody[] body = restClient.get()
+                .uri("/internal/shop/orders/{externalRef}/photos", externalRef)
+                .header(SECRET_HEADER, secret)
+                .retrieve()
+                .body(PhotoBody[].class);
+            if (body == null) {
+                return java.util.List.of();
+            }
+            return java.util.Arrays.stream(body)
+                .map(p -> new DeliveryPhoto(p.id(), p.photoUrl(), p.photoType(), Boolean.TRUE.equals(p.sendToCustomer()),
+                    parseTime(p.uploadedAt())))
+                .toList();
+        } catch (RestClientResponseException e) {
+            if (e.getStatusCode().value() == 404) {
+                return java.util.List.of();
+            }
+            throw fromResponse(e.getStatusCode(), e.getResponseBodyAsString());
+        } catch (RuntimeException e) {
+            throw new OnurimOrderException(true, null, e.getClass().getSimpleName());
+        }
+    }
+
+    @Override
     public java.util.List<VendorCandidate> vendorCandidates(String externalRef, String sido, String sigungu) {
         requireSecret();
         try {
@@ -189,6 +215,9 @@ public class OnurimOrderClient implements OnurimOrderGateway {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record StatusBody(String status, String vendorCompanyName, String acceptedAt, String completedAt) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record PhotoBody(Long id, String photoUrl, String photoType, Boolean sendToCustomer, String uploadedAt) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record ErrorBody(String code, String message) {}

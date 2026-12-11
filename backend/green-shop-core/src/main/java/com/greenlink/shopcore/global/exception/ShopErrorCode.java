@@ -95,6 +95,7 @@ public enum ShopErrorCode implements ErrorCode {
     ORDER_DISPATCH_FEATURE_OFF(409, "SHOP_ORDER_034", "온우림에서 이 회사의 쇼핑몰 발주 기능이 꺼져 있어요. 관리자에게 문의해 주세요."),
     ORDER_DISPATCH_FAILED(502, "SHOP_ORDER_035", "온우림에 발주하지 못했어요. 잠시 후 다시 눌러 주세요. (다시 눌러도 주문이 두 번 생기지 않아요)"),
     ORDER_DISPATCH_SIMILAR_LIVE(409, "SHOP_ORDER_036", "이미 발주돼 진행 중인 비슷한 주문이 있어요. 중복 제작 위험을 확인한 뒤 발주해 주세요."),
+    ORDER_PHOTOS_UNAVAILABLE(503, "SHOP_ORDER_037", "온우림 배송사진을 불러오지 못했어요. 잠시 후 다시 시도해 주세요."),
     PAYMENT_NOT_CONFIGURED(503, "SHOP_PAY_001", "지금은 결제를 받을 수 없어요. 잠시 후 다시 시도해 주세요."),
     PAYMENT_ORDER_NOT_PAYABLE(409, "SHOP_PAY_002", "결제할 수 없는 주문이에요. 주문 상태를 확인해 주세요."),
     PAYMENT_EXPIRED(409, "SHOP_PAY_003", "결제 기한이 지났어요. 주문을 다시 해 주세요."),

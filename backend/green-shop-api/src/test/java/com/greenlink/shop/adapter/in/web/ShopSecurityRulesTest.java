@@ -101,7 +101,7 @@ class ShopSecurityRulesTest {
     @Import({SecurityConfig.class, ShopJwtProvider.class, GlobalExceptionHandler.class,
         ShopAuthController.class, ShopSignupController.class, ShopPasswordSetupController.class, ClientIpResolver.class, AccessRequestController.class, MemberController.class, BrandController.class, MenuController.class, OnurimApplicationController.class,
         MenuManagementController.class, CompanyOverviewController.class,
-        BrandSaleSettingController.class, ShopCustomerProductController.class, ShopCustomerOrderController.class, ShopAdminOrderController.class, ShopAdminDashboardController.class, ShopAdminLedgerController.class, ShopAdminDepositController.class, ShopAdminInvoiceController.class, InvoiceExcelWriter.class, BrandBusinessInfoController.class,
+        BrandSaleSettingController.class, ShopCustomerProductController.class, ShopCustomerOrderController.class, ShopAdminOrderController.class, ShopAdminDashboardController.class, ShopAdminLedgerController.class, ShopAdminDepositController.class, ShopAdminInvoiceController.class, InvoiceExcelWriter.class, BrandBusinessInfoController.class, ShopAdminOrderPhotoController.class,
         ShopCustomerAiController.class, ShopAdminAiSettingController.class, ShopConversationLogController.class,
         ShopCustomerPlaceController.class, ShopAdminSiteSettingController.class, ShopCustomerVendorController.class,
         ShopAdminCustomerController.class, ShopAdminConversationController.class, ShopAdminProductController.class,
@@ -159,6 +159,9 @@ class ShopSecurityRulesTest {
         }
         @Bean com.greenlink.shopcore.application.deposit.usecase.ShopInvoiceUseCase shopInvoiceUseCase() {
             return mock(com.greenlink.shopcore.application.deposit.usecase.ShopInvoiceUseCase.class);
+        }
+        @Bean com.greenlink.shopcore.application.order.usecase.ShopOrderPhotoUseCase shopOrderPhotoUseCase() {
+            return mock(com.greenlink.shopcore.application.order.usecase.ShopOrderPhotoUseCase.class);
         }
         @Bean com.greenlink.shopcore.application.brand.usecase.BrandBusinessInfoUseCase brandBusinessInfoUseCase() {
             return mock(com.greenlink.shopcore.application.brand.usecase.BrandBusinessInfoUseCase.class);
@@ -256,6 +259,7 @@ class ShopSecurityRulesTest {
     @Autowired com.greenlink.shopcore.application.deposit.usecase.ShopDepositUseCase depositUseCase;
     @Autowired com.greenlink.shopcore.application.deposit.usecase.ShopInvoiceUseCase invoiceUseCase;
     @Autowired com.greenlink.shopcore.application.brand.usecase.BrandBusinessInfoUseCase businessInfoUseCase;
+    @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderPhotoUseCase orderPhotoUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderHandOffUseCase handOffUseCase;
     @Autowired AiReadUseCase aiReadUseCase;
     @Autowired AiInterpretUseCase aiInterpretUseCase;
@@ -2425,5 +2429,19 @@ class ShopSecurityRulesTest {
         var captor = org.mockito.ArgumentCaptor.forClass(com.greenlink.shopcore.application.brand.dto.BusinessInfoCommand.class);
         org.mockito.Mockito.verify(businessInfoUseCase).update(any(), eq(1L), captor.capture());
         org.assertj.core.api.Assertions.assertThat(captor.getValue().bizNo()).isEqualTo("123-45-67890");
+    }
+
+    @Test
+    void 배송사진은_인증_필요하고_관리자에게_사진_목록을_돌려준다() throws Exception {
+        when(orderPhotoUseCase.deliveryPhotos(any(), eq(1L), eq(5L))).thenReturn(java.util.List.of(
+            new com.greenlink.shopcore.application.order.port.OnurimOrderGateway.DeliveryPhoto(3L,
+                "https://b.s3.amazonaws.com/orders/500/a.jpg", "SITE", true, java.time.LocalDateTime.of(2026, 12, 11, 10, 0))));
+
+        mvc.perform(get("/api/brands/1/orders/5/delivery-photos")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/brands/1/orders/5/delivery-photos").header("Authorization", brandAdmin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].url").value("https://b.s3.amazonaws.com/orders/500/a.jpg"))
+            .andExpect(jsonPath("$[0].type").value("SITE"))
+            .andExpect(jsonPath("$[0].sentToCustomer").value(true));
     }
 }
