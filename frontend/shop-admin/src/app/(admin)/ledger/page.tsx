@@ -15,6 +15,7 @@ import { CUSTOMER_ORDER_STATUS_LABEL, type CustomerOrderStatus } from '@/types/o
 
 const SELECT_CLASS = 'h-8 rounded-md border border-gray-200 bg-white px-2 text-sm'
 const PAGE_SIZE = 50
+const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/
 
 const won = (n: number) => `${n.toLocaleString('ko-KR')}원`
 const signed = (n: number) => (n < 0 ? `−${won(-n)}` : won(n))
@@ -114,7 +115,11 @@ export default function LedgerPage() {
             aria-label="월"
             className={SELECT_CLASS}
             value={month}
-            onChange={(e) => e.target.value && change(() => setMonth(e.target.value))}
+            onChange={(e) => {
+              // month 입력을 지원하지 않는 브라우저는 글자 입력칸 — 완성된 YYYY-MM 일 때만 바꾼다
+              const v = e.target.value
+              if (MONTH_PATTERN.test(v)) change(() => setMonth(v))
+            }}
           />
           <Button size="sm" variant="outline" aria-label="다음 달" onClick={() => change(() => setMonth((m) => shiftMonth(m, 1)))}>▶</Button>
         </div>
