@@ -185,7 +185,13 @@ public enum ShopErrorCode implements ErrorCode {
     DEPOSIT_ORDER_PG(409, "SHOP_DEPOSIT_006", "AI flower(PG 결제) 주문에는 입금을 배분할 수 없어요."),
     DEPOSIT_ALLOCATION_NOT_FOUND(404, "SHOP_DEPOSIT_007", "배분 내역을 찾을 수 없어요. 이미 해제됐을 수 있어요."),
     DEPOSIT_CANCEL_REASON_REQUIRED(400, "SHOP_DEPOSIT_008", "취소 사유를 200자 이내로 입력해 주세요."),
-    DEPOSIT_ALLOCATION_INVALID(400, "SHOP_DEPOSIT_009", "배분할 주문과 1원 이상 금액을 입력해 주세요.");
+    DEPOSIT_ALLOCATION_INVALID(400, "SHOP_DEPOSIT_009", "배분할 주문과 1원 이상 금액을 입력해 주세요."),
+    DEPOSIT_REFUND_INVALID(400, "SHOP_DEPOSIT_010", "환불일(입금일~오늘)·수단·금액(1원 이상)·사유(200자 이내)를 확인해 주세요."),
+    DEPOSIT_REFUND_NOT_FOUND(404, "SHOP_DEPOSIT_011", "환불 기록을 찾을 수 없어요. 이미 취소됐을 수 있어요."),
+    DEPOSIT_HAS_REFUNDS(409, "SHOP_DEPOSIT_012", "환불 기록이 있는 입금은 취소할 수 없어요. 환불을 먼저 취소해 주세요."),
+    DEPOSIT_CUSTOMER_ALREADY_SET(409, "SHOP_DEPOSIT_013", "이미 고객이 정해진 입금이에요."),
+    DEPOSIT_NO_PREPAID(409, "SHOP_DEPOSIT_014", "이 고객의 선수금이 없어요."),
+    DEPOSIT_ORDER_NO_CUSTOMER(409, "SHOP_DEPOSIT_015", "고객이 연결되지 않은 주문이라 선수금을 쓸 수 없어요.");
 
     private final int status;
     private final String code;

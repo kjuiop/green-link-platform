@@ -100,6 +100,48 @@ public class ShopAdminDepositController {
         return DepositResponses.Statement.from(depositUseCase.customerStatement(principal.toActor(), brandId, customerId));
     }
 
+    @PostMapping("/{depositId:\\d+}/refunds")
+    public DepositResponses.Deposit refund(@PathVariable Long brandId, @PathVariable Long depositId,
+                                           @RequestBody DepositRequests.Refund request,
+                                           @AuthenticationPrincipal ShopPrincipal principal) {
+        return DepositResponses.Deposit.from(
+            depositUseCase.refund(principal.toActor(), brandId, depositId, request.toCommand()));
+    }
+
+    @PostMapping("/{depositId:\\d+}/refunds/{refundId}/cancel")
+    public DepositResponses.Deposit cancelRefund(@PathVariable Long brandId, @PathVariable Long depositId,
+                                                 @PathVariable Long refundId,
+                                                 @RequestBody DepositRequests.Cancel request,
+                                                 @AuthenticationPrincipal ShopPrincipal principal) {
+        return DepositResponses.Deposit.from(
+            depositUseCase.cancelRefund(principal.toActor(), brandId, depositId, refundId, request.reason()));
+    }
+
+    @PostMapping("/{depositId:\\d+}/customer")
+    public DepositResponses.Deposit assignCustomer(@PathVariable Long brandId, @PathVariable Long depositId,
+                                                   @RequestBody DepositRequests.AssignCustomer request,
+                                                   @AuthenticationPrincipal ShopPrincipal principal) {
+        return DepositResponses.Deposit.from(
+            depositUseCase.assignCustomer(principal.toActor(), brandId, depositId, request.customerId()));
+    }
+
+    @GetMapping("/prepaid")
+    public DepositResponses.PrepaidList prepaid(@PathVariable Long brandId,
+                                                @RequestParam(defaultValue = "0") int page,
+                                                @RequestParam(defaultValue = "50") int size,
+                                                @AuthenticationPrincipal ShopPrincipal principal) {
+        return DepositResponses.PrepaidList.from(depositUseCase.prepaid(principal.toActor(), brandId, page, size));
+    }
+
+    /** 선수금 사용 후 바뀐 주문 입금 상태를 돌려준다 */
+    @PostMapping("/orders/{orderId}/use-prepaid")
+    public DepositResponses.OrderDeposit usePrepaid(@PathVariable Long brandId, @PathVariable Long orderId,
+                                                    @RequestBody(required = false) DepositRequests.UsePrepaid request,
+                                                    @AuthenticationPrincipal ShopPrincipal principal) {
+        depositUseCase.usePrepaid(principal.toActor(), brandId, orderId, request == null ? null : request.amount());
+        return DepositResponses.OrderDeposit.from(depositUseCase.order(principal.toActor(), brandId, orderId));
+    }
+
     private YearMonth parse(String month) {
         if (month == null || month.isBlank()) {
             return YearMonth.now(clock);

@@ -27,7 +27,7 @@ class ShopDepositTest {
     /** 저장된 입금(배분 id 있음) */
     private static ShopDeposit saved(long amount, DepositStatus status, DepositAllocation... allocations) {
         return ShopDeposit.restore(9L, 1L, 7L, 3L, TODAY, DepositMethod.TRANSFER, amount, null, null, 5L, "직원", status,
-            null, null, NOW, List.of(allocations));
+            null, null, NOW, List.of(allocations), List.of());
     }
 
     private static void assertCode(Runnable r, ShopErrorCode code) {
@@ -128,5 +128,71 @@ class ShopDepositTest {
         assertCode(() -> d.allocate(6L, 1000, NOW), ShopErrorCode.DEPOSIT_CANCELLED);
         assertCode(() -> d.release(21L, NOW), ShopErrorCode.DEPOSIT_CANCELLED);
         assertCode(() -> d.cancel("또", NOW), ShopErrorCode.DEPOSIT_CANCELLED);
+    }
+
+    // ---- #1119 환불·고객 지정 ----
+
+    private static ShopDeposit withRefund(long amount, DepositAllocation alloc, com.greenlink.shopcore.domain.deposit.model.DepositRefund... refunds) {
+        return ShopDeposit.restore(9L, 1L, 7L, null, TODAY.minusDays(3), DepositMethod.TRANSFER, amount, null, null, 5L,
+            "직원", DepositStatus.ACTIVE, null, null, NOW, alloc == null ? List.of() : List.of(alloc), List.of(refunds));
+    }
+
+    @Test
+    void 환불은_미배분_안에서_기록되고_미배분이_줄어든다() {
+        ShopDeposit d = withRefund(100000, new DepositAllocation(21L, 9L, 5L, 60000, NOW, null));
+
+        var r = d.refund(TODAY, DepositMethod.TRANSFER, 30000, " 과입금 ", "직원", NOW);
+
+        assertThat(r.reason()).isEqualTo("과입금");
+        assertThat(d.refundedAmount()).isEqualTo(30000);
+        assertThat(d.unallocatedAmount()).isEqualTo(10000);
+        assertCode(() -> d.refund(TODAY, DepositMethod.TRANSFER, 10001, "또", "직원", NOW), ShopErrorCode.DEPOSIT_EXCEEDS_AMOUNT);
+        assertCode(() -> d.allocate(6L, 10001, NOW), ShopErrorCode.DEPOSIT_EXCEEDS_AMOUNT);   // 배분도 환불을 뺀 미배분까지
+    }
+
+    @Test
+    void 환불일_입금일_이전_미래_사유_없음_0원은_거부() {
+        ShopDeposit d = withRefund(100000, null);
+
+        assertCode(() -> d.refund(TODAY.minusDays(4), DepositMethod.CASH, 1000, "사유", null, NOW), ShopErrorCode.DEPOSIT_REFUND_INVALID);
+        assertCode(() -> d.refund(TODAY.plusDays(1), DepositMethod.CASH, 1000, "사유", null, NOW), ShopErrorCode.DEPOSIT_REFUND_INVALID);
+        assertCode(() -> d.refund(TODAY, DepositMethod.CASH, 1000, " ", null, NOW), ShopErrorCode.DEPOSIT_REFUND_INVALID);
+        assertCode(() -> d.refund(TODAY, DepositMethod.CASH, 0, "사유", null, NOW), ShopErrorCode.DEPOSIT_REFUND_INVALID);
+        assertCode(() -> d.refund(TODAY, null, 1000, "사유", null, NOW), ShopErrorCode.DEPOSIT_REFUND_INVALID);
+    }
+
+    @Test
+    void 환불을_취소하면_미배분이_돌아오고_기록은_남는다() {
+        ShopDeposit d = withRefund(100000, null, new com.greenlink.shopcore.domain.deposit.model.DepositRefund(
+            31L, 9L, TODAY, DepositMethod.TRANSFER, 40000, "과입금", "직원", NOW, null, null));
+        assertThat(d.unallocatedAmount()).isEqualTo(60000);
+
+        d.cancelRefund(31L, "잘못 기록", NOW);
+
+        assertThat(d.unallocatedAmount()).isEqualTo(100000);
+        assertThat(d.getRefunds()).singleElement().satisfies(r -> assertThat(r.cancelReason()).isEqualTo("잘못 기록"));
+        assertCode(() -> d.cancelRefund(31L, "또", NOW), ShopErrorCode.DEPOSIT_REFUND_NOT_FOUND);
+    }
+
+    @Test
+    void 환불이_남은_입금은_취소할_수_없고_환불을_취소하면_된다() {
+        ShopDeposit d = withRefund(100000, null, new com.greenlink.shopcore.domain.deposit.model.DepositRefund(
+            31L, 9L, TODAY, DepositMethod.TRANSFER, 40000, "과입금", "직원", NOW, null, null));
+
+        assertCode(() -> d.cancel("중복", NOW), ShopErrorCode.DEPOSIT_HAS_REFUNDS);
+        d.cancelRefund(31L, "되돌림", NOW);
+        d.cancel("중복", NOW);
+        assertThat(d.getStatus()).isEqualTo(DepositStatus.CANCELLED);
+        assertCode(() -> d.refund(TODAY, DepositMethod.CASH, 1, "사유", null, NOW), ShopErrorCode.DEPOSIT_CANCELLED);
+    }
+
+    @Test
+    void 고객은_비어_있을_때만_지정한다() {
+        ShopDeposit d = withRefund(100000, null);
+
+        d.assignCustomer(3L);
+
+        assertThat(d.getCustomerId()).isEqualTo(3L);
+        assertCode(() -> d.assignCustomer(4L), ShopErrorCode.DEPOSIT_CUSTOMER_ALREADY_SET);
     }
 }

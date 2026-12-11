@@ -4,27 +4,24 @@ import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { DepositDetailDialog } from '@/components/deposits/DepositDetailDialog'
 import { DepositDialog } from '@/components/deposits/DepositDialog'
+import { CustomerPicker } from '@/components/customers/CustomerPicker'
 import { day, errorMessage, won } from '@/components/deposits/depositFormat'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { fetchBrands } from '@/lib/api/brandApi'
-import { fetchCustomers } from '@/lib/api/customerApi'
-import { fetchDeposits, fetchReceivables } from '@/lib/api/depositApi'
-import { formatPhone } from '@/lib/phone'
+import { fetchDeposits, fetchPrepaid, fetchReceivables } from '@/lib/api/depositApi'
 import { useSession } from '@/lib/useSession'
 import type { Brand } from '@/types/brand'
-import type { AdminCustomerRow } from '@/types/customer'
-import { DEPOSIT_METHOD_LABEL, type Deposit, type DepositList, type ReceivableList } from '@/types/deposit'
+import { DEPOSIT_METHOD_LABEL, type Deposit, type DepositList, type PrepaidList, type ReceivableList } from '@/types/deposit'
 import { CUSTOMER_ORDER_STATUS_LABEL, type CustomerOrderStatus } from '@/types/order'
 
 const SELECT_CLASS = 'h-8 rounded-md border border-gray-200 bg-white px-2 text-sm'
 const PAGE_SIZE = 50
 const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/
 
-type Tab = 'DEPOSITS' | 'RECEIVABLES'
+type Tab = 'DEPOSITS' | 'RECEIVABLES' | 'PREPAID'
 
 function thisMonth(): string {
   const d = new Date()
@@ -50,7 +47,7 @@ function Pager({ page, totalPages, onMove }: { page: number; totalPages: number;
 
 /**
  * 입금·미수(#1113). 입금 탭은 입금일 기준 월 목록(매출월과 따로 — T-021), 미수 탭은 미수가 남은 주문(오래된 순).
- * AI flower(PG 결제) 주문은 미수 대상이 아니다.
+ * AI flower(PG 결제) 주문은 미수 대상이 아니다. 선수금 탭은 고객별 정상 입금 미배분 합(#1119).
  */
 export default function DepositsPage() {
   const { session } = useSession()
@@ -68,10 +65,12 @@ export default function DepositsPage() {
 
   // 미수 탭
   const [customer, setCustomer] = useState<{ id: number; name: string } | null>(null)
-  const [keyword, setKeyword] = useState('')
-  const [found, setFound] = useState<AdminCustomerRow[] | null>(null)
   const [rPage, setRPage] = useState(0)
   const [receivables, setReceivables] = useState<ReceivableList | null>(null)
+
+  // 선수금 탭
+  const [pPage, setPPage] = useState(0)
+  const [prepaid, setPrepaid] = useState<PrepaidList | null>(null)
 
   useEffect(() => {
     if (!session) return
@@ -105,15 +104,13 @@ export default function DepositsPage() {
   }, [brandId, tab, customer, rPage, reload])
 
   useEffect(() => {
-    if (brandId === null || keyword.trim().length === 0) return
+    if (brandId === null || tab !== 'PREPAID') return
     let cancelled = false
-    const timer = setTimeout(() => {
-      fetchCustomers(brandId, { type: 'ALL', segment: 'ALL', keyword, page: 0, size: 8 })
-        .then((r) => { if (!cancelled) setFound(r.items) })
-        .catch(() => { if (!cancelled) setFound([]) })
-    }, 300)
-    return () => { cancelled = true; clearTimeout(timer) }
-  }, [brandId, keyword])
+    fetchPrepaid(brandId, pPage, PAGE_SIZE)
+      .then((r) => { if (!cancelled) { setPrepaid(r); setError('') } })
+      .catch((e) => { if (!cancelled) setError(errorMessage(e, '선수금을 불러오지 못했습니다.')) })
+    return () => { cancelled = true }
+  }, [brandId, tab, pPage, reload])
 
   function changeMonth(next: string) {
     setMonth(next)
@@ -124,10 +121,12 @@ export default function DepositsPage() {
   function refresh() {
     setDeposits(null)
     setReceivables(null)
+    setPrepaid(null)
     setReload((n) => n + 1)
   }
 
   const totalPages = deposits ? Math.max(1, Math.ceil(deposits.totalCount / PAGE_SIZE)) : 1
+  const pTotalPages = prepaid ? Math.max(1, Math.ceil(prepaid.totalCount / PAGE_SIZE)) : 1
   const rTotalPages = receivables ? Math.max(1, Math.ceil(receivables.totalCount / PAGE_SIZE)) : 1
 
   return (
@@ -145,8 +144,10 @@ export default function DepositsPage() {
                 setPage(0)
                 setRPage(0)
                 setCustomer(null)
+                setPPage(0)
                 setDeposits(null)
                 setReceivables(null)
+                setPrepaid(null)
               }}
             >
               {brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
@@ -157,7 +158,7 @@ export default function DepositsPage() {
       </div>
 
       <div className="flex gap-1 border-b border-gray-200" role="tablist">
-        {([['DEPOSITS', '입금'], ['RECEIVABLES', '미수']] as const).map(([key, label]) => (
+        {([['DEPOSITS', '입금'], ['RECEIVABLES', '미수'], ['PREPAID', '선수금']] as const).map(([key, label]) => (
           <button
             key={key}
             type="button"
@@ -175,6 +176,47 @@ export default function DepositsPage() {
         <Card><CardContent className="py-8 text-center text-sm text-red-500">{error}</CardContent></Card>
       ) : brands !== null && brands.length === 0 ? (
         <Card><CardContent className="py-8 text-center text-sm text-gray-500">브랜드가 없습니다.</CardContent></Card>
+      ) : tab === 'PREPAID' ? (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-gray-500">고객이 정해진 정상 입금의 미배분 합이에요. 주문 상세 [선수금으로 결제]로 쓰거나 입금 상세에서 환불을 기록해요.</p>
+            <p className="text-sm">
+              선수금 합계 <b className="text-purple-700">{prepaid ? won(prepaid.totalBalance) : '-'}</b>
+              <span className="ml-1 text-xs text-gray-500">{prepaid ? `${prepaid.totalCount}명` : ''}</span>
+            </p>
+          </div>
+          <Card>
+            <CardContent className="p-0">
+              {prepaid === null ? (
+                <div className="space-y-2 p-4">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-8 w-full" />)}</div>
+              ) : prepaid.items.length === 0 ? (
+                <p className="py-8 text-center text-sm text-gray-500">선수금이 남은 고객이 없습니다.</p>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>고객</TableHead>
+                      <TableHead className="text-right">선수금</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {prepaid.items.map((p) => (
+                      <TableRow key={p.customerId}>
+                        <TableCell>
+                          <Link className="text-blue-600 underline" href={`/customers?brandId=${brandId}&customerId=${p.customerId}`}>
+                            {p.customerName ?? `고객 #${p.customerId}`}
+                          </Link>
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-right font-semibold text-purple-700">{won(p.balance)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+          <Pager page={pPage} totalPages={pTotalPages} onMove={(p) => { setPrepaid(null); setPPage(p) }} />
+        </>
       ) : tab === 'DEPOSITS' ? (
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -251,36 +293,13 @@ export default function DepositsPage() {
                   </button>
                 </div>
               ) : (
-                <>
-                  <Input
-                    aria-label="미수 고객 검색"
-                    placeholder="고객으로 좁히기(이름·휴대폰·상호)"
-                    value={keyword}
-                    onChange={(e) => { setKeyword(e.target.value); if (!e.target.value.trim()) setFound(null) }}
-                  />
-                  {found && keyword.trim() && (
-                    <ul className="absolute z-10 mt-1 max-h-48 w-full divide-y overflow-y-auto rounded-md border border-gray-200 bg-white shadow">
-                      {found.length === 0 && <li className="px-3 py-2 text-xs text-gray-500">찾는 고객이 없어요.</li>}
-                      {found.map((c) => (
-                        <li key={c.id}>
-                          <button
-                            type="button"
-                            className="w-full px-3 py-2 text-left text-sm hover:bg-gray-50"
-                            onClick={() => {
-                              setCustomer({ id: c.id, name: c.name })
-                              setKeyword('')
-                              setFound(null)
-                              setRPage(0)
-                              setReceivables(null)
-                            }}
-                          >
-                            {c.name} <span className="text-xs text-gray-500">{formatPhone(c.phone)}</span>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </>
+                <CustomerPicker
+                  brandId={brandId ?? 0}
+                  label="미수 고객 검색"
+                  placeholder="고객으로 좁히기(이름·휴대폰·상호)"
+                  floating
+                  onPick={(c) => { setCustomer(c); setRPage(0); setReceivables(null) }}
+                />
               )}
             </div>
             <p className="text-sm">

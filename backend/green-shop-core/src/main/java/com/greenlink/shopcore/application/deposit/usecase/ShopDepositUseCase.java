@@ -7,6 +7,8 @@ import com.greenlink.shopcore.application.deposit.dto.DepositCommand;
 import com.greenlink.shopcore.application.deposit.dto.DepositListView;
 import com.greenlink.shopcore.application.deposit.dto.DepositView;
 import com.greenlink.shopcore.application.deposit.dto.OrderDepositView;
+import com.greenlink.shopcore.application.deposit.dto.PrepaidListView;
+import com.greenlink.shopcore.application.deposit.dto.RefundCommand;
 import com.greenlink.shopcore.application.deposit.dto.ReceivableListView;
 
 import java.time.YearMonth;
@@ -32,4 +34,18 @@ public interface ShopDepositUseCase {
     OrderDepositView order(ManagementActor actor, Long brandId, Long orderId);
 
     CustomerStatementView customerStatement(ManagementActor actor, Long brandId, Long customerId);
+
+    DepositView refund(ManagementActor actor, Long brandId, Long depositId, RefundCommand command);
+
+    DepositView cancelRefund(ManagementActor actor, Long brandId, Long depositId, Long refundId, String reason);
+
+    DepositView assignCustomer(ManagementActor actor, Long brandId, Long depositId, Long customerId);
+
+    /**
+     * 주문 고객의 선수금으로 미수를 채우고 쓴 금액을 돌려준다. amount 가 없으면 min(미수, 선수금).
+     * 바뀐 주문 입금 상태는 {@link #order} 로 다시 읽는다(같은 클래스 안 호출로 읽기 트랜잭션이 빠지지 않게).
+     */
+    long usePrepaid(ManagementActor actor, Long brandId, Long orderId, Long amount);
+
+    PrepaidListView prepaid(ManagementActor actor, Long brandId, int page, int size);
 }

@@ -116,7 +116,8 @@ function CustomersView() {
   const [loadError, setLoadError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
 
-  const [selectedId, setSelectedId] = useState<number | null>(null)
+  // ?customerId= 로 들어오면(입금·미수 선수금 탭 등, #1119) 그 고객 상세를 바로 연다
+  const [selectedId, setSelectedId] = useState<number | null>(() => Number(searchParams.get('customerId')) || null)
   const [detail, setDetail] = useState<AdminCustomerDetail | null>(null)
   const [detailError, setDetailError] = useState('')
   const [memo, setMemo] = useState('')

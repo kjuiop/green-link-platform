@@ -3,6 +3,8 @@ package com.greenlink.shop.adapter.out.persistence.deposit;
 import com.greenlink.shopcore.domain.deposit.model.DepositStatus;
 import com.greenlink.shopcore.domain.deposit.model.OrderAllocation;
 import com.greenlink.shopcore.domain.deposit.model.OrderReceivable;
+import com.greenlink.shopcore.domain.deposit.model.PrepaidBalance;
+import com.greenlink.shopcore.domain.deposit.model.PrepaidPage;
 import com.greenlink.shopcore.domain.deposit.model.ReceivablePage;
 import com.greenlink.shopcore.domain.deposit.model.ShopDeposit;
 import com.greenlink.shopcore.domain.deposit.model.ShopDepositPage;
@@ -91,6 +93,32 @@ class ShopDepositPersistenceAdapter implements ShopDepositRepository {
                 ((Number) r[3]).longValue())).toList();
         Object[] sums = jpaRepository.sumReceivables(brandId, customer).getFirst();
         return new ReceivablePage(items, ((Number) sums[0]).longValue(), ((Number) sums[1]).longValue());
+    }
+
+    @Override
+    public PrepaidPage findPrepaid(Long brandId, int page, int size) {
+        List<PrepaidBalance> items = jpaRepository.findPrepaid(brandId, size, (long) page * size).stream()
+            .map(r -> new PrepaidBalance(((Number) r[0]).longValue(), ((Number) r[1]).longValue())).toList();
+        Object[] sums = jpaRepository.sumPrepaid(brandId).getFirst();
+        return new PrepaidPage(items, ((Number) sums[0]).longValue(), ((Number) sums[1]).longValue());
+    }
+
+    @Override
+    public long prepaidOf(Long brandId, Long customerId) {
+        return jpaRepository.prepaidOf(brandId, customerId);
+    }
+
+    @Override
+    public List<ShopDeposit> lockPrepaidDeposits(Long brandId, Long customerId) {
+        List<Long> ids = jpaRepository.lockActiveIdsOfCustomer(brandId, customerId);
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return jpaRepository.findAllById(ids).stream()
+            .sorted(java.util.Comparator.comparing(ShopDepositJpaEntity::getId))
+            .map(ShopDepositJpaEntity::toDomain)
+            .filter(d -> d.unallocatedAmount() > 0)
+            .toList();
     }
 
     @Override

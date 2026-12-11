@@ -2,6 +2,7 @@ package com.greenlink.shop.adapter.in.web.dto;
 
 import com.greenlink.shopcore.application.deposit.dto.AllocationLine;
 import com.greenlink.shopcore.application.deposit.dto.DepositCommand;
+import com.greenlink.shopcore.application.deposit.dto.RefundCommand;
 import com.greenlink.shopcore.domain.deposit.model.DepositMethod;
 
 import java.time.LocalDate;
@@ -33,6 +34,17 @@ public final class DepositRequests {
     }
 
     public record Cancel(String reason) {}
+
+    public record Refund(LocalDate refundedOn, DepositMethod method, Long amount, String reason) {
+        public RefundCommand toCommand() {
+            return new RefundCommand(refundedOn, method, amount == null ? 0 : amount, reason);
+        }
+    }
+
+    public record AssignCustomer(Long customerId) {}
+
+    /** amount 가 없으면 min(미수, 선수금) */
+    public record UsePrepaid(Long amount) {}
 
     private static List<AllocationLine> lines(List<Line> in) {
         return in == null ? List.of() : in.stream().map(l -> l == null ? null : l.toLine()).toList();

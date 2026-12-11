@@ -10,6 +10,8 @@ import com.greenlink.shopcore.application.deposit.dto.DepositCommand;
 import com.greenlink.shopcore.application.deposit.dto.DepositListView;
 import com.greenlink.shopcore.application.deposit.dto.DepositView;
 import com.greenlink.shopcore.application.deposit.dto.OrderDepositView;
+import com.greenlink.shopcore.application.deposit.dto.PrepaidListView;
+import com.greenlink.shopcore.application.deposit.dto.RefundCommand;
 import com.greenlink.shopcore.application.deposit.dto.ReceivableListView;
 import com.greenlink.shopcore.application.deposit.usecase.ShopDepositUseCase;
 import com.greenlink.shopcore.domain.brand.model.ShopBrand;
@@ -17,6 +19,10 @@ import com.greenlink.shopcore.domain.brand.port.ShopBrandRepository;
 import com.greenlink.shopcore.domain.customer.model.ShopCustomer;
 import com.greenlink.shopcore.domain.customer.port.ShopCustomerRepository;
 import com.greenlink.shopcore.domain.deposit.model.DepositAllocation;
+import com.greenlink.shopcore.domain.deposit.model.DepositRefund;
+import com.greenlink.shopcore.domain.deposit.model.PrepaidBalance;
+import com.greenlink.shopcore.domain.deposit.model.PrepaidPage;
+import com.greenlink.shopcore.domain.deposit.model.ReceivableStatus;
 import com.greenlink.shopcore.domain.deposit.model.OrderReceivable;
 import com.greenlink.shopcore.domain.deposit.model.ReceivablePage;
 import com.greenlink.shopcore.domain.deposit.model.ShopDeposit;
@@ -24,6 +30,7 @@ import com.greenlink.shopcore.domain.deposit.model.ShopDepositPage;
 import com.greenlink.shopcore.domain.deposit.port.ShopDepositRepository;
 import com.greenlink.shopcore.domain.ledger.model.LedgerEntry;
 import com.greenlink.shopcore.domain.ledger.port.ShopLedgerRepository;
+import com.greenlink.shopcore.domain.order.model.OrderChannel;
 import com.greenlink.shopcore.domain.order.model.ShopOrder;
 import com.greenlink.shopcore.domain.order.port.ShopOrderRepository;
 import com.greenlink.shopcore.global.exception.ShopBusinessException;
@@ -164,8 +171,10 @@ public class ShopDepositService implements ShopDepositUseCase {
         long sale = ledgerRepository.totalsOf(orderId).sale();
         long allocated = depositRepository.allocatedByOrder(List.of(orderId)).getOrDefault(orderId, 0L);
         OrderReceivable receivable = new OrderReceivable(orderId, sale, allocated);
-        return new OrderDepositView(orderId, receivable, receivable.status(order.getIntake().channel()),
-            depositRepository.allocationsOfOrder(orderId));
+        ReceivableStatus status = receivable.status(order.getIntake().channel());
+        long prepaid = order.getCustomerId() == null || status == ReceivableStatus.PG ? 0
+            : depositRepository.prepaidOf(brandId, order.getCustomerId());
+        return new OrderDepositView(orderId, receivable, status, depositRepository.allocationsOfOrder(orderId), prepaid);
     }
 
     @Override
@@ -189,23 +198,84 @@ public class ShopDepositService implements ShopDepositUseCase {
             pending.add(new Pending(d.getReceivedOn(), 1, d.getReceivedOn().atStartOfDay(),
                 CustomerStatementView.LineType.DEPOSIT, d.getId(), d.getMethod().name(), d.getDepositorName(), -d.getAmount()));
         }
-        // 같은 날이면 매출을 먼저 — 당일 주문·당일 입금이 잠깐 음수 잔액으로 보이지 않게
+        for (ShopDeposit d : deposits) {
+            for (DepositRefund r : d.getRefunds()) {
+                if (r.isActive()) {
+                    pending.add(new Pending(r.refundedOn(), 2, r.refundedOn().atStartOfDay(),
+                        CustomerStatementView.LineType.REFUND, d.getId(), r.method().name(), r.reason(), r.amount()));
+                }
+            }
+        }
+        // 같은 날이면 매출 → 입금 → 환불 순 — 당일 주문·당일 입금이 잠깐 음수 잔액으로 보이지 않게
         pending.sort(Comparator.comparing(Pending::day).thenComparingInt(Pending::typeOrder)
             .thenComparing(Pending::at).thenComparing(Pending::refId));
         long balance = 0;
         long saleTotal = 0;
         long depositTotal = 0;
+        long refundTotal = 0;
         List<CustomerStatementView.Line> lines = new ArrayList<>();
         for (Pending p : pending) {
             balance += p.amount();
-            if (p.type() == CustomerStatementView.LineType.SALE) {
-                saleTotal += p.amount();
-            } else {
-                depositTotal -= p.amount();
+            switch (p.type()) {
+                case SALE -> saleTotal += p.amount();
+                case DEPOSIT -> depositTotal -= p.amount();
+                case REFUND -> refundTotal += p.amount();
             }
             lines.add(new CustomerStatementView.Line(p.at(), p.type(), p.refId(), p.label(), p.note(), p.amount(), balance));
         }
-        return new CustomerStatementView(customerId, customer.getName(), saleTotal, depositTotal, balance, lines);
+        return new CustomerStatementView(customerId, customer.getName(), saleTotal, depositTotal, refundTotal, balance,
+            depositRepository.prepaidOf(brandId, customerId), lines);
+    }
+
+    @Override
+    public DepositView refund(ManagementActor actor, Long brandId, Long depositId, RefundCommand command) {
+        requireAccess(actor, brandId);
+        if (command == null) {
+            throw new ShopBusinessException(ShopErrorCode.DEPOSIT_REFUND_INVALID);
+        }
+        return view(brandId, writer.refund(brandId, depositId, command, adminName(actor.adminId()), LocalDateTime.now(clock)));
+    }
+
+    @Override
+    public DepositView cancelRefund(ManagementActor actor, Long brandId, Long depositId, Long refundId, String reason) {
+        requireAccess(actor, brandId);
+        return view(brandId, writer.cancelRefund(brandId, depositId, refundId, reason, LocalDateTime.now(clock)));
+    }
+
+    @Override
+    public DepositView assignCustomer(ManagementActor actor, Long brandId, Long depositId, Long customerId) {
+        requireAccess(actor, brandId);
+        if (customerId == null) {
+            throw new ShopBusinessException(ShopErrorCode.CUSTOMER_NOT_FOUND);
+        }
+        findCustomer(brandId, customerId);
+        return view(brandId, writer.assignCustomer(brandId, depositId, customerId));
+    }
+
+    @Override
+    public long usePrepaid(ManagementActor actor, Long brandId, Long orderId, Long amount) {
+        requireAccess(actor, brandId);
+        ShopOrder order = orderRepository.findByIdAndBrandId(orderId, brandId)
+            .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.ORDER_MANAGE_NOT_FOUND));
+        if (order.getIntake().channel() == OrderChannel.AI_FLOWER) {
+            throw new ShopBusinessException(ShopErrorCode.DEPOSIT_ORDER_PG);
+        }
+        if (order.getCustomerId() == null) {
+            throw new ShopBusinessException(ShopErrorCode.DEPOSIT_ORDER_NO_CUSTOMER);
+        }
+        return writer.usePrepaid(brandId, orderId, order.getCustomerId(), amount, LocalDateTime.now(clock));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PrepaidListView prepaid(ManagementActor actor, Long brandId, int page, int size) {
+        requireAccess(actor, brandId);
+        PrepaidPage result = depositRepository.findPrepaid(brandId, Math.max(page, 0), safeSize(size));
+        Map<Long, String> names = customerNames(brandId,
+            result.items().stream().map(PrepaidBalance::customerId).collect(Collectors.toSet()));
+        return new PrepaidListView(result.items().stream()
+            .map(b -> new PrepaidListView.Row(b.customerId(), names.get(b.customerId()), b.balance())).toList(),
+            result.totalCount(), result.totalBalance());
     }
 
     private DepositView view(Long brandId, ShopDeposit deposit) {

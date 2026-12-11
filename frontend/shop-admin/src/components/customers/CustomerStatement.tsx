@@ -12,7 +12,7 @@ const REASON_LABEL: Record<string, string> = {
 }
 
 /**
- * 고객 상세의 거래 장부(#1113) — 날짜순 매출(+)·입금(−)과 남은 잔액. 잔액이 음수면 선수금.
+ * 고객 상세의 거래 장부(#1113) — 날짜순 매출(+)·입금(−)·환불(+, #1119)과 남은 잔액, 선수금(정상 입금 미배분 합).
  * AI flower(PG) 주문은 빠진다. 입금·미수 메뉴 권한이 없으면 아무것도 보이지 않는다.
  */
 export function CustomerStatement({ brandId, customerId }: { brandId: number; customerId: number }) {
@@ -35,12 +35,14 @@ export function CustomerStatement({ brandId, customerId }: { brandId: number; cu
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
         <p className="text-sm font-medium">거래 장부</p>
         <p className="text-xs text-gray-600">
-          매출 {won(s.saleTotal)} · 입금 {won(s.depositTotal)} ·{' '}
+          매출 {won(s.saleTotal)} · 입금 {won(s.depositTotal)}
+          {s.refundTotal > 0 && <> · 환불 {won(s.refundTotal)}</>} ·{' '}
           {s.balance >= 0 ? (
             <>미수 <b className={s.balance > 0 ? 'text-red-600' : ''}>{won(s.balance)}</b></>
           ) : (
-            <>선수금 <b className="text-purple-700">{won(-s.balance)}</b></>
+            <>받은 돈이 {won(-s.balance)} 많음</>
           )}
+          {s.prepaidBalance > 0 && <> · 선수금 <b className="text-purple-700">{won(s.prepaidBalance)}</b></>}
         </p>
       </div>
       {s.lines.length === 0 ? (
@@ -63,7 +65,7 @@ export function CustomerStatement({ brandId, customerId }: { brandId: number; cu
                   <td className="px-2 py-1.5">
                     {l.type === 'SALE'
                       ? `${l.label} ${REASON_LABEL[l.note ?? ''] ?? l.note ?? ''}`
-                      : `입금 · ${DEPOSIT_METHOD_LABEL[l.label as DepositMethod] ?? l.label}${l.note ? ` · ${l.note}` : ''}`}
+                      : `${l.type === 'REFUND' ? '환불' : '입금'} · ${DEPOSIT_METHOD_LABEL[l.label as DepositMethod] ?? l.label}${l.note ? ` · ${l.note}` : ''}`}
                   </td>
                   <td className={`px-2 py-1.5 text-right whitespace-nowrap ${l.type === 'DEPOSIT' ? 'text-blue-600' : ''}`}>{signedWon(l.amount)}</td>
                   <td className="px-2 py-1.5 text-right whitespace-nowrap">{signedWon(l.balance)}</td>

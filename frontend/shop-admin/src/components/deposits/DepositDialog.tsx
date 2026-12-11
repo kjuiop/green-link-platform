@@ -1,13 +1,10 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
+import { CustomerPicker } from '@/components/customers/CustomerPicker'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { fetchCustomers } from '@/lib/api/customerApi'
 import { registerDeposit } from '@/lib/api/depositApi'
-import { formatPhone } from '@/lib/phone'
-import type { AdminCustomerRow } from '@/types/customer'
 import { DEPOSIT_AMOUNT_MAX, DEPOSIT_METHOD_LABEL, type Deposit, type DepositMethod } from '@/types/deposit'
 import { AllocationEditor, autoFill, toInputs, type AllocationTarget } from './AllocationEditor'
 import { amountOf, errorMessage, today, won } from './depositFormat'
@@ -31,8 +28,6 @@ interface Props {
 export function DepositDialog({ brandId, fixedOrder, initialCustomer = null, label = '입금 등록', onSaved }: Props) {
   const [open, setOpen] = useState(false)
   const [customer, setCustomer] = useState<{ id: number; name: string } | null>(initialCustomer)
-  const [keyword, setKeyword] = useState('')
-  const [found, setFound] = useState<AdminCustomerRow[] | null>(null)
   const [receivedOn, setReceivedOn] = useState(today)
   const [method, setMethod] = useState<DepositMethod>('TRANSFER')
   const [amount, setAmount] = useState('')
@@ -44,8 +39,6 @@ export function DepositDialog({ brandId, fixedOrder, initialCustomer = null, lab
 
   function start() {
     setCustomer(initialCustomer)
-    setKeyword('')
-    setFound(null)
     setReceivedOn(today())
     setMethod('TRANSFER')
     const first = fixedOrder ? String(fixedOrder.outstanding) : ''
@@ -56,18 +49,6 @@ export function DepositDialog({ brandId, fixedOrder, initialCustomer = null, lab
     setError('')
     setOpen(true)
   }
-
-  // 고객 검색(입력 멈추고 0.3초 뒤)
-  useEffect(() => {
-    if (!open || fixedOrder || keyword.trim().length === 0) return
-    let cancelled = false
-    const timer = setTimeout(() => {
-      fetchCustomers(brandId, { type: 'ALL', segment: 'ALL', keyword, page: 0, size: 8 })
-        .then((r) => { if (!cancelled) setFound(r.items) })
-        .catch(() => { if (!cancelled) setFound([]) })
-    }, 300)
-    return () => { cancelled = true; clearTimeout(timer) }
-  }, [brandId, keyword, open, fixedOrder])
 
   const value = amountOf(amount)
   const allocated = Object.values(values).reduce((s, v) => s + amountOf(v), 0)
@@ -120,34 +101,15 @@ export function DepositDialog({ brandId, fixedOrder, initialCustomer = null, lab
                       </button>
                     </div>
                   ) : (
-                    <>
-                      <Input
-                        aria-label="고객 검색"
-                        placeholder="이름·휴대폰·상호로 검색"
-                        value={keyword}
-                        onChange={(e) => { setKeyword(e.target.value); if (!e.target.value.trim()) setFound(null) }}
-                      />
-                      {found && keyword.trim() && (
-                        <ul className="max-h-40 divide-y overflow-y-auto rounded-md border border-gray-200">
-                          {found.length === 0 && <li className="px-3 py-2 text-xs text-gray-500">찾는 고객이 없어요.</li>}
-                          {found.map((c) => (
-                            <li key={c.id}>
-                              <button
-                                type="button"
-                                className="w-full px-3 py-2 text-left text-sm hover:bg-gray-50"
-                                onClick={() => {
-                                  setCustomer({ id: c.id, name: c.name })
-                                  setValues({})
-                                  if (!depositorName.trim()) setDepositorName(c.name)
-                                }}
-                              >
-                                {c.name} <span className="text-xs text-gray-500">{formatPhone(c.phone)}</span>
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </>
+                    <CustomerPicker
+                      brandId={brandId}
+                      label="고객 검색"
+                      onPick={(c) => {
+                        setCustomer(c)
+                        setValues({})
+                        if (!depositorName.trim()) setDepositorName(c.name)
+                      }}
+                    />
                   )}
                 </div>
               )}

@@ -34,6 +34,20 @@ export interface DepositAllocation {
   active: boolean
 }
 
+export interface DepositRefund {
+  id: number
+  refundedOn: string
+  method: DepositMethod
+  amount: number
+  reason: string
+  createdByName: string | null
+  createdAt: string
+  cancelledAt: string | null
+  cancelReason: string | null
+  /** 입금 정상이고 환불 취소 안 됨 */
+  active: boolean
+}
+
 export interface Deposit {
   id: number
   customerId: number | null
@@ -43,6 +57,8 @@ export interface Deposit {
   method: DepositMethod
   amount: number
   allocatedAmount: number
+  refundedAmount: number
+  /** 입금액 − 유효 배분 − 유효 환불. 고객이 있으면 그 고객 선수금 */
   unallocatedAmount: number
   depositorName: string | null
   memo: string | null
@@ -52,6 +68,7 @@ export interface Deposit {
   cancelledAt: string | null
   createdAt: string
   allocations: DepositAllocation[]
+  refunds: DepositRefund[]
 }
 
 export interface DepositList {
@@ -98,15 +115,17 @@ export interface OrderDeposit {
   outstanding: number
   status: ReceivableStatus
   allocations: OrderAllocationItem[]
+  /** 주문 고객의 선수금(고객 없음·PG 면 0) */
+  prepaidBalance: number
 }
 
 export interface StatementLine {
   at: string
-  type: 'SALE' | 'DEPOSIT'
+  type: 'SALE' | 'DEPOSIT' | 'REFUND'
   refId: number
-  /** SALE: 주문번호, DEPOSIT: 수단 */
+  /** SALE: 주문번호, DEPOSIT·REFUND: 수단 */
   label: string
-  /** SALE: 장부 사유, DEPOSIT: 입금자 */
+  /** SALE: 장부 사유, DEPOSIT: 입금자, REFUND: 환불 사유 */
   note: string | null
   amount: number
   balance: number
@@ -117,8 +136,11 @@ export interface CustomerStatement {
   customerName: string | null
   saleTotal: number
   depositTotal: number
-  /** 음수면 받을 돈보다 많이 받음(선수금) */
+  refundTotal: number
+  /** 음수면 받을 돈보다 많이 받음 */
   balance: number
+  /** 정상 입금 미배분 합(선수금) */
+  prepaidBalance: number
   lines: StatementLine[]
 }
 
@@ -135,4 +157,23 @@ export interface DepositInput {
   depositorName: string
   memo: string
   allocations: AllocationInput[]
+}
+
+export interface PrepaidRow {
+  customerId: number
+  customerName: string | null
+  balance: number
+}
+
+export interface PrepaidList {
+  items: PrepaidRow[]
+  totalCount: number
+  totalBalance: number
+}
+
+export interface RefundInput {
+  refundedOn: string
+  method: DepositMethod
+  amount: number
+  reason: string
 }

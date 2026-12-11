@@ -1002,7 +1002,7 @@ class ShopSecurityRulesTest {
             200000, "홍길동", null, 5L, "직원", com.greenlink.shopcore.domain.deposit.model.DepositStatus.ACTIVE, null, null,
             java.time.LocalDateTime.of(2026, 12, 11, 9, 0),
             List.of(new com.greenlink.shopcore.domain.deposit.model.DepositAllocation(21L, 9L, 5L, 150000,
-                java.time.LocalDateTime.of(2026, 12, 11, 9, 0), null)));
+                java.time.LocalDateTime.of(2026, 12, 11, 9, 0), null)), List.of());
         var view = new com.greenlink.shopcore.application.deposit.dto.DepositView(deposit, "홍길동",
             List.of(new com.greenlink.shopcore.application.deposit.dto.DepositView.Allocation(
                 deposit.getAllocations().getFirst(), "S-20261211-AAA111")));
@@ -1010,7 +1010,7 @@ class ShopSecurityRulesTest {
         when(depositUseCase.order(any(), eq(1L), eq(5L))).thenReturn(
             new com.greenlink.shopcore.application.deposit.dto.OrderDepositView(5L,
                 new com.greenlink.shopcore.domain.deposit.model.OrderReceivable(5L, 200000, 150000),
-                com.greenlink.shopcore.domain.deposit.model.ReceivableStatus.PARTIAL, List.of()));
+                com.greenlink.shopcore.domain.deposit.model.ReceivableStatus.PARTIAL, List.of(), 120000));
 
         String body = "{\"customerId\":3,\"receivedOn\":\"2026-12-11\",\"method\":\"TRANSFER\",\"amount\":200000,"
             + "\"depositorName\":\"홍길동\",\"allocations\":[{\"orderId\":5,\"amount\":150000}]}";
@@ -1037,7 +1037,29 @@ class ShopSecurityRulesTest {
         mvc.perform(get("/api/brands/1/deposits/orders/5").header("Authorization", partnerAdmin()))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.outstanding").value(50000))
-            .andExpect(jsonPath("$.status").value("PARTIAL"));
+            .andExpect(jsonPath("$.status").value("PARTIAL"))
+            .andExpect(jsonPath("$.prepaidBalance").value(120000));
+
+        // 선수금 사용(#1119): 요청 금액을 넘기고, 사용 뒤 주문 입금 상태를 다시 읽어 돌려준다
+        mvc.perform(post("/api/brands/1/deposits/orders/5/use-prepaid").contentType("application/json").content("{}"))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/brands/1/deposits/orders/5/use-prepaid").header("Authorization", partnerAdmin())
+                .contentType("application/json").content("{\"amount\":30000}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.orderId").value(5));
+        org.mockito.Mockito.verify(depositUseCase).usePrepaid(any(), eq(1L), eq(5L), eq(30000L));
+
+        // 환불 기록 요청 변환
+        when(depositUseCase.refund(any(), eq(1L), eq(9L), any())).thenReturn(view);
+        mvc.perform(post("/api/brands/1/deposits/9/refunds").header("Authorization", partnerAdmin())
+                .contentType("application/json")
+                .content("{\"refundedOn\":\"2026-12-11\",\"method\":\"TRANSFER\",\"amount\":5000,\"reason\":\"과입금\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.refundedAmount").value(0));
+        var refund = org.mockito.ArgumentCaptor.forClass(com.greenlink.shopcore.application.deposit.dto.RefundCommand.class);
+        org.mockito.Mockito.verify(depositUseCase).refund(any(), eq(1L), eq(9L), refund.capture());
+        org.assertj.core.api.Assertions.assertThat(refund.getValue().amount()).isEqualTo(5000);
+        org.assertj.core.api.Assertions.assertThat(refund.getValue().reason()).isEqualTo("과입금");
         mvc.perform(get("/api/brands/1/deposits?month=2026-13").header("Authorization", partnerAdmin()))
             .andExpect(status().isBadRequest());
     }
