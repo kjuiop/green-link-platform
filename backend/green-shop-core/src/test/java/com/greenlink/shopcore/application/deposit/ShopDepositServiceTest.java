@@ -295,6 +295,41 @@ class ShopDepositServiceTest {
         assertThat(pg.status()).isEqualTo(ReceivableStatus.PG);
     }
 
+    private static ShopDeposit listed(long id, Long customerId, long amount) {
+        return ShopDeposit.restore(id, 1L, 7L, customerId, TODAY, DepositMethod.CASH, amount, null, null, 10L, null,
+            DepositStatus.ACTIVE, null, null, NOW, List.of());
+    }
+
+    @Test
+    void 입금_목록은_고객_미지정_입금만_있어도_보인다() {
+        given(depositRepository.findByReceivedOn(1L, TODAY.withDayOfMonth(1), TODAY.withDayOfMonth(1).plusMonths(1), 0, 50))
+            .willReturn(new com.greenlink.shopcore.domain.deposit.model.ShopDepositPage(List.of(listed(9L, null, 70000)), 1, 70000));
+
+        var list = service.monthly(PARTNER, 1L, java.time.YearMonth.from(TODAY), 0, 50);
+
+        assertThat(list.items()).singleElement().satisfies(v -> {
+            assertThat(v.customerName()).isNull();
+            assertThat(v.deposit().getAmount()).isEqualTo(70000);
+        });
+        assertThat(list.totalAmount()).isEqualTo(70000);
+        verify(customerRepository, never()).findAllByBrandIdAndIdIn(any(), any());
+    }
+
+    @Test
+    void 입금_목록은_고객_있음_없음이_섞여도_이름을_붙인다() {
+        given(depositRepository.findByReceivedOn(1L, TODAY.withDayOfMonth(1), TODAY.withDayOfMonth(1).plusMonths(1), 0, 50))
+            .willReturn(new com.greenlink.shopcore.domain.deposit.model.ShopDepositPage(
+                List.of(listed(9L, 3L, 50000), listed(10L, null, 20000)), 2, 70000));
+        ShopCustomer customer = mock(ShopCustomer.class);
+        given(customer.getId()).willReturn(3L);
+        given(customer.getName()).willReturn("홍길동");
+        given(customerRepository.findAllByBrandIdAndIdIn(1L, java.util.Set.of(3L))).willReturn(List.of(customer));
+
+        var list = service.monthly(PARTNER, 1L, java.time.YearMonth.from(TODAY), 0, 50);
+
+        assertThat(list.items()).extracting(DepositView::customerName).containsExactly("홍길동", null);
+    }
+
     @Test
     void 거래_장부는_날짜순_매출_더하기_입금_빼기로_잔액을_쌓는다() {
         ShopCustomer customer = mock(ShopCustomer.class);
