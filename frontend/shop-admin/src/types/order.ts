@@ -423,3 +423,12 @@ export interface DuplicateCandidate {
   totalAmount: number
   matched: DuplicateField[]
 }
+
+/** 온우림 배송완료 사진(#1123). type: STORE(매장)·SITE(현장), sentToCustomer: 수주사가 고객 발송용으로 고른 사진 */
+export interface DeliveryPhoto {
+  id: number
+  url: string
+  type: 'STORE' | 'SITE' | string
+  sentToCustomer: boolean
+  uploadedAt: string | null
+}

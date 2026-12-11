@@ -21,6 +21,12 @@ public interface OnurimOrderGateway {
         }
     }
 
+    /** 온우림 주문의 배송완료 사진(#1123, 올린 순서). 연결된 주문이 없으면(404) 빈 목록, 그 외 실패는 {@link OnurimOrderException}. */
+    java.util.List<DeliveryPhoto> photos(String externalRef);
+
+    /** type: STORE(매장)·SITE(현장). uploadedAt 은 읽지 못하면 null. */
+    record DeliveryPhoto(Long id, String url, String type, boolean sentToCustomer, java.time.LocalDateTime uploadedAt) {}
+
     /** 거절된 주문을 다시 발주할 수 있는 수주사(#1072). totalAmount = 발주사가 내는 금액(수수료 포함), difference = 지금 대비. */
     java.util.List<VendorCandidate> vendorCandidates(String externalRef, String sido, String sigungu);
 

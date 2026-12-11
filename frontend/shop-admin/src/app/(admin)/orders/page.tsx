@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/table'
 import { fetchBrands } from '@/lib/api/brandApi'
 import { ReassignVendor } from '@/components/orders/ReassignVendor'
+import { DeliveryPhotos } from '@/components/orders/DeliveryPhotos'
 import { DispatchDialog } from '@/components/orders/DispatchDialog'
 import { OrderDepositSection } from '@/components/orders/OrderDepositSection'
 import { OrderLedgerLine } from '@/components/orders/OrderLedgerLine'
@@ -584,6 +585,13 @@ function OrdersView() {
                             brandId={brandId}
                             orderId={detail.id}
                             onDone={(next) => { setDetail(next); setReloadKey((k) => k + 1) }}
+                          />
+                        )}
+                        {brandId !== null && (
+                          <DeliveryPhotos
+                            brandId={brandId}
+                            orderId={detail.id}
+                            refreshKey={`${detail.onurimStatus ?? ''}-${detail.onurimCheckedAt ?? ''}`}
                           />
                         )}
                         <p className="mt-1 text-xs text-gray-400">
