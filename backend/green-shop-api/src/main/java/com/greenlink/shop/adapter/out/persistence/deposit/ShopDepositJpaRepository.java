@@ -42,6 +42,36 @@ interface ShopDepositJpaRepository extends JpaRepository<ShopDepositJpaEntity, L
 
     List<ShopDepositJpaEntity> findByBrandIdAndCustomerIdOrderByReceivedOnAscIdAsc(Long brandId, Long customerId);
 
+    /** 정상 입금별 미배분(입금액 − 유효 배분 − 유효 환불), 고객 있는 것만(#1119) */
+    String UNALLOCATED = "select d.id as deposit_id, d.customer_id as customer_id,"
+        + " d.amount - coalesce(a.alloc, 0) - coalesce(r.refund, 0) as unallocated"
+        + " from shop_deposits d"
+        + " left join (select deposit_id, sum(amount) as alloc from shop_deposit_allocations"
+        + "       where released_at is null group by deposit_id) a on a.deposit_id = d.id"
+        + " left join (select deposit_id, sum(amount) as refund from shop_deposit_refunds"
+        + "       where cancelled_at is null group by deposit_id) r on r.deposit_id = d.id"
+        + " where d.brand_id = :brandId and d.status = 'ACTIVE' and d.customer_id is not null";
+
+    /** [customer_id, 선수금] 잔액 큰 순 */
+    @Query(value = "select u.customer_id, sum(u.unallocated) as balance from (" + UNALLOCATED + ") u"
+        + " where u.unallocated > 0 group by u.customer_id order by balance desc, u.customer_id asc"
+        + " limit :limit offset :offset", nativeQuery = true)
+    List<Object[]> findPrepaid(@Param("brandId") Long brandId, @Param("limit") int limit, @Param("offset") long offset);
+
+    /** [고객 수, 선수금 합] */
+    @Query(value = "select count(distinct u.customer_id), coalesce(sum(u.unallocated), 0) from (" + UNALLOCATED + ") u"
+        + " where u.unallocated > 0", nativeQuery = true)
+    List<Object[]> sumPrepaid(@Param("brandId") Long brandId);
+
+    @Query(value = "select coalesce(sum(u.unallocated), 0) from (" + UNALLOCATED + ") u"
+        + " where u.unallocated > 0 and u.customer_id = :customerId", nativeQuery = true)
+    long prepaidOf(@Param("brandId") Long brandId, @Param("customerId") Long customerId);
+
+    /** 고객의 정상 입금 id 를 잠그며 고른다(id 순). 미배분 여부는 잠근 뒤 도메인에서 거른다 */
+    @Query(value = "select d.id from shop_deposits d where d.brand_id = :brandId and d.customer_id = :customerId"
+        + " and d.status = 'ACTIVE' order by d.id for update", nativeQuery = true)
+    List<Long> lockActiveIdsOfCustomer(@Param("brandId") Long brandId, @Param("customerId") Long customerId);
+
     /** 미수 주문: 장부 매출 누적 − 유효 배분 > 0, AI flower 제외. customerId 0 = 전체(null 바인딩 타입 추론에 기대지 않게) */
     String RECEIVABLES = "select o.id as order_id, o.created_at as created_at, s.sale as sale,"
         + " coalesce(a.alloc, 0) as alloc"

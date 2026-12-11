@@ -4,8 +4,10 @@ import com.greenlink.shopcore.application.audit.dto.AuditEntry;
 import com.greenlink.shopcore.application.audit.service.AuditRecorder;
 import com.greenlink.shopcore.application.deposit.dto.AllocationLine;
 import com.greenlink.shopcore.application.deposit.dto.DepositCommand;
+import com.greenlink.shopcore.application.deposit.dto.RefundCommand;
 import com.greenlink.shopcore.domain.audit.model.AuditAction;
 import com.greenlink.shopcore.domain.deposit.model.DepositAllocation;
+import com.greenlink.shopcore.domain.deposit.model.DepositRefund;
 import com.greenlink.shopcore.domain.deposit.model.ShopDeposit;
 import com.greenlink.shopcore.domain.deposit.port.ShopDepositRepository;
 import com.greenlink.shopcore.domain.ledger.model.OrderLedger;
@@ -91,6 +93,96 @@ public class ShopDepositWriter {
         return saved;
     }
 
+    @Transactional
+    public ShopDeposit refund(Long brandId, Long depositId, RefundCommand cmd, String adminName, LocalDateTime now) {
+        ShopDeposit deposit = lockDeposit(brandId, depositId);
+        DepositRefund refund = deposit.refund(cmd.refundedOn(), cmd.method(), cmd.amount(), cmd.reason(), adminName, now);
+        ShopDeposit saved = depositRepository.save(deposit);
+        audit.record(AuditEntry.of(AuditAction.DEPOSIT_REFUND, saved.getCompanyId(), brandId, "DEPOSIT", depositId,
+            refund.refundedOn() + " · " + refund.amount() + "원 · " + refund.reason()));
+        return saved;
+    }
+
+    @Transactional
+    public ShopDeposit cancelRefund(Long brandId, Long depositId, Long refundId, String reason, LocalDateTime now) {
+        ShopDeposit deposit = lockDeposit(brandId, depositId);
+        DepositRefund cancelled = deposit.cancelRefund(refundId, reason, now);
+        ShopDeposit saved = depositRepository.save(deposit);
+        audit.record(AuditEntry.of(AuditAction.DEPOSIT_REFUND_CANCEL, saved.getCompanyId(), brandId, "DEPOSIT", depositId,
+            cancelled.amount() + "원 · " + cancelled.cancelReason()));
+        return saved;
+    }
+
+    /** 고객이 이 브랜드 고객인지는 호출한 서비스가 트랜잭션 밖에서 확인한다 */
+    @Transactional
+    public ShopDeposit assignCustomer(Long brandId, Long depositId, Long customerId) {
+        ShopDeposit deposit = lockDeposit(brandId, depositId);
+        deposit.assignCustomer(customerId);
+        ShopDeposit saved = depositRepository.save(deposit);
+        audit.record(AuditEntry.of(AuditAction.DEPOSIT_CUSTOMER_ASSIGN, saved.getCompanyId(), brandId, "DEPOSIT",
+            depositId, "고객 " + customerId));
+        return saved;
+    }
+
+    /**
+     * 선수금 사용(#1119): 그 고객의 미배분 입금을 id 순으로 잠그고 → 주문을 잠근 뒤(추가 배분과 같은 순서) 오래된 입금부터 배분.
+     * 새 입금은 만들지 않는다 — 선수금 사용은 신규 현금입금이 아니다(T-016). requested 가 없으면 min(미수, 선수금).
+     */
+    @Transactional
+    public long usePrepaid(Long brandId, Long orderId, Long customerId, Long requested, LocalDateTime now) {
+        List<ShopDeposit> deposits = depositRepository.lockPrepaidDeposits(brandId, customerId);
+        ShopOrder order = lockOrder(brandId, orderId);
+        if (!customerId.equals(order.getCustomerId())) {
+            throw new ShopBusinessException(ShopErrorCode.DEPOSIT_ORDER_NO_CUSTOMER);
+        }
+        long prepaid = deposits.stream().mapToLong(ShopDeposit::unallocatedAmount).sum();
+        if (prepaid <= 0) {
+            throw new ShopBusinessException(ShopErrorCode.DEPOSIT_NO_PREPAID);
+        }
+        long outstanding = ledgerRepository.totalsOf(orderId).sale()
+            - depositRepository.allocatedByOrder(List.of(orderId)).getOrDefault(orderId, 0L);
+        if (outstanding <= 0) {
+            throw new ShopBusinessException(ShopErrorCode.DEPOSIT_EXCEEDS_RECEIVABLE);
+        }
+        long use;
+        if (requested == null) {
+            use = Math.min(outstanding, prepaid);
+        } else if (requested <= 0) {
+            throw new ShopBusinessException(ShopErrorCode.DEPOSIT_ALLOCATION_INVALID);
+        } else if (requested > outstanding) {
+            throw new ShopBusinessException(ShopErrorCode.DEPOSIT_EXCEEDS_RECEIVABLE);
+        } else if (requested > prepaid) {
+            throw new ShopBusinessException(ShopErrorCode.DEPOSIT_EXCEEDS_AMOUNT);
+        } else {
+            use = requested;
+        }
+        long left = use;
+        int used = 0;
+        for (ShopDeposit d : deposits) {
+            if (left == 0) {
+                break;
+            }
+            long take = Math.min(left, d.unallocatedAmount());
+            d.allocate(orderId, take, now);
+            depositRepository.save(d);
+            left -= take;
+            used++;
+        }
+        audit.record(AuditEntry.of(AuditAction.DEPOSIT_PREPAID_USE, order.getCompanyId(), brandId, "ORDER", orderId,
+            order.getOrderNo() + " · " + use + "원 · 입금 " + used + "건"));
+        return use;
+    }
+
+    private ShopOrder lockOrder(Long brandId, Long orderId) {
+        ShopOrder order = orderRepository.findByIdForUpdate(orderId)
+            .filter(o -> brandId.equals(o.getBrandId()))
+            .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.ORDER_MANAGE_NOT_FOUND));
+        if (order.getIntake().channel() == OrderChannel.AI_FLOWER) {
+            throw new ShopBusinessException(ShopErrorCode.DEPOSIT_ORDER_PG);
+        }
+        return order;
+    }
+
     private ShopDeposit lockDeposit(Long brandId, Long depositId) {
         return depositRepository.findByIdForUpdate(depositId)
             .filter(d -> brandId.equals(d.getBrandId()))
@@ -112,12 +204,7 @@ public class ShopDepositWriter {
         }
         List<Long> ids = merged.keySet().stream().sorted().toList();
         for (Long id : ids) {
-            ShopOrder order = orderRepository.findByIdForUpdate(id)
-                .filter(o -> brandId.equals(o.getBrandId()))
-                .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.ORDER_MANAGE_NOT_FOUND));
-            if (order.getIntake().channel() == OrderChannel.AI_FLOWER) {
-                throw new ShopBusinessException(ShopErrorCode.DEPOSIT_ORDER_PG);
-            }
+            lockOrder(brandId, id);
         }
         Map<Long, OrderLedger.Totals> totals = ledgerRepository.totalsOf(ids);
         Map<Long, Long> allocated = depositRepository.allocatedByOrder(ids);

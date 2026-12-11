@@ -1,6 +1,7 @@
 package com.greenlink.shopcore.domain.deposit.port;
 
 import com.greenlink.shopcore.domain.deposit.model.OrderAllocation;
+import com.greenlink.shopcore.domain.deposit.model.PrepaidPage;
 import com.greenlink.shopcore.domain.deposit.model.ReceivablePage;
 import com.greenlink.shopcore.domain.deposit.model.ShopDeposit;
 import com.greenlink.shopcore.domain.deposit.model.ShopDepositPage;
@@ -38,4 +39,16 @@ public interface ShopDepositRepository {
 
     /** 고객의 입금 전부(취소 포함) 입금일 순 */
     List<ShopDeposit> findByCustomer(Long brandId, Long customerId);
+
+    /** 고객별 선수금(정상 입금 미배분 합 > 0), 잔액 큰 순(#1119). 고객 미지정 입금은 빠진다 */
+    PrepaidPage findPrepaid(Long brandId, int page, int size);
+
+    /** 한 고객의 선수금(없으면 0) */
+    long prepaidOf(Long brandId, Long customerId);
+
+    /**
+     * 그 고객의 미배분이 남은 정상 입금을 id 순으로 잠가 돌려준다(SELECT … FOR UPDATE) — 선수금 사용 때 오래된 입금부터.
+     * 잠금과 조회가 한 문장이라 잠그기 전 일반 조회로 스냅숏이 잡히지 않는다.
+     */
+    List<ShopDeposit> lockPrepaidDeposits(Long brandId, Long customerId);
 }

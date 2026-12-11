@@ -82,6 +82,11 @@ public class ShopDepositJpaEntity {
     @BatchSize(size = 100)
     private List<ShopDepositAllocationJpaEntity> allocations = new ArrayList<>();
 
+    @OneToMany(mappedBy = "deposit", cascade = CascadeType.ALL)
+    @OrderBy("id asc")
+    @BatchSize(size = 100)
+    private List<ShopDepositRefundJpaEntity> refunds = new ArrayList<>();
+
     protected ShopDepositJpaEntity() {}
 
     static ShopDepositJpaEntity from(ShopDeposit d) {
@@ -102,11 +107,15 @@ public class ShopDepositJpaEntity {
     }
 
     /**
-     * 바뀔 수 있는 것만 반영: 상태·취소 정보, 새 배분(id 없음) 추가, 기존 배분의 해제 시각.
+     * 바뀔 수 있는 것만 반영: 상태·취소 정보, 고객(미지정 → 지정, #1119), 새 배분·환불(id 없음) 추가,
+     * 기존 배분의 해제 시각, 기존 환불의 취소 정보.
      * 금액·입금일 등은 등록 뒤 바꾸지 않는다(틀리면 취소 후 다시 등록).
      */
     void apply(ShopDeposit d) {
         status = d.getStatus();
+        if (customerId == null) {
+            customerId = d.getCustomerId();
+        }
         cancelReason = d.getCancelReason();
         cancelledAt = d.getCancelledAt();
         for (var a : d.getAllocations()) {
@@ -117,12 +126,21 @@ public class ShopDepositJpaEntity {
                     .ifPresent(e -> e.release(a.releasedAt()));
             }
         }
+        for (var r : d.getRefunds()) {
+            if (r.id() == null) {
+                refunds.add(ShopDepositRefundJpaEntity.of(this, r));
+            } else {
+                refunds.stream().filter(e -> r.id().equals(e.getId())).findFirst()
+                    .ifPresent(e -> e.cancel(r.cancelledAt(), r.cancelReason()));
+            }
+        }
     }
 
     ShopDeposit toDomain() {
         return ShopDeposit.restore(id, brandId, companyId, customerId, receivedOn, method, amount, depositorName, memo,
             createdByAdminId, createdByName, status, cancelReason, cancelledAt, createdAt,
-            allocations.stream().map(ShopDepositAllocationJpaEntity::toDomain).toList());
+            allocations.stream().map(ShopDepositAllocationJpaEntity::toDomain).toList(),
+            refunds.stream().map(ShopDepositRefundJpaEntity::toDomain).toList());
     }
 
     Long getId() { return id; }

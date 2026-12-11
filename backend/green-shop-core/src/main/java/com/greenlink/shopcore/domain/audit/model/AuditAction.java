@@ -43,7 +43,11 @@ public enum AuditAction {
     DEPOSIT_CREATE("입금 등록"),
     DEPOSIT_ALLOCATE("입금 배분"),
     DEPOSIT_RELEASE("입금 배분 해제"),
-    DEPOSIT_CANCEL("입금 취소");
+    DEPOSIT_CANCEL("입금 취소"),
+    DEPOSIT_REFUND("입금 환불 기록"),
+    DEPOSIT_REFUND_CANCEL("입금 환불 취소"),
+    DEPOSIT_CUSTOMER_ASSIGN("입금 고객 지정"),
+    DEPOSIT_PREPAID_USE("선수금 사용");
 
     private final String label;
 

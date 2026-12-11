@@ -11,6 +11,7 @@ import java.util.List;
 /**
  * 입금(#1113). 들어온 돈 한 건 — 여러 주문에 나눠 배분한다. 배분 합은 입금액을 넘지 않고, 남은 돈은 미배분(9c 선수금).
  * 취소·배분 해제는 지우지 않고 상태·해제 시각만 남긴다.
+ * 미배분 = 입금액 − 유효 배분 − 유효 환불(#1119). 고객이 있으면 그 고객의 선수금이 된다.
  */
 public class ShopDeposit {
 
@@ -35,6 +36,7 @@ public class ShopDeposit {
     private LocalDateTime cancelledAt;
     private LocalDateTime createdAt;
     private List<DepositAllocation> allocations;
+    private List<DepositRefund> refunds;
 
     private ShopDeposit() {}
 
@@ -59,6 +61,7 @@ public class ShopDeposit {
         d.status = DepositStatus.ACTIVE;
         d.createdAt = now;
         d.allocations = new ArrayList<>();
+        d.refunds = new ArrayList<>();
         return d;
     }
 
@@ -66,7 +69,7 @@ public class ShopDeposit {
                                       DepositMethod method, long amount, String depositorName, String memo,
                                       Long createdByAdminId, String createdByName, DepositStatus status,
                                       String cancelReason, LocalDateTime cancelledAt, LocalDateTime createdAt,
-                                      List<DepositAllocation> allocations) {
+                                      List<DepositAllocation> allocations, List<DepositRefund> refunds) {
         ShopDeposit d = new ShopDeposit();
         d.id = id;
         d.brandId = brandId;
@@ -84,6 +87,7 @@ public class ShopDeposit {
         d.cancelledAt = cancelledAt;
         d.createdAt = createdAt;
         d.allocations = new ArrayList<>(allocations);
+        d.refunds = new ArrayList<>(refunds);
         return d;
     }
 
@@ -113,14 +117,73 @@ public class ShopDeposit {
         throw new ShopBusinessException(ShopErrorCode.DEPOSIT_ALLOCATION_NOT_FOUND);
     }
 
+    /** 환불이 남아 있으면 취소할 수 없다 — 이미 돌려준 돈이 있는데 입금이 없던 일이 되면 장부가 틀어진다 */
     public void cancel(String reason, LocalDateTime now) {
         requireActive();
+        if (refundedAmount() > 0) {
+            throw new ShopBusinessException(ShopErrorCode.DEPOSIT_HAS_REFUNDS);
+        }
         if (reason == null || reason.isBlank() || reason.strip().length() > REASON_MAX) {
             throw new ShopBusinessException(ShopErrorCode.DEPOSIT_CANCEL_REASON_REQUIRED);
         }
         status = DepositStatus.CANCELLED;
         cancelReason = reason.strip();
         cancelledAt = now;
+    }
+
+    /** 환불 기록(#1119). 미배분 안에서만, 환불일은 입금일~오늘 */
+    public DepositRefund refund(LocalDate refundedOn, DepositMethod refundMethod, long value, String reason,
+                                String byName, LocalDateTime now) {
+        requireActive();
+        if (refundedOn == null || refundMethod == null || refundedOn.isBefore(receivedOn)
+            || refundedOn.isAfter(now.toLocalDate()) || value <= 0
+            || reason == null || reason.isBlank() || reason.strip().length() > REASON_MAX) {
+            throw new ShopBusinessException(ShopErrorCode.DEPOSIT_REFUND_INVALID);
+        }
+        if (value > unallocatedAmount()) {
+            throw new ShopBusinessException(ShopErrorCode.DEPOSIT_EXCEEDS_AMOUNT);
+        }
+        DepositRefund refund = new DepositRefund(null, id, refundedOn, refundMethod, value, reason.strip(),
+            byName == null || byName.isBlank() ? null : byName.strip(), now, null, null);
+        refunds.add(refund);
+        return refund;
+    }
+
+    /** 환불 취소 — 그 금액은 다시 미배분이 된다 */
+    public DepositRefund cancelRefund(Long refundId, String reason, LocalDateTime now) {
+        requireActive();
+        if (reason == null || reason.isBlank() || reason.strip().length() > REASON_MAX) {
+            throw new ShopBusinessException(ShopErrorCode.DEPOSIT_CANCEL_REASON_REQUIRED);
+        }
+        for (int i = 0; i < refunds.size(); i++) {
+            DepositRefund r = refunds.get(i);
+            if (r.id() != null && r.id().equals(refundId) && r.isActive()) {
+                DepositRefund cancelled = r.cancel(reason.strip(), now);
+                refunds.set(i, cancelled);
+                return cancelled;
+            }
+        }
+        throw new ShopBusinessException(ShopErrorCode.DEPOSIT_REFUND_NOT_FOUND);
+    }
+
+    /** 고객 미지정 입금에 고객을 정한다(#1119). 이미 고객이 있으면 바꾸지 않는다 */
+    public void assignCustomer(Long newCustomerId) {
+        requireActive();
+        if (newCustomerId == null) {
+            throw new ShopBusinessException(ShopErrorCode.CUSTOMER_NOT_FOUND);
+        }
+        if (customerId != null) {
+            throw new ShopBusinessException(ShopErrorCode.DEPOSIT_CUSTOMER_ALREADY_SET);
+        }
+        customerId = newCustomerId;
+    }
+
+    /** 유효 환불 합. 취소된 입금은 0 */
+    public long refundedAmount() {
+        if (status != DepositStatus.ACTIVE) {
+            return 0;
+        }
+        return refunds.stream().filter(DepositRefund::isActive).mapToLong(DepositRefund::amount).sum();
     }
 
     /** 유효 배분 합. 취소된 입금은 0 */
@@ -132,7 +195,7 @@ public class ShopDeposit {
     }
 
     public long unallocatedAmount() {
-        return status == DepositStatus.ACTIVE ? amount - allocatedAmount() : 0;
+        return status == DepositStatus.ACTIVE ? amount - allocatedAmount() - refundedAmount() : 0;
     }
 
     public boolean isActive() {
@@ -172,4 +235,5 @@ public class ShopDeposit {
     public LocalDateTime getCancelledAt() { return cancelledAt; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public List<DepositAllocation> getAllocations() { return List.copyOf(allocations); }
+    public List<DepositRefund> getRefunds() { return List.copyOf(refunds); }
 }

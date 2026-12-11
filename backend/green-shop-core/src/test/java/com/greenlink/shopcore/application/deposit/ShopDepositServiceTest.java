@@ -226,7 +226,7 @@ class ShopDepositServiceTest {
 
     private ShopDeposit existing(long brandId, long amount, DepositAllocation... allocations) {
         ShopDeposit d = ShopDeposit.restore(9L, brandId, 7L, null, TODAY, DepositMethod.TRANSFER, amount, null, null,
-            10L, "직원", DepositStatus.ACTIVE, null, null, NOW, List.of(allocations));
+            10L, "직원", DepositStatus.ACTIVE, null, null, NOW, List.of(allocations), List.of());
         given(depositRepository.findByIdForUpdate(9L)).willReturn(Optional.of(d));
         return d;
     }
@@ -297,7 +297,7 @@ class ShopDepositServiceTest {
 
     private static ShopDeposit listed(long id, Long customerId, long amount) {
         return ShopDeposit.restore(id, 1L, 7L, customerId, TODAY, DepositMethod.CASH, amount, null, null, 10L, null,
-            DepositStatus.ACTIVE, null, null, NOW, List.of());
+            DepositStatus.ACTIVE, null, null, NOW, List.of(), List.of());
     }
 
     @Test
@@ -340,9 +340,9 @@ class ShopDepositServiceTest {
             new LedgerEntry(2L, 1L, 7L, 6L, 3L, LedgerKind.SALE, 50000, LedgerReason.RECOGNIZED, NOW.plusHours(3)),
             new LedgerEntry(3L, 1L, 7L, 5L, 3L, LedgerKind.SALE, -10000, LedgerReason.ADJUSTED, NOW.minusDays(1))));
         ShopDeposit active = ShopDeposit.restore(9L, 1L, 7L, 3L, TODAY, DepositMethod.TRANSFER, 120000, "홍길동", null,
-            10L, null, DepositStatus.ACTIVE, null, null, NOW, List.of());
+            10L, null, DepositStatus.ACTIVE, null, null, NOW, List.of(), List.of());
         ShopDeposit cancelled = ShopDeposit.restore(10L, 1L, 7L, 3L, TODAY, DepositMethod.CASH, 999999, null, null,
-            10L, null, DepositStatus.CANCELLED, "중복", NOW, NOW, List.of());
+            10L, null, DepositStatus.CANCELLED, "중복", NOW, NOW, List.of(), List.of());
         given(depositRepository.findByCustomer(1L, 3L)).willReturn(List.of(active, cancelled));
         given(orderRepository.findAllByBrandIdAndIdIn(any(), any()))
             .willReturn(List.of(order(5L, 1L, OrderChannel.PHONE), order(6L, 1L, OrderChannel.PHONE)));
@@ -358,5 +358,158 @@ class ShopDepositServiceTest {
         assertThat(s.depositTotal()).isEqualTo(120000);
         assertThat(s.balance()).isEqualTo(20000);
         assertThat(s.lines().getFirst().label()).isEqualTo("S-5");
+    }
+
+    // ---- #1119 선수금 ----
+
+    private ShopDeposit prepaidDeposit(long id, long amount, DepositAllocation... allocations) {
+        return ShopDeposit.restore(id, 1L, 7L, 3L, TODAY.minusDays(10 - id), DepositMethod.TRANSFER, amount, null, null,
+            10L, null, DepositStatus.ACTIVE, null, null, NOW, List.of(allocations), List.of());
+    }
+
+    private ShopOrder customerOrder(long id, Long customerId) {
+        ShopOrder o = order(id, 1L, OrderChannel.PHONE).withCustomer(customerId);
+        given(orderRepository.findByIdForUpdate(id)).willReturn(Optional.of(o));
+        given(orderRepository.findByIdAndBrandId(id, 1L)).willReturn(Optional.of(o));
+        return o;
+    }
+
+    @Test
+    void 선수금_50만에서_10만을_쓰면_잔여_40만이고_새_입금은_없다_T016() {
+        customerOrder(5L, 3L);
+        ShopDeposit d = prepaidDeposit(1L, 500000);
+        given(depositRepository.lockPrepaidDeposits(1L, 3L)).willReturn(List.of(d));
+        given(ledgerRepository.totalsOf(5L)).willReturn(new OrderLedger.Totals(100000, 0));
+
+        long used = service.usePrepaid(PARTNER, 1L, 5L, null);
+
+        assertThat(used).isEqualTo(100000);
+        assertThat(d.allocatedAmount()).isEqualTo(100000);
+        assertThat(d.unallocatedAmount()).isEqualTo(400000);
+        verify(depositRepository).save(d);   // 기존 입금에 배분만 — 새 입금(id 없음) 저장 없음
+        verify(depositRepository, never()).save(org.mockito.ArgumentMatchers.argThat(x -> x.getId() == null));
+        ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
+        verify(audit).record(entry.capture());
+        assertThat(entry.getValue().action()).isEqualTo(AuditAction.DEPOSIT_PREPAID_USE);
+    }
+
+    @Test
+    void 선수금은_오래된_입금부터_쓰고_입금을_주문보다_먼저_잠근다() {
+        customerOrder(5L, 3L);
+        ShopDeposit older = prepaidDeposit(1L, 100000, new DepositAllocation(21L, 1L, 8L, 70000, NOW, null));   // 미배분 3만
+        ShopDeposit newer = prepaidDeposit(2L, 50000);
+        given(depositRepository.lockPrepaidDeposits(1L, 3L)).willReturn(List.of(older, newer));
+        given(ledgerRepository.totalsOf(5L)).willReturn(new OrderLedger.Totals(100000, 0));
+        given(depositRepository.allocatedByOrder(List.of(5L))).willReturn(Map.of(5L, 40000L));   // 미수 6만
+
+        long used = service.usePrepaid(PARTNER, 1L, 5L, null);
+
+        assertThat(used).isEqualTo(60000);
+        assertThat(older.unallocatedAmount()).isZero();
+        assertThat(newer.unallocatedAmount()).isEqualTo(20000);
+        InOrder lock = inOrder(depositRepository, orderRepository);
+        lock.verify(depositRepository).lockPrepaidDeposits(1L, 3L);
+        lock.verify(orderRepository).findByIdForUpdate(5L);
+    }
+
+    @Test
+    void 선수금이_미수보다_적으면_선수금만큼만_쓰고_요청이_미수_선수금을_넘으면_거부() {
+        customerOrder(5L, 3L);
+        given(depositRepository.lockPrepaidDeposits(1L, 3L)).willAnswer(inv -> List.of(prepaidDeposit(1L, 30000)));
+        given(ledgerRepository.totalsOf(5L)).willReturn(new OrderLedger.Totals(100000, 0));
+
+        assertThat(service.usePrepaid(PARTNER, 1L, 5L, null)).isEqualTo(30000);
+        assertCode(() -> service.usePrepaid(PARTNER, 1L, 5L, 100001L), ShopErrorCode.DEPOSIT_EXCEEDS_RECEIVABLE);
+        assertCode(() -> service.usePrepaid(PARTNER, 1L, 5L, 30001L), ShopErrorCode.DEPOSIT_EXCEEDS_AMOUNT);
+        assertCode(() -> service.usePrepaid(PARTNER, 1L, 5L, 0L), ShopErrorCode.DEPOSIT_ALLOCATION_INVALID);
+    }
+
+    @Test
+    void 선수금이_없거나_고객_없는_주문_AI_flower_주문은_거부() {
+        customerOrder(5L, 3L);
+        given(depositRepository.lockPrepaidDeposits(1L, 3L)).willReturn(List.of());
+        given(ledgerRepository.totalsOf(5L)).willReturn(new OrderLedger.Totals(100000, 0));
+        assertCode(() -> service.usePrepaid(PARTNER, 1L, 5L, null), ShopErrorCode.DEPOSIT_NO_PREPAID);
+
+        customerOrder(6L, null);
+        assertCode(() -> service.usePrepaid(PARTNER, 1L, 6L, null), ShopErrorCode.DEPOSIT_ORDER_NO_CUSTOMER);
+
+        ShopOrder pg = order(7L, 1L, OrderChannel.AI_FLOWER).withCustomer(3L);
+        given(orderRepository.findByIdAndBrandId(7L, 1L)).willReturn(Optional.of(pg));
+        assertCode(() -> service.usePrepaid(PARTNER, 1L, 7L, null), ShopErrorCode.DEPOSIT_ORDER_PG);
+        verify(depositRepository, never()).save(any());
+    }
+
+    @Test
+    void 미수가_없는_주문에는_선수금을_쓰지_않는다() {
+        customerOrder(5L, 3L);
+        given(depositRepository.lockPrepaidDeposits(1L, 3L)).willReturn(List.of(prepaidDeposit(1L, 30000)));
+        given(ledgerRepository.totalsOf(5L)).willReturn(new OrderLedger.Totals(100000, 0));
+        given(depositRepository.allocatedByOrder(List.of(5L))).willReturn(Map.of(5L, 100000L));
+
+        assertCode(() -> service.usePrepaid(PARTNER, 1L, 5L, null), ShopErrorCode.DEPOSIT_EXCEEDS_RECEIVABLE);
+    }
+
+    @Test
+    void 환불을_기록하면_감사_로그가_남는다() {
+        existing(1L, 100000);
+
+        DepositView v = service.refund(PARTNER, 1L, 9L,
+            new com.greenlink.shopcore.application.deposit.dto.RefundCommand(TODAY, DepositMethod.TRANSFER, 30000, "과입금"));
+
+        assertThat(v.deposit().refundedAmount()).isEqualTo(30000);
+        assertThat(v.deposit().unallocatedAmount()).isEqualTo(70000);
+        ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
+        verify(audit).record(entry.capture());
+        assertThat(entry.getValue().action()).isEqualTo(AuditAction.DEPOSIT_REFUND);
+    }
+
+    @Test
+    void 고객_지정은_브랜드_고객만_되고_감사_로그를_남긴다() {
+        existing(1L, 100000);
+        given(customerRepository.findByIdAndBrandId(4L, 1L)).willReturn(Optional.empty());
+        assertCode(() -> service.assignCustomer(PARTNER, 1L, 9L, 4L), ShopErrorCode.CUSTOMER_NOT_FOUND);
+        verify(depositRepository, never()).findByIdForUpdate(any());
+
+        given(customerRepository.findByIdAndBrandId(3L, 1L)).willReturn(Optional.of(mock(ShopCustomer.class)));
+        DepositView v = service.assignCustomer(PARTNER, 1L, 9L, 3L);
+
+        assertThat(v.deposit().getCustomerId()).isEqualTo(3L);
+        ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
+        verify(audit).record(entry.capture());
+        assertThat(entry.getValue().action()).isEqualTo(AuditAction.DEPOSIT_CUSTOMER_ASSIGN);
+    }
+
+    @Test
+    void 주문_입금_상태에_주문_고객_선수금이_붙는다() {
+        customerOrder(5L, 3L);
+        given(ledgerRepository.totalsOf(5L)).willReturn(new OrderLedger.Totals(100000, 0));
+        given(depositRepository.allocationsOfOrder(5L)).willReturn(List.of());
+        given(depositRepository.prepaidOf(1L, 3L)).willReturn(250000L);
+
+        assertThat(service.order(PARTNER, 1L, 5L).prepaidBalance()).isEqualTo(250000);
+    }
+
+    @Test
+    void 거래_장부에_환불_줄이_더해지고_선수금이_붙는다() {
+        ShopCustomer customer = mock(ShopCustomer.class);
+        given(customerRepository.findByIdAndBrandId(3L, 1L)).willReturn(Optional.of(customer));
+        given(ledgerRepository.customerSales(1L, 3L)).willReturn(List.of());
+        ShopDeposit d = ShopDeposit.restore(9L, 1L, 7L, 3L, TODAY.minusDays(1), DepositMethod.TRANSFER, 100000, null, null,
+            10L, null, DepositStatus.ACTIVE, null, null, NOW, List.of(), List.of(
+                new com.greenlink.shopcore.domain.deposit.model.DepositRefund(31L, 9L, TODAY, DepositMethod.TRANSFER, 30000,
+                    "일부 환불", null, NOW, null, null),
+                new com.greenlink.shopcore.domain.deposit.model.DepositRefund(32L, 9L, TODAY, DepositMethod.TRANSFER, 5000,
+                    "취소된 환불", null, NOW, NOW, "잘못")));
+        given(depositRepository.findByCustomer(1L, 3L)).willReturn(List.of(d));
+        given(depositRepository.prepaidOf(1L, 3L)).willReturn(70000L);
+
+        CustomerStatementView s = service.customerStatement(PARTNER, 1L, 3L);
+
+        assertThat(s.lines()).extracting(CustomerStatementView.Line::type)
+            .containsExactly(CustomerStatementView.LineType.DEPOSIT, CustomerStatementView.LineType.REFUND);
+        assertThat(s.lines()).extracting(CustomerStatementView.Line::balance).containsExactly(-100000L, -70000L);
+        assertThat(s.refundTotal()).isEqualTo(30000);
+        assertThat(s.prepaidBalance()).isEqualTo(70000);
     }
 }

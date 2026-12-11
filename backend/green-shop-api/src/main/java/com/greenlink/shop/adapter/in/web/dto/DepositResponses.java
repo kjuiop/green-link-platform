@@ -4,6 +4,7 @@ import com.greenlink.shopcore.application.deposit.dto.CustomerStatementView;
 import com.greenlink.shopcore.application.deposit.dto.DepositListView;
 import com.greenlink.shopcore.application.deposit.dto.DepositView;
 import com.greenlink.shopcore.application.deposit.dto.OrderDepositView;
+import com.greenlink.shopcore.application.deposit.dto.PrepaidListView;
 import com.greenlink.shopcore.application.deposit.dto.ReceivableListView;
 import com.greenlink.shopcore.domain.deposit.model.OrderAllocation;
 import com.greenlink.shopcore.domain.deposit.model.ShopDeposit;
@@ -21,18 +22,27 @@ public final class DepositResponses {
     public record Allocation(Long id, Long orderId, String orderNo, long amount, LocalDateTime createdAt,
                              LocalDateTime releasedAt, boolean active) {}
 
+    public record Refund(Long id, LocalDate refundedOn, String method, long amount, String reason,
+                         String createdByName, LocalDateTime createdAt, LocalDateTime cancelledAt, String cancelReason,
+                         boolean active) {}
+
     public record Deposit(Long id, Long customerId, String customerName, LocalDate receivedOn, String method,
-                          long amount, long allocatedAmount, long unallocatedAmount, String depositorName, String memo,
-                          String createdByName, String status, String cancelReason, LocalDateTime cancelledAt,
-                          LocalDateTime createdAt, List<Allocation> allocations) {
+                          long amount, long allocatedAmount, long refundedAmount, long unallocatedAmount,
+                          String depositorName, String memo, String createdByName, String status, String cancelReason,
+                          LocalDateTime cancelledAt, LocalDateTime createdAt, List<Allocation> allocations,
+                          List<Refund> refunds) {
         public static Deposit from(DepositView v) {
             ShopDeposit d = v.deposit();
             return new Deposit(d.getId(), d.getCustomerId(), v.customerName(), d.getReceivedOn(), d.getMethod().name(),
-                d.getAmount(), d.allocatedAmount(), d.unallocatedAmount(), d.getDepositorName(), d.getMemo(),
-                d.getCreatedByName(), d.getStatus().name(), d.getCancelReason(), d.getCancelledAt(), d.getCreatedAt(),
+                d.getAmount(), d.allocatedAmount(), d.refundedAmount(), d.unallocatedAmount(), d.getDepositorName(),
+                d.getMemo(), d.getCreatedByName(), d.getStatus().name(), d.getCancelReason(), d.getCancelledAt(),
+                d.getCreatedAt(),
                 v.allocations().stream().map(a -> new Allocation(a.allocation().id(), a.allocation().orderId(),
                     a.orderNo(), a.allocation().amount(), a.allocation().createdAt(), a.allocation().releasedAt(),
-                    d.isActive() && a.allocation().isActive())).toList());
+                    d.isActive() && a.allocation().isActive())).toList(),
+                d.getRefunds().stream().map(r -> new Refund(r.id(), r.refundedOn(), r.method().name(), r.amount(),
+                    r.reason(), r.createdByName(), r.createdAt(), r.cancelledAt(), r.cancelReason(),
+                    d.isActive() && r.isActive())).toList());
         }
     }
 
@@ -66,21 +76,31 @@ public final class DepositResponses {
     }
 
     public record OrderDeposit(Long orderId, long sale, long allocated, long outstanding, String status,
-                               List<OrderAllocationItem> allocations) {
+                               List<OrderAllocationItem> allocations, long prepaidBalance) {
         public static OrderDeposit from(OrderDepositView v) {
             return new OrderDeposit(v.orderId(), v.receivable().sale(), v.receivable().allocated(),
                 v.receivable().outstanding(), v.status().name(),
-                v.allocations().stream().map(OrderAllocationItem::from).toList());
+                v.allocations().stream().map(OrderAllocationItem::from).toList(), v.prepaidBalance());
+        }
+    }
+
+    public record PrepaidRow(Long customerId, String customerName, long balance) {}
+
+    public record PrepaidList(List<PrepaidRow> items, long totalCount, long totalBalance) {
+        public static PrepaidList from(PrepaidListView v) {
+            return new PrepaidList(v.items().stream().map(r -> new PrepaidRow(r.customerId(), r.customerName(),
+                r.balance())).toList(), v.totalCount(), v.totalBalance());
         }
     }
 
     public record StatementLine(LocalDateTime at, String type, Long refId, String label, String note, long amount,
                                 long balance) {}
 
-    public record Statement(Long customerId, String customerName, long saleTotal, long depositTotal, long balance,
-                            List<StatementLine> lines) {
+    public record Statement(Long customerId, String customerName, long saleTotal, long depositTotal, long refundTotal,
+                            long balance, long prepaidBalance, List<StatementLine> lines) {
         public static Statement from(CustomerStatementView v) {
-            return new Statement(v.customerId(), v.customerName(), v.saleTotal(), v.depositTotal(), v.balance(),
+            return new Statement(v.customerId(), v.customerName(), v.saleTotal(), v.depositTotal(), v.refundTotal(),
+                v.balance(), v.prepaidBalance(),
                 v.lines().stream().map(l -> new StatementLine(l.at(), l.type().name(), l.refId(), l.label(), l.note(),
                     l.amount(), l.balance())).toList());
         }
