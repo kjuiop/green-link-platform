@@ -381,6 +381,35 @@ public class ShopOrder {
         return changes;
     }
 
+    /**
+     * 출력 화면에서 [원본 주문에도 반영]한 리본·카드 문구(#1125, T-027). 주문 수정과 같이 발주 전(접수·보류)만.
+     * 상품 줄은 건드리지 않는다. 바뀐 항목(감사 로그용)을 돌려준다 — 비어 있으면 그대로.
+     */
+    public List<String> changePrintTexts(String ribbonLeft, String ribbonRight, String cardMessage) {
+        if (!isRevisable()) {
+            throw new ShopBusinessException(ShopErrorCode.ORDER_REVISE_NOT_ALLOWED);
+        }
+        String left = optional(ribbonLeft, RIBBON_MAX, ShopErrorCode.PRINT_INVALID);
+        String right = optional(ribbonRight, RIBBON_MAX, ShopErrorCode.PRINT_INVALID);
+        String card = optional(cardMessage, CARD_MAX, ShopErrorCode.PRINT_INVALID);
+        List<String> changes = new java.util.ArrayList<>();
+        if (!java.util.Objects.equals(left, details.ribbonLeft())) changes.add("리본 왼쪽");
+        if (!java.util.Objects.equals(right, details.ribbonRight())) changes.add("리본 오른쪽");
+        if (!java.util.Objects.equals(card, intake.cardMessage())) changes.add("카드 문구");
+        if (changes.isEmpty()) {
+            return changes;
+        }
+        ShopOrderDetails d = details;
+        details = new ShopOrderDetails(d.ordererName(), d.ordererPhone(), d.receiverName(), d.receiverPhone(),
+            d.deliveryAddress(), d.deliveryAddressDetail(), d.deliveryAt(), left, right, d.placeName(), d.sido(),
+            d.sigungu(), d.eventKind(), d.memo());
+        ShopOrderIntake i = intake;
+        intake = new ShopOrderIntake(i.channel(), i.receivedByAdminId(), i.receivedByName(), i.eventAt(), card,
+            i.vendorMemo(), i.internalMemo(), i.paymentTerms(), i.adjustmentAmount(), i.adjustmentReason(),
+            i.idempotencyKey());
+        return changes;
+    }
+
     public boolean isRevised() { return revised; }
 
     /** 상품 줄을 다시 저장해야 하나(직원 수정 또는 발주 확정 때 온우림 상품 매핑) */

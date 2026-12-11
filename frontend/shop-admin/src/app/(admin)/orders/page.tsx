@@ -18,6 +18,7 @@ import {
 import { fetchBrands } from '@/lib/api/brandApi'
 import { ReassignVendor } from '@/components/orders/ReassignVendor'
 import { DeliveryPhotos } from '@/components/orders/DeliveryPhotos'
+import { PrintHistory } from '@/components/orders/PrintHistory'
 import { DispatchDialog } from '@/components/orders/DispatchDialog'
 import { OrderDepositSection } from '@/components/orders/OrderDepositSection'
 import { OrderLedgerLine } from '@/components/orders/OrderLedgerLine'
@@ -738,6 +739,8 @@ function OrdersView() {
                     />
                   )}
                 </div>
+
+                {brandId !== null && <PrintHistory key={`print-${detail.id}-${detail.version}`} brandId={brandId} orderId={detail.id} />}
 
                 <div>
                   <p className="mb-2 text-sm font-medium">이력</p>
