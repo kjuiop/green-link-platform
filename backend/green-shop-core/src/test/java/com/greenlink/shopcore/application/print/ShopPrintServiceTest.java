@@ -225,4 +225,14 @@ class ShopPrintServiceTest {
         assertCode(() -> service.request(PARTNER, 1L, 5L, cmd(null, false, null, null)),
             ShopErrorCode.PRINT_REPRINT_REASON_REQUIRED);
     }
+
+    @Test
+    void 취소된_주문은_거래명세표_출력도_기록하지_않는다_1129() {
+        given(orderRepository.findByIdAndBrandId(5L, 1L)).willReturn(Optional.of(received(3L).withIntake(
+            order.getIntake(), com.greenlink.shopcore.domain.order.model.ShopCustomerOrderStatus.CANCELLED, null, null)));
+
+        assertCode(() -> service.request(PARTNER, 1L, 5L, new PrintRequestCommand(PrintDocType.TRANSACTION_STATEMENT,
+            false, null, null, null, false, null, null)), ShopErrorCode.DOCUMENT_ORDER_CANCELLED);
+        verify(printRepository, never()).save(any());
+    }
 }
