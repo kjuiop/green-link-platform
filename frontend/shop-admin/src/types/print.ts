@@ -1,9 +1,11 @@
-/** 주문 문서 출력 기록(#1125, 명세 8.3) */
-export type PrintDocType = 'DELIVERY_RECEIPT'
+/** 주문 문서 출력 기록(#1125, 명세 8.3). 거래명세표·간이영수증(#1129)은 문구·원본 반영 없음 */
+export type PrintDocType = 'DELIVERY_RECEIPT' | 'TRANSACTION_STATEMENT' | 'SIMPLE_RECEIPT'
 export type PrintStatus = 'REQUESTED' | 'PRINTED' | 'CANCELLED'
 
 export const PRINT_DOC_LABEL: Record<PrintDocType, string> = {
   DELIVERY_RECEIPT: '인수증',
+  TRANSACTION_STATEMENT: '거래명세표',
+  SIMPLE_RECEIPT: '간이영수증',
 }
 
 /** 요청 = 인쇄됐는지 아직 확인 안 됨(T-034) */

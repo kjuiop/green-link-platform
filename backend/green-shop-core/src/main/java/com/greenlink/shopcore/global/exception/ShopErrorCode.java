@@ -201,7 +201,12 @@ public enum ShopErrorCode implements ErrorCode {
     PRINT_REPRINT_REASON_REQUIRED(400, "SHOP_PRINT_002", "이미 인쇄한 문서예요. 다시 출력하는 사유를 적어 주세요."),
     PRINT_NOT_FOUND(404, "SHOP_PRINT_003", "출력 기록을 찾을 수 없습니다."),
     PRINT_ALREADY_RESOLVED(409, "SHOP_PRINT_004", "이미 결과를 정한 출력 기록이에요."),
-    PRINT_NOT_REQUESTER(403, "SHOP_PRINT_005", "출력을 요청한 관리자만 인쇄 결과를 정할 수 있어요.");
+    PRINT_NOT_REQUESTER(403, "SHOP_PRINT_005", "출력을 요청한 관리자만 인쇄 결과를 정할 수 있어요."),
+
+    // 거래명세표·간이영수증(#1129)
+    DOCUMENT_SUPPLIER_MISSING(409, "SHOP_DOC_001", "브랜드 사업체 정보를 먼저 등록해 주세요. (브랜드 관리 > 사업체 정보)"),
+    DOCUMENT_NO_CONFIRMED_DEPOSIT(409, "SHOP_DOC_002", "확인된 입금이 없어 간이영수증을 낼 수 없어요."),
+    DOCUMENT_ORDER_CANCELLED(409, "SHOP_DOC_003", "취소된 주문은 증빙을 낼 수 없어요.");
 
     private final int status;
     private final String code;

@@ -50,6 +50,15 @@ public class ShopPrintWriter {
         if (reason == null && printRepository.existsPrinted(brandId, orderId, command.docType())) {
             throw new ShopBusinessException(ShopErrorCode.PRINT_REPRINT_REASON_REQUIRED);
         }
+        if (!command.docType().editsTexts()) {
+            // 거래명세표·간이영수증은 문구가 없다 — 원본 반영 요청은 잘못된 요청, 문구는 기록하지 않는다(#1129)
+            if (command.applyToOrder()) {
+                throw new ShopBusinessException(ShopErrorCode.PRINT_INVALID);
+            }
+            PrintLog saved = printRepository.save(PrintLog.request(brandId, orderId, command.docType(), adminId,
+                adminName, now, reason, true, null, null, null, false)); // 금액이 본문인 문서
+            return new PrintRequested(saved, order.getVersion());
+        }
         String left = text(command.ribbonLeft(), order.getDetails().ribbonLeft(), RIBBON_MAX);
         String right = text(command.ribbonRight(), order.getDetails().ribbonRight(), RIBBON_MAX);
         String card = text(command.cardMessage(), order.getIntake().cardMessage(), CARD_MAX);
