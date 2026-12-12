@@ -3,16 +3,15 @@
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { Suspense, useEffect, useState } from 'react'
+import { usePrintFlow } from '@/components/orders/usePrintFlow'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { errorMessage, won } from '@/components/deposits/depositFormat'
 import { fetchBusinessInfo } from '@/lib/api/invoiceApi'
 import { fetchOrder } from '@/lib/api/orderApi'
-import { fetchPrintHistory, requestPrint, resolvePrint } from '@/lib/api/printApi'
 import { formatPhone } from '@/lib/phone'
 import type { BusinessInfo } from '@/types/invoice'
 import type { AdminOrderDetail } from '@/types/order'
-import type { PrintLog } from '@/types/print'
 
 const EVENT_LABEL: Record<string, string> = { FUNERAL: '장례식', WEDDING: '결혼식', OTHER: '기타' }
 const dateTime = (v: string) => v.replace('T', ' ').slice(0, 16)
@@ -40,7 +39,6 @@ function ReceiptContent() {
   const orderId = Number(params.get('orderId')) || null
 
   const [order, setOrder] = useState<AdminOrderDetail | null>(null)
-  const [history, setHistory] = useState<PrintLog[]>([])
   const [biz, setBiz] = useState<BusinessInfo | null>(null)
   const [loadError, setLoadError] = useState('')
   const [left, setLeft] = useState('')
@@ -48,19 +46,15 @@ function ReceiptContent() {
   const [card, setCard] = useState('')
   const [showAmount, setShowAmount] = useState(false)
   const [apply, setApply] = useState(false)
-  const [reason, setReason] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [asking, setAsking] = useState<PrintLog | null>(null)
+  const flow = usePrintFlow(brandId, orderId, 'DELIVERY_RECEIPT')
 
   useEffect(() => {
     if (brandId === null || orderId === null) return
     let cancelled = false
-    Promise.all([fetchOrder(brandId, orderId), fetchPrintHistory(brandId, orderId)])
-      .then(([detail, logs]) => {
+    fetchOrder(brandId, orderId)
+      .then((detail) => {
         if (cancelled) return
         setOrder(detail)
-        setHistory(logs)
         setLeft(detail.ribbonLeft ?? '')
         setRight(detail.ribbonRight ?? '')
         setCard(detail.intake.cardMessage ?? '')
@@ -78,45 +72,17 @@ function ReceiptContent() {
   if (!order) return <Skeleton className="h-96 w-full" />
 
   const canApply = revisable(order)
-  const printedBefore = history.some((h) => h.status === 'PRINTED' && h.docType === 'DELIVERY_RECEIPT')
   const changed = left !== (order.ribbonLeft ?? '') || right !== (order.ribbonRight ?? '') || card !== (order.intake.cardMessage ?? '')
 
-  async function print() {
-    if (brandId === null || orderId === null || !order) return
-    if (printedBefore && !reason.trim()) {
-      setError('이미 인쇄한 인수증이에요. 다시 출력하는 사유를 적어 주세요.')
-      return
-    }
-    setBusy(true)
-    setError('')
-    try {
-      const r = await requestPrint(brandId, orderId, {
-        docType: 'DELIVERY_RECEIPT', showAmount, ribbonLeft: left, ribbonRight: right, cardMessage: card,
-        applyToOrder: canApply && apply && changed, expectedVersion: order.version,
-        reprintReason: reason.trim() || undefined,
-      })
+  function print() {
+    if (!order) return
+    flow.print({
+      showAmount, ribbonLeft: left, ribbonRight: right, cardMessage: card,
+      applyToOrder: canApply && apply && changed, expectedVersion: order.version,
+    }, (r) => {
       if (r.print.appliedToOrder) setOrder({ ...order, ribbonLeft: r.print.ribbonLeft, ribbonRight: r.print.ribbonRight,
         intake: { ...order.intake, cardMessage: r.print.cardMessage }, version: r.orderVersion })
-      window.print()
-      setAsking(r.print)
-    } catch (e) {
-      setError(errorMessage(e, '출력을 기록하지 못했습니다.'))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function answer(printed: boolean | null) {
-    const log = asking
-    setAsking(null)
-    if (brandId === null || orderId === null || !log) return
-    try {
-      if (printed !== null) await resolvePrint(brandId, orderId, log.id, printed)
-      setHistory(await fetchPrintHistory(brandId, orderId))
-      setReason('')
-    } catch (e) {
-      setError(errorMessage(e, '인쇄 결과를 저장하지 못했습니다.'))
-    }
+    })
   }
 
   const productTotal = order.items.reduce((n, it) => n + it.lineAmount, 0)
@@ -158,15 +124,9 @@ function ReceiptContent() {
           {!canApply && <span className="text-xs text-gray-500">발주했거나 완료·취소된 주문은 이번 출력에만 적용돼요</span>}
           {canApply && changed && !apply && <span className="text-xs text-gray-500">고친 문구는 이번 출력에만 적용돼요</span>}
         </div>
-        {printedBefore && (
-          <label className="block">
-            <span className="text-xs text-gray-500">재출력 사유(이미 인쇄한 인수증이에요)</span>
-            <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={100} placeholder="예: 문구 수정, 잉크 번짐"
-              className="mt-1 w-full rounded-md border border-gray-200 px-2 py-1" />
-          </label>
-        )}
-        {error && <p className="text-xs text-red-600">{error}</p>}
-        <Button type="button" onClick={print} disabled={busy}>{busy ? '기록 중…' : '인쇄'}</Button>
+        {flow.reasonInput}
+        {flow.error && <p className="text-xs text-red-600">{flow.error}</p>}
+        <Button type="button" onClick={print} disabled={flow.busy}>{flow.busy ? '기록 중…' : '인쇄'}</Button>
       </div>
 
       <article className="bg-white p-8 text-sm text-gray-900 print:p-0">
@@ -239,19 +199,7 @@ function ReceiptContent() {
         </div>
       </article>
 
-      {asking && (
-        <div className="print-hide fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="인쇄 결과 확인">
-          <div className="w-full max-w-sm rounded-md bg-white p-5 text-sm shadow-lg">
-            <p className="font-medium">인쇄됐나요?</p>
-            <p className="mt-1 text-xs text-gray-500">인쇄 창을 닫은 것만으로는 실제로 인쇄됐는지 알 수 없어요. 종이로 나왔는지 확인해 주세요.</p>
-            <div className="mt-4 flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => answer(null)}>나중에</Button>
-              <Button type="button" variant="outline" onClick={() => answer(false)}>아니요</Button>
-              <Button type="button" onClick={() => answer(true)}>예, 인쇄됐어요</Button>
-            </div>
-          </div>
-        </div>
-      )}
+      {flow.dialog}
     </div>
   )
 }

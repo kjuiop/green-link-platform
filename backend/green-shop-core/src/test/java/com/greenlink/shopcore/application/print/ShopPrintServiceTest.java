@@ -190,4 +190,49 @@ class ShopPrintServiceTest {
         assertCode(() -> service.resolve(PARTNER, 1L, 6L, 9L, true), ShopErrorCode.PRINT_NOT_FOUND);
         assertThat(service.resolve(PARTNER, 1L, 5L, 9L, true).getStatus()).isEqualTo(PrintStatus.PRINTED);
     }
+
+    @Test
+    void 거래명세표는_원본_반영을_받지_않는다_1129() {
+        PrintRequestCommand c = new PrintRequestCommand(PrintDocType.TRANSACTION_STATEMENT, false, null, "근조", null,
+            true, 3L, null);
+        assertCode(() -> service.request(PARTNER, 1L, 5L, c), ShopErrorCode.PRINT_INVALID);
+        verify(printRepository, never()).save(any());
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
+    void 간이영수증은_문구를_기록하지_않고_금액_표시로_남는다_1129() {
+        PrintRequested r = service.request(PARTNER, 1L, 5L, new PrintRequestCommand(PrintDocType.SIMPLE_RECEIPT, false,
+            "왼쪽", "오른쪽", "카드", false, null, null));
+
+        PrintLog p = r.print();
+        assertThat(p.getDocType()).isEqualTo(PrintDocType.SIMPLE_RECEIPT);
+        assertThat(p.getRibbonLeft()).isNull();
+        assertThat(p.getRibbonRight()).isNull();
+        assertThat(p.getCardMessage()).isNull();
+        assertThat(p.isShowAmount()).isTrue();
+        assertThat(p.isAppliedToOrder()).isFalse();
+    }
+
+    @Test
+    void 재출력_사유는_문서_종류별로_따진다_1129() {
+        given(printRepository.existsPrinted(1L, 5L, PrintDocType.DELIVERY_RECEIPT)).willReturn(true);
+        given(printRepository.existsPrinted(1L, 5L, PrintDocType.TRANSACTION_STATEMENT)).willReturn(false);
+
+        PrintRequested r = service.request(PARTNER, 1L, 5L, new PrintRequestCommand(PrintDocType.TRANSACTION_STATEMENT,
+            false, null, null, null, false, null, null));
+        assertThat(r.print().getStatus()).isEqualTo(PrintStatus.REQUESTED);
+        assertCode(() -> service.request(PARTNER, 1L, 5L, cmd(null, false, null, null)),
+            ShopErrorCode.PRINT_REPRINT_REASON_REQUIRED);
+    }
+
+    @Test
+    void 취소된_주문은_거래명세표_출력도_기록하지_않는다_1129() {
+        given(orderRepository.findByIdAndBrandId(5L, 1L)).willReturn(Optional.of(received(3L).withIntake(
+            order.getIntake(), com.greenlink.shopcore.domain.order.model.ShopCustomerOrderStatus.CANCELLED, null, null)));
+
+        assertCode(() -> service.request(PARTNER, 1L, 5L, new PrintRequestCommand(PrintDocType.TRANSACTION_STATEMENT,
+            false, null, null, null, false, null, null)), ShopErrorCode.DOCUMENT_ORDER_CANCELLED);
+        verify(printRepository, never()).save(any());
+    }
 }

@@ -6,6 +6,7 @@ import com.greenlink.shopcore.application.ledger.service.ShopLedgerRecorder;
 import com.greenlink.shopcore.application.print.dto.PrintRequestCommand;
 import com.greenlink.shopcore.application.print.dto.PrintRequested;
 import com.greenlink.shopcore.domain.audit.model.AuditAction;
+import com.greenlink.shopcore.domain.order.model.ShopCustomerOrderStatus;
 import com.greenlink.shopcore.domain.order.model.ShopOrder;
 import com.greenlink.shopcore.domain.order.port.ShopOrderRepository;
 import com.greenlink.shopcore.domain.print.model.PrintLog;
@@ -49,6 +50,18 @@ public class ShopPrintWriter {
         String reason = PrintLog.normalizeReason(command.reprintReason());
         if (reason == null && printRepository.existsPrinted(brandId, orderId, command.docType())) {
             throw new ShopBusinessException(ShopErrorCode.PRINT_REPRINT_REASON_REQUIRED);
+        }
+        if (!command.docType().editsTexts()) {
+            // 거래명세표·간이영수증은 문구가 없다 — 원본 반영 요청은 잘못된 요청, 문구는 기록하지 않는다(#1129)
+            if (command.applyToOrder()) {
+                throw new ShopBusinessException(ShopErrorCode.PRINT_INVALID);
+            }
+            if (order.getOrderStatus() == ShopCustomerOrderStatus.CANCELLED) {
+                throw new ShopBusinessException(ShopErrorCode.DOCUMENT_ORDER_CANCELLED); // 문서 내용 API 와 같은 규칙
+            }
+            PrintLog saved = printRepository.save(PrintLog.request(brandId, orderId, command.docType(), adminId,
+                adminName, now, reason, true, null, null, null, false)); // 금액이 본문인 문서
+            return new PrintRequested(saved, order.getVersion());
         }
         String left = text(command.ribbonLeft(), order.getDetails().ribbonLeft(), RIBBON_MAX);
         String right = text(command.ribbonRight(), order.getDetails().ribbonRight(), RIBBON_MAX);

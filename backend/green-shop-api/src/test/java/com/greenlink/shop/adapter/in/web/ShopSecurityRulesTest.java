@@ -101,7 +101,7 @@ class ShopSecurityRulesTest {
     @Import({SecurityConfig.class, ShopJwtProvider.class, GlobalExceptionHandler.class,
         ShopAuthController.class, ShopSignupController.class, ShopPasswordSetupController.class, ClientIpResolver.class, AccessRequestController.class, MemberController.class, BrandController.class, MenuController.class, OnurimApplicationController.class,
         MenuManagementController.class, CompanyOverviewController.class,
-        BrandSaleSettingController.class, ShopCustomerProductController.class, ShopCustomerOrderController.class, ShopAdminOrderController.class, ShopAdminDashboardController.class, ShopAdminLedgerController.class, ShopAdminDepositController.class, ShopAdminInvoiceController.class, InvoiceExcelWriter.class, BrandBusinessInfoController.class, ShopAdminOrderPhotoController.class, ShopAdminPrintController.class,
+        BrandSaleSettingController.class, ShopCustomerProductController.class, ShopCustomerOrderController.class, ShopAdminOrderController.class, ShopAdminDashboardController.class, ShopAdminLedgerController.class, ShopAdminDepositController.class, ShopAdminInvoiceController.class, InvoiceExcelWriter.class, BrandBusinessInfoController.class, ShopAdminOrderPhotoController.class, ShopAdminPrintController.class, ShopAdminOrderDocumentController.class,
         ShopCustomerAiController.class, ShopAdminAiSettingController.class, ShopConversationLogController.class,
         ShopCustomerPlaceController.class, ShopAdminSiteSettingController.class, ShopCustomerVendorController.class,
         ShopAdminCustomerController.class, ShopAdminConversationController.class, ShopAdminProductController.class,
@@ -162,6 +162,9 @@ class ShopSecurityRulesTest {
         }
         @Bean com.greenlink.shopcore.application.print.usecase.ShopPrintUseCase shopPrintUseCase() {
             return mock(com.greenlink.shopcore.application.print.usecase.ShopPrintUseCase.class);
+        }
+        @Bean com.greenlink.shopcore.application.document.usecase.ShopOrderDocumentUseCase shopOrderDocumentUseCase() {
+            return mock(com.greenlink.shopcore.application.document.usecase.ShopOrderDocumentUseCase.class);
         }
         @Bean com.greenlink.shopcore.application.order.usecase.ShopOrderPhotoUseCase shopOrderPhotoUseCase() {
             return mock(com.greenlink.shopcore.application.order.usecase.ShopOrderPhotoUseCase.class);
@@ -264,6 +267,7 @@ class ShopSecurityRulesTest {
     @Autowired com.greenlink.shopcore.application.brand.usecase.BrandBusinessInfoUseCase businessInfoUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderPhotoUseCase orderPhotoUseCase;
     @Autowired com.greenlink.shopcore.application.print.usecase.ShopPrintUseCase printUseCase;
+    @Autowired com.greenlink.shopcore.application.document.usecase.ShopOrderDocumentUseCase documentUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderHandOffUseCase handOffUseCase;
     @Autowired AiReadUseCase aiReadUseCase;
     @Autowired AiInterpretUseCase aiInterpretUseCase;
@@ -2483,5 +2487,33 @@ class ShopSecurityRulesTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[0].docType").value("DELIVERY_RECEIPT"))
             .andExpect(jsonPath("$[0].canResolve").value(false)); // 요청자(6)가 아닌 파트너(5)
+    }
+
+    @Test
+    void 거래명세표_간이영수증은_로그인한_주문_관리자가_보고_결제_수단을_이름으로_준다_1129() throws Exception {
+        var supplier = com.greenlink.shopcore.domain.brand.model.BrandBusinessInfo.of(1L, "한빛꽃집", "김대표",
+            "1234567890", "서울", null, null, null, null, java.time.LocalDateTime.of(2026, 12, 12, 9, 0));
+        var view = new com.greenlink.shopcore.application.document.dto.OrderDocumentView("샵", supplier,
+            new com.greenlink.shopcore.application.document.dto.OrderDocumentView.Buyer(null, "한빛건설", "0255551234", null),
+            "S-5", java.time.LocalDate.of(2026, 12, 12), java.time.LocalDateTime.of(2026, 12, 13, 10, 0), "장례식장", "김상주",
+            java.util.List.of(new com.greenlink.shopcore.application.document.dto.OrderDocumentView.Item("근조화환", "3단", 1, 70000, 70000)),
+            5000, "배송비", 75000,
+            java.util.List.of(new com.greenlink.shopcore.application.document.dto.OrderDocumentView.Payment(
+                java.time.LocalDate.of(2026, 12, 10), com.greenlink.shopcore.domain.deposit.model.DepositMethod.TRANSFER, 50000)),
+            50000);
+        when(documentUseCase.statement(any(), eq(1L), eq(5L))).thenReturn(view);
+        when(documentUseCase.simpleReceipt(any(), eq(1L), eq(5L))).thenReturn(view);
+
+        mvc.perform(get("/api/brands/1/orders/5/documents/statement")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/brands/1/orders/5/documents/simple-receipt")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/brands/1/orders/5/documents/statement").header("Authorization", brandAdmin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.supplier.businessName").value("한빛꽃집"))
+            .andExpect(jsonPath("$.buyer.name").value("한빛건설"))
+            .andExpect(jsonPath("$.saleTotal").value(75000));
+        mvc.perform(get("/api/brands/1/orders/5/documents/simple-receipt").header("Authorization", partnerAdmin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.payments[0].method").value("TRANSFER"))
+            .andExpect(jsonPath("$.paidTotal").value(50000));
     }
 }

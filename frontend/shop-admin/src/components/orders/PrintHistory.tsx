@@ -3,13 +3,15 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { errorMessage } from '@/components/deposits/depositFormat'
+import { fetchOrderDeposit } from '@/lib/api/depositApi'
 import { fetchPrintHistory, resolvePrint } from '@/lib/api/printApi'
 import { PRINT_DOC_LABEL, PRINT_STATUS_META, type PrintLog } from '@/types/print'
 
 const dateTime = (v: string) => v.replace('T', ' ').slice(0, 16)
+const BTN = 'rounded-md border border-gray-200 px-2 py-1 text-xs hover:bg-gray-50'
 
 /**
- * 주문 상세의 [인수증 출력] + 출력 이력(#1125). '확인 필요'(요청 상태)는 요청한 사람이 나중에 인쇄 결과를 정할 수 있다(T-034).
+ * 주문 상세의 [인수증 출력]·[거래명세표]·[간이영수증](#1129) + 출력 이력(#1125). '확인 필요'(요청 상태)는 요청한 사람이 나중에 인쇄 결과를 정할 수 있다(T-034).
  */
 export function PrintHistory({ brandId, orderId }: { brandId: number; orderId: number }) {
   const key = `${brandId}-${orderId}`
@@ -17,6 +19,8 @@ export function PrintHistory({ brandId, orderId }: { brandId: number; orderId: n
   const [reload, setReload] = useState(0)
   const [busy, setBusy] = useState<number | null>(null)
   const [error, setError] = useState('')
+  // 간이영수증은 확인된 입금이 있을 때만. 입금·미수 권한이 없어 못 읽으면(null) 열어 두고 화면에서 안내
+  const [paid, setPaid] = useState<{ key: string; has: boolean | null } | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -26,7 +30,16 @@ export function PrintHistory({ brandId, orderId }: { brandId: number; orderId: n
     return () => { cancelled = true }
   }, [brandId, orderId, key, reload])
 
+  useEffect(() => {
+    let cancelled = false
+    fetchOrderDeposit(brandId, orderId)
+      .then((d) => { if (!cancelled) setPaid({ key, has: d.allocations.some((a) => a.active) }) })
+      .catch(() => { if (!cancelled) setPaid({ key, has: null }) })
+    return () => { cancelled = true }
+  }, [brandId, orderId, key])
+
   const logs = state?.key === key ? state.logs : []
+  const receiptDisabled = paid?.key === key && paid.has === false
 
   async function resolve(id: number, printed: boolean) {
     setBusy(id)
@@ -45,12 +58,15 @@ export function PrintHistory({ brandId, orderId }: { brandId: number; orderId: n
     <div>
       <div className="mb-2 flex items-center justify-between">
         <p className="text-sm font-medium">출력</p>
-        <Link
-          href={`/orders/print/receipt?brandId=${brandId}&orderId=${orderId}`}
-          className="rounded-md border border-gray-200 px-2 py-1 text-xs hover:bg-gray-50"
-        >
-          인수증 출력
-        </Link>
+        <div className="flex gap-1">
+          <Link href={`/orders/print/receipt?brandId=${brandId}&orderId=${orderId}`} className={BTN}>인수증 출력</Link>
+          <Link href={`/orders/print/statement?brandId=${brandId}&orderId=${orderId}`} className={BTN}>거래명세표</Link>
+          {receiptDisabled ? (
+            <span className={`${BTN} cursor-not-allowed text-gray-400`} title="확인된 입금이 없어요" aria-disabled="true">간이영수증</span>
+          ) : (
+            <Link href={`/orders/print/simple-receipt?brandId=${brandId}&orderId=${orderId}`} className={BTN}>간이영수증</Link>
+          )}
+        </div>
       </div>
       {error && <p className="mb-1 text-xs text-red-600">{error}</p>}
       {logs.length === 0 ? (
