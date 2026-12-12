@@ -57,7 +57,8 @@ class ShopOrderPersistenceAdapter implements ShopOrderRepository {
             entity = jpaRepository.findById(order.getId()).orElseThrow();
             entity.apply(order);
         }
-        return jpaRepository.save(entity).toDomain();
+        // 저장 즉시 flush 해 @Version 이 올라간 값을 돌려준다(#1127) — 응답 버전으로 이어서 고칠 때 거짓 충돌이 없게
+        return jpaRepository.saveAndFlush(entity).toDomain();
     }
 
     @Override

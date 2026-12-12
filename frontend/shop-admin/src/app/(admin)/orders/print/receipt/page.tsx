@@ -127,7 +127,7 @@ function ReceiptContent() {
       <div className="print-hide mb-4 space-y-3 rounded-md border border-gray-200 bg-white p-4 text-sm">
         <div className="flex items-center justify-between">
           <p className="font-medium">인수증 출력 · {order.orderNo}</p>
-          <Link href={`/orders?keyword=${encodeURIComponent(order.orderNo)}`} className="text-xs text-gray-500 underline">주문으로</Link>
+          <Link href={`/orders?brandId=${brandId}&keyword=${encodeURIComponent(order.orderNo)}`} className="text-xs text-gray-500 underline">주문으로</Link>
         </div>
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="block">
