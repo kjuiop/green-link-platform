@@ -38,6 +38,8 @@ import type {
 
 const SELECT_CLASS = 'h-8 rounded-md border border-gray-200 bg-white px-2 text-sm'
 const PAGE_SIZE = 50
+/** 판매 불가 상품은 판매금액을 넣어도 고객에게 안 보이므로 기본 목록에서 뺀다(#1131). */
+const DEFAULT_STATUS: SaleStatus = 'SELLABLE'
 
 const STATUS_OPTIONS: { value: SaleStatus; label: string }[] = [
   { value: 'ALL', label: '전체 상태' },
@@ -87,7 +89,7 @@ export default function OnurimProductsPage() {
 
   const [vendors, setVendors] = useState<VendorOption[]>([])
   const [vendorFilter, setVendorFilter] = useState('')
-  const [status, setStatus] = useState<SaleStatus>('ALL')
+  const [status, setStatus] = useState<SaleStatus>(DEFAULT_STATUS)
   const [keywordInput, setKeywordInput] = useState('')
   const [keyword, setKeyword] = useState('')
   const [page, setPage] = useState(0)
@@ -170,7 +172,7 @@ export default function OnurimProductsPage() {
     setBrandId(Number(next))
     setVendorFilter('')
     setVendors([])
-    setStatus('ALL')
+    setStatus(DEFAULT_STATUS)
     setKeywordInput('')
     setKeyword('')
     setPage(0)
@@ -517,7 +519,9 @@ export default function OnurimProductsPage() {
                 <p className="py-8 text-center text-sm text-gray-400">
                   {data.total === 0 && !keyword && !vendorFilter && status === 'ALL'
                     ? "상품이 없습니다. '온우림에서 새로고침'으로 온우림 상품을 가져오세요."
-                    : '조건에 맞는 상품이 없습니다.'}
+                    : data.total === 0 && !keyword && !vendorFilter && status === DEFAULT_STATUS
+                      ? "판매 가능한 상품이 없습니다. '전체 상태'로 바꾸거나 '온우림에서 새로고침'으로 온우림 상품을 가져오세요."
+                      : '조건에 맞는 상품이 없습니다.'}
                 </p>
               ) : (
                 <div className="overflow-x-auto">
