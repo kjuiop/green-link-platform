@@ -78,7 +78,8 @@ const STATUS_FILTERS: { label: string; value: OrderStatus | 'ALL' }[] = [
 ]
 
 const PAGE_SIZE_OPTIONS = [10, 50, 100, 200, 300, 500]
-const YEAR_OPTIONS = [new Date().getFullYear(), new Date().getFullYear() - 1]
+const THIS_YEAR = new Date().getFullYear()
+const YEAR_OPTIONS = [THIS_YEAR + 1, THIS_YEAR, THIS_YEAR - 1]
 
 function getMonthRange(year: number, month: number): { from: string; to: string } {
   const m = String(month).padStart(2, '0')
