@@ -204,8 +204,8 @@ export default function ReceivedOrdersPage() {
   function selectMonth(year: number, month: number) {
     setSelectedYear(year)
     setSelectedMonth(month)
-    const from = month === 0 ? '' : getMonthRange(year, month).from
-    const to = month === 0 ? '' : getMonthRange(year, month).to
+    const from = month === 0 ? `${year}-01-01` : getMonthRange(year, month).from
+    const to = month === 0 ? `${year}-12-31` : getMonthRange(year, month).to
     setDateFrom(from)
     setDateTo(to)
     setPage(0)
@@ -486,7 +486,7 @@ export default function ReceivedOrdersPage() {
             <>
               <span className="text-gray-500">건수 <strong className="text-gray-900">{result?.totalElements ?? 0}</strong>건</span>
               <span className="text-gray-300">|</span>
-              <span className="text-gray-500">수주금액 <strong className="text-gray-900">{filtered.reduce((sum, o) => sum + orderTotalOf(o), 0).toLocaleString()}</strong>원</span>
+              <span className="text-gray-500">수주금액 <strong className="text-gray-900">{(result?.totalAmount ?? 0).toLocaleString()}</strong>원</span>
             </>
           )}
         </div>
