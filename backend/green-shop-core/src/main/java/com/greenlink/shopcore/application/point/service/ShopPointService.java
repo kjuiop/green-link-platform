@@ -92,13 +92,14 @@ public class ShopPointService implements CustomerPointUseCase, ShopPointManageme
         List<ShopOrder> orders = orderRepository.findRecentByCustomer(member.getBrandId(), member.getId(), PENDING_ORDERS);
         return orders.stream()
             .filter(o -> o.getStatus() == ShopOrderStatus.PAID
-                || (o.getStatus() == ShopOrderStatus.ORDERED && !isFinal(o.getProgress())))
+                || (o.getStatus() == ShopOrderStatus.ORDERED && isOpen(o.getProgress())))
             .mapToLong(o -> PointPolicy.earnFor(o.getTotalAmount()))
             .sum();
     }
 
-    private static boolean isFinal(OnurimProgress progress) {
-        return progress != null && progress.isFinal();
+    /** 진행 중만 적립 예정(거절·취소는 빼고, 거절 후 재발주되면 다시 포함) */
+    private static boolean isOpen(OnurimProgress progress) {
+        return progress == null || progress.isOpen();
     }
 
     private PointSummary adminSummary(ShopCustomer customer) {

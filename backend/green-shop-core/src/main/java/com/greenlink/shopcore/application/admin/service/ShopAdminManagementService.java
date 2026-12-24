@@ -1,5 +1,9 @@
 package com.greenlink.shopcore.application.admin.service;
 
+import com.greenlink.shopcore.application.audit.dto.AuditEntry;
+import com.greenlink.shopcore.application.audit.dto.AuditText;
+import com.greenlink.shopcore.application.audit.service.AuditRecorder;
+import com.greenlink.shopcore.domain.audit.model.AuditAction;
 import com.greenlink.shopcore.application.access.port.CompanyAccessGranter;
 import com.greenlink.shopcore.application.admin.dto.CreateMemberCommand;
 import com.greenlink.shopcore.application.admin.dto.ShopAdminView;
@@ -51,6 +55,7 @@ public class ShopAdminManagementService implements ShopAdminManagementUseCase {
     private final CompanyAccessGranter accessGranter;
     private final ManagementGuard guard;
     private final MemberApprovalWriter approvalWriter;
+    private final AuditRecorder audit;
     private final Clock clock;
 
     public ShopAdminManagementService(ShopAdminMemberRepository memberRepository,
@@ -61,6 +66,7 @@ public class ShopAdminManagementService implements ShopAdminManagementUseCase {
                                       CompanyAccessGranter accessGranter,
                                       ManagementGuard guard,
                                       MemberApprovalWriter approvalWriter,
+                                      AuditRecorder audit,
                                       Clock clock) {
         this.memberRepository = memberRepository;
         this.brandRepository = brandRepository;
@@ -70,6 +76,7 @@ public class ShopAdminManagementService implements ShopAdminManagementUseCase {
         this.accessGranter = accessGranter;
         this.guard = guard;
         this.approvalWriter = approvalWriter;
+        this.audit = audit;
         this.clock = clock;
     }
 
@@ -111,7 +118,8 @@ public class ShopAdminManagementService implements ShopAdminManagementUseCase {
 
         LocalDateTime now = LocalDateTime.now(clock);
         member.approve(role, actor.adminId(), now);
-        approvalWriter.save(member, assignedBrandIds, now);
+        approvalWriter.save(member, assignedBrandIds, now, entry(AuditAction.MEMBER_APPROVE, member,
+            AuditText.role(role) + (assignedBrandIds.isEmpty() ? "" : " · 브랜드 " + AuditText.ids(assignedBrandIds))));
     }
 
     @Override
@@ -119,6 +127,7 @@ public class ShopAdminManagementService implements ShopAdminManagementUseCase {
         ShopAdminMember member = findManageable(actor, id);
         member.reject(reason, actor.adminId(), LocalDateTime.now(clock));
         memberRepository.save(member);
+        audit.record(entry(AuditAction.MEMBER_REJECT, member, "사유: " + AuditText.clip(reason, 100)));
     }
 
     @Override
@@ -131,7 +140,8 @@ public class ShopAdminManagementService implements ShopAdminManagementUseCase {
             requireNotLastPartner(member);
         }
         accessGranter.changeRole(member.getAdminId(), newRole);
-        approvalWriter.saveRoleChange(member, newRole == ShopRole.PARTNER_ADMIN, LocalDateTime.now(clock));
+        approvalWriter.saveRoleChange(member, newRole == ShopRole.PARTNER_ADMIN, LocalDateTime.now(clock),
+            entry(AuditAction.MEMBER_ROLE, member, AuditText.role(previousRole) + " → " + AuditText.role(newRole)));
     }
 
     @Override
@@ -144,7 +154,9 @@ public class ShopAdminManagementService implements ShopAdminManagementUseCase {
             throw new ShopBusinessException(ShopErrorCode.MEMBER_BRAND_INVALID);
         }
         Set<Long> valid = requireBrands(member.getCompanyId(), brandIds, false);
+        Set<Long> before = brandMemberRepository.findBrandIdsByMemberId(member.getId());
         brandMemberRepository.replaceAssignments(member.getId(), valid, LocalDateTime.now(clock));
+        audit.record(entry(AuditAction.MEMBER_BRANDS, member, AuditText.ids(before) + " → " + AuditText.ids(valid)));
     }
 
     @Override
@@ -158,6 +170,7 @@ public class ShopAdminManagementService implements ShopAdminManagementUseCase {
         }
         member.suspend(actor.adminId(), LocalDateTime.now(clock));
         memberRepository.save(member);
+        audit.record(entry(AuditAction.MEMBER_SUSPEND, member, AuditText.role(member.getRole())));
     }
 
     @Override
@@ -165,6 +178,7 @@ public class ShopAdminManagementService implements ShopAdminManagementUseCase {
         ShopAdminMember member = findManageable(actor, id);
         member.resume(actor.adminId(), LocalDateTime.now(clock));
         memberRepository.save(member);
+        audit.record(entry(AuditAction.MEMBER_RESUME, member, AuditText.role(member.getRole())));
     }
 
     @Override
@@ -177,6 +191,7 @@ public class ShopAdminManagementService implements ShopAdminManagementUseCase {
         member.remove(actor.adminId(), now);
         memberRepository.save(member);
         brandMemberRepository.unassignAllByMemberId(member.getId(), now);
+        audit.record(entry(AuditAction.MEMBER_REMOVE, member, AuditText.role(member.getRole())));
     }
 
     @Override
@@ -204,7 +219,7 @@ public class ShopAdminManagementService implements ShopAdminManagementUseCase {
         LocalDateTime now = LocalDateTime.now(clock);
         try {
             ShopAdminMember member = ShopAdminMember.createApproved(account.adminId(), companyId, role, actor.adminId(), now);
-            return approvalWriter.saveNew(member, assignedBrandIds, now);
+            return approvalWriter.saveNew(member, assignedBrandIds, now, cmd.loginId());
         } catch (RuntimeException e) {
             log.error("온우림 계정은 생성됐으나 shop 멤버 저장 실패 - 수동 복구 필요: adminId={}, companyId={}, role={}",
                 account.adminId(), companyId, role, e);
@@ -220,6 +235,7 @@ public class ShopAdminManagementService implements ShopAdminManagementUseCase {
             throw new ShopBusinessException(ShopErrorCode.MEMBER_NOT_APPROVED);
         }
         identityRegistrar.reissuePasswordSetup(member.getAdminId());
+        audit.recordAfterCommit(entry(AuditAction.MEMBER_PASSWORD_REISSUE, member, null));
     }
 
     @Override
@@ -230,6 +246,11 @@ public class ShopAdminManagementService implements ShopAdminManagementUseCase {
             throw new ShopBusinessException(ShopErrorCode.MEMBER_NOT_APPROVED);
         }
         accessGranter.changeOnurimAccess(member.getAdminId(), member.getCompanyId(), enabled);
+        audit.recordAfterCommit(entry(AuditAction.MEMBER_ONURIM_ACCESS, member, enabled ? "허용" : "해제"));
+    }
+
+    private static AuditEntry entry(AuditAction action, ShopAdminMember member, String summary) {
+        return AuditEntry.of(action, member.getCompanyId(), null, "MEMBER", member.getId(), summary);
     }
 
     private Set<Long> requireBrands(Long companyId, Set<Long> brandIds, boolean atLeastOne) {

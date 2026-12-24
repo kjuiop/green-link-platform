@@ -17,10 +17,14 @@ import java.util.Optional;
 interface ShopOrderJpaRepository extends JpaRepository<ShopOrderJpaEntity, Long>, JpaSpecificationExecutor<ShopOrderJpaEntity> {
     Optional<ShopOrderJpaEntity> findByIdAndBrandId(Long id, Long brandId);
 
+    java.util.List<ShopOrderJpaEntity> findAllByBrandIdAndIdIn(Long brandId, java.util.Collection<Long> ids);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select o from ShopOrderJpaEntity o where o.id = :id")
     Optional<ShopOrderJpaEntity> findByIdForUpdate(@Param("id") Long id);
     Optional<ShopOrderJpaEntity> findByBrandIdAndOrderNo(Long brandId, String orderNo);
+
+    Optional<ShopOrderJpaEntity> findByBrandIdAndIdempotencyKey(Long brandId, String idempotencyKey);
     boolean existsByBrandIdAndOrderNo(Long brandId, String orderNo);
     long countByBrandIdAndCreatedAtGreaterThanEqual(Long brandId, LocalDateTime from);
     @Query("select coalesce(sum(o.totalAmount), 0) from ShopOrderJpaEntity o"

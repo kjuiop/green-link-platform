@@ -1,5 +1,6 @@
 package com.greenlink.shopcore.application.order.service;
 
+import com.greenlink.shopcore.application.ledger.service.ShopLedgerRecorder;
 import com.greenlink.shopcore.application.point.service.ShopPointLedger;
 import com.greenlink.shopcore.domain.order.model.OnurimProgress;
 import com.greenlink.shopcore.domain.order.model.ShopOrder;
@@ -21,7 +22,11 @@ public class ShopOrderProgressApplier {
     private final ShopPointLedger pointLedger;
     private final Clock clock;
 
-    public ShopOrderProgressApplier(ShopOrderRepository orderRepository, ShopPointLedger pointLedger, Clock clock) {
+    private final ShopLedgerRecorder ledger;
+
+    public ShopOrderProgressApplier(ShopOrderRepository orderRepository, ShopPointLedger pointLedger, Clock clock,
+            ShopLedgerRecorder ledger) {
+        this.ledger = ledger;
         this.orderRepository = orderRepository;
         this.pointLedger = pointLedger;
         this.clock = clock;
@@ -38,11 +43,28 @@ public class ShopOrderProgressApplier {
         if (!order.applyProgress(latest)) {
             return false;
         }
-        orderRepository.save(order);
+        ledger.sync(orderRepository.save(order));
         if (!wasDelivered && isDelivered(latest)) {
             pointLedger.earnForDelivery(order, LocalDateTime.now(clock));
         }
         return true;
+    }
+
+    /**
+     * 다른 수주사 재발주 뒤(#1111): 온우림에 낸 금액을 원가로 바꾸고 진행 상태를 반영한다.
+     * 진행 상태가 같아도 금액은 저장한다.
+     */
+    @Transactional
+    public void applyReassigned(Long orderId, OnurimProgress latest, long onurimAmount) {
+        ShopOrder order = orderRepository.findById(orderId).orElse(null);
+        if (order == null) {
+            return;
+        }
+        boolean amountChanged = order.markReassigned(onurimAmount);
+        boolean progressChanged = order.applyProgress(latest);
+        if (amountChanged || progressChanged) {
+            ledger.sync(orderRepository.save(order));
+        }
     }
 
     private static boolean isDelivered(OnurimProgress p) {

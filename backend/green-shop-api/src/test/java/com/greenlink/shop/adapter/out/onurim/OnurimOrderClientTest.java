@@ -114,4 +114,23 @@ class OnurimOrderClientTest {
         assertThat(catchThrowableOfType(OnurimOrderException.class, () -> client.status("S-3")).isRetryable()).isTrue();
         assertThat(OnurimOrderClient.parseTime("이상한 값")).isNull();
     }
+
+    @Test
+    void 배송사진을_가져오고_연결이_없으면_빈_목록() {
+        server.expect(requestTo(URL + "/S-1/photos"))
+            .andExpect(method(HttpMethod.GET))
+            .andExpect(header("X-Internal-Secret", "s3cret"))
+            .andRespond(withSuccess("[{\"id\":3,\"photoUrl\":\"https://b/a.jpg\",\"photoType\":\"SITE\","
+                + "\"sendToCustomer\":true,\"uploadedAt\":\"2026-12-11 10:00:05\",\"x\":1}]", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(URL + "/S-2/photos")).andRespond(withStatus(HttpStatus.NOT_FOUND));
+        server.expect(requestTo(URL + "/S-3/photos")).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
+
+        var photos = client.photos("S-1");
+        assertThat(photos).hasSize(1);
+        assertThat(photos.get(0).url()).isEqualTo("https://b/a.jpg");
+        assertThat(photos.get(0).sentToCustomer()).isTrue();
+        assertThat(photos.get(0).uploadedAt()).isEqualTo(java.time.LocalDateTime.of(2026, 12, 11, 10, 0, 5));
+        assertThat(client.photos("S-2")).isEmpty();
+        assertThat(catchThrowableOfType(OnurimOrderException.class, () -> client.photos("S-3")).isRetryable()).isTrue();
+    }
 }

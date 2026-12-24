@@ -4,6 +4,9 @@ import com.greenlink.shopcore.domain.brand.model.ShopBrandMember;
 import com.greenlink.shopcore.domain.brand.port.ShopBrandMemberRepository;
 import org.springframework.stereotype.Repository;
 
+import com.greenlink.shopcore.application.access.dto.ShopAdminChangedEvent;
+import org.springframework.context.ApplicationEventPublisher;
+
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.HashSet;
@@ -13,12 +16,15 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 @Repository
+/** 저장할 때마다 관리자 상태 캐시를 비우도록 알린다(#1066) — 어떤 서비스가 바꿔도 놓치지 않게 저장소에서 */
 class ShopBrandMemberPersistenceAdapter implements ShopBrandMemberRepository {
 
     private final ShopBrandMemberJpaRepository jpaRepository;
+    private final ApplicationEventPublisher events;
 
-    ShopBrandMemberPersistenceAdapter(ShopBrandMemberJpaRepository jpaRepository) {
+    ShopBrandMemberPersistenceAdapter(ShopBrandMemberJpaRepository jpaRepository, ApplicationEventPublisher events) {
         this.jpaRepository = jpaRepository;
+        this.events = events;
     }
 
     @Override
@@ -45,7 +51,9 @@ class ShopBrandMemberPersistenceAdapter implements ShopBrandMemberRepository {
 
     @Override
     public ShopBrandMember save(ShopBrandMember member) {
-        return jpaRepository.save(ShopBrandMemberJpaEntity.from(member)).toDomain();
+        ShopBrandMember saved = jpaRepository.save(ShopBrandMemberJpaEntity.from(member)).toDomain();
+        changed();
+        return saved;
     }
 
     @Override
@@ -65,15 +73,22 @@ class ShopBrandMemberPersistenceAdapter implements ShopBrandMemberRepository {
                 jpaRepository.save(ShopBrandMemberJpaEntity.from(ShopBrandMember.assign(brandId, memberId)));
             }
         }
+        changed();
     }
 
     @Override
     public void unassignAllByMemberId(Long memberId, LocalDateTime now) {
         jpaRepository.softDeleteByMemberId(memberId, now);
+        changed();
     }
 
     @Override
     public void unassignAllByBrandId(Long brandId, LocalDateTime now) {
         jpaRepository.softDeleteByBrandId(brandId, now);
+        changed();
+    }
+
+    private void changed() {
+        events.publishEvent(new ShopAdminChangedEvent());
     }
 }

@@ -41,6 +41,7 @@ class BrandSaleSettingManagementServiceTest {
 
     @Mock BrandSaleSettingRepository repository;
     @Mock BrandAccessUseCase brandAccess;
+    @Mock com.greenlink.shopcore.application.audit.service.AuditRecorder audit;
     @InjectMocks BrandSaleSettingManagementService service;
 
     private static BrandSaleSetting setting(long id, long vendorId, String name, long onurimPrice, Long salePrice,
@@ -238,5 +239,20 @@ class BrandSaleSettingManagementServiceTest {
             setting(3, 3, "C", 1000, null, false, false, true)));
 
         assertThat(service.listVendors(ACTOR, 1L)).extracting(v -> v.companyId()).containsExactly(3L, 4L);
+    }
+
+    @Test
+    void 판매가를_바꾸면_전후_금액을_감사_로그에_남기고_같으면_남기지_않는다() {
+        BrandSaleSetting s1 = setting(1, 3, "근조화환", 50000, 55000L, true, false, true);
+        given(repository.findByIdAndBrandId(1L, 1L)).willReturn(java.util.Optional.of(s1));
+
+        service.updateSale(ACTOR, 1L, 1L, 60000L, false);
+        service.updateSale(ACTOR, 1L, 1L, 60000L, false);
+
+        org.mockito.ArgumentCaptor<com.greenlink.shopcore.application.audit.dto.AuditEntry> audited =
+            org.mockito.ArgumentCaptor.forClass(com.greenlink.shopcore.application.audit.dto.AuditEntry.class);
+        org.mockito.Mockito.verify(audit, org.mockito.Mockito.times(1)).record(audited.capture());
+        assertThat(audited.getValue().summary()).isEqualTo("근조화환 · 55,000원 → 60,000원(숨김)");
+        assertThat(audited.getValue().brandId()).isEqualTo(1L);
     }
 }

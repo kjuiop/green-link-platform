@@ -5,10 +5,15 @@ import com.greenlink.shop.adapter.in.web.dto.PointSummaryResponse;
 import com.greenlink.shopcore.application.point.usecase.ShopPointManagementUseCase;
 import com.greenlink.shop.adapter.in.web.dto.AdminCustomerDetailResponse;
 import com.greenlink.shop.adapter.in.web.dto.AdminCustomerListResponse;
+import com.greenlink.shop.adapter.in.web.dto.CustomerDuplicatesResponse;
+import com.greenlink.shop.adapter.in.web.dto.CustomerProfileRequest;
 import com.greenlink.shop.adapter.in.web.dto.UpdateCustomerMemoRequest;
 import com.greenlink.shop.security.ShopPrincipal;
 import com.greenlink.shopcore.application.customer.usecase.ShopCustomerManagementUseCase;
+import com.greenlink.shopcore.domain.customer.model.ShopCustomerSegment;
 import com.greenlink.shopcore.domain.customer.model.ShopCustomerType;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import jakarta.validation.Valid;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -43,11 +48,40 @@ public class ShopAdminCustomerController {
     public AdminCustomerListResponse list(@PathVariable Long brandId,
                                           @RequestParam(required = false) String keyword,
                                           @RequestParam(required = false) ShopCustomerType type,
+                                          @RequestParam(required = false) ShopCustomerSegment segment,
                                           @RequestParam(defaultValue = "0") int page,
                                           @RequestParam(defaultValue = "20") int size,
                                           @AuthenticationPrincipal ShopPrincipal principal) {
         return AdminCustomerListResponse.from(
-            customerUseCase.list(principal.toActor(), brandId, keyword, type, page, size));
+            customerUseCase.list(principal.toActor(), brandId, keyword, type, segment, page, size));
+    }
+
+    /** 직원 고객 등록(#1095). 유선 번호 가능, 같은 번호가 있으면 409 SHOP_CUSTOMER_004 */
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public AdminCustomerDetailResponse register(@PathVariable Long brandId, @RequestBody CustomerProfileRequest request,
+                                                @AuthenticationPrincipal ShopPrincipal principal) {
+        return AdminCustomerDetailResponse.from(
+            customerUseCase.register(principal.toActor(), brandId, request.toCommand()), LocalDateTime.now(clock));
+    }
+
+    /** 등록 전 중복 찾기(#1095): 같은 전화번호(등록 불가)·같은 사업자번호(경고) */
+    @GetMapping("/duplicates")
+    public CustomerDuplicatesResponse duplicates(@PathVariable Long brandId,
+                                                 @RequestParam(required = false) String phone,
+                                                 @RequestParam(required = false) String bizNo,
+                                                 @AuthenticationPrincipal ShopPrincipal principal) {
+        return CustomerDuplicatesResponse.from(customerUseCase.duplicates(principal.toActor(), brandId, phone, bizNo));
+    }
+
+    /** 이름(비회원만)·거래처 정보 수정(#1095). 전화번호는 바꾸지 않는다 */
+    @PutMapping("/{customerId}/profile")
+    public AdminCustomerDetailResponse updateProfile(@PathVariable Long brandId, @PathVariable Long customerId,
+                                                     @RequestBody CustomerProfileRequest request,
+                                                     @AuthenticationPrincipal ShopPrincipal principal) {
+        return AdminCustomerDetailResponse.from(
+            customerUseCase.updateProfile(principal.toActor(), brandId, customerId, request.toCommand()),
+            LocalDateTime.now(clock));
     }
 
     @GetMapping("/{customerId}")

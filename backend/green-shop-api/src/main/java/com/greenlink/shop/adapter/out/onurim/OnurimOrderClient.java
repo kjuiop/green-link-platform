@@ -93,7 +93,8 @@ public class OnurimOrderClient implements OnurimOrderGateway {
             if (body == null || body.status() == null) {
                 throw new OnurimOrderException(true, null, "빈 응답");
             }
-            return java.util.Optional.of(new Status(body.status(), parseTime(body.acceptedAt()), parseTime(body.completedAt())));
+            return java.util.Optional.of(new Status(body.status(), parseTime(body.acceptedAt()), parseTime(body.completedAt()),
+                body.vendorCompanyName()));
         } catch (OnurimOrderException e) {
             throw e;
         } catch (RestClientResponseException e) {
@@ -105,6 +106,78 @@ public class OnurimOrderClient implements OnurimOrderGateway {
             throw new OnurimOrderException(true, null, e.getClass().getSimpleName());
         }
     }
+
+    @Override
+    public java.util.List<DeliveryPhoto> photos(String externalRef) {
+        requireSecret();
+        try {
+            PhotoBody[] body = restClient.get()
+                .uri("/internal/shop/orders/{externalRef}/photos", externalRef)
+                .header(SECRET_HEADER, secret)
+                .retrieve()
+                .body(PhotoBody[].class);
+            if (body == null) {
+                return java.util.List.of();
+            }
+            return java.util.Arrays.stream(body)
+                .map(p -> new DeliveryPhoto(p.id(), p.photoUrl(), p.photoType(), Boolean.TRUE.equals(p.sendToCustomer()),
+                    parseTime(p.uploadedAt())))
+                .toList();
+        } catch (RestClientResponseException e) {
+            if (e.getStatusCode().value() == 404) {
+                return java.util.List.of();
+            }
+            throw fromResponse(e.getStatusCode(), e.getResponseBodyAsString());
+        } catch (RuntimeException e) {
+            throw new OnurimOrderException(true, null, e.getClass().getSimpleName());
+        }
+    }
+
+    @Override
+    public java.util.List<VendorCandidate> vendorCandidates(String externalRef, String sido, String sigungu) {
+        requireSecret();
+        try {
+            VendorCandidate[] body = restClient.get()
+                .uri(b -> b.path("/internal/shop/orders/{externalRef}/vendor-candidates")
+                    .queryParamIfPresent("sido", java.util.Optional.ofNullable(sido))
+                    .queryParamIfPresent("sigungu", java.util.Optional.ofNullable(sigungu))
+                    .build(externalRef))
+                .header(SECRET_HEADER, secret)
+                .retrieve()
+                .body(VendorCandidate[].class);
+            return body == null ? java.util.List.of() : java.util.List.of(body);
+        } catch (RestClientResponseException e) {
+            throw fromResponse(e.getStatusCode(), e.getResponseBodyAsString());
+        } catch (RuntimeException e) {
+            throw new OnurimOrderException(true, null, e.getClass().getSimpleName());
+        }
+    }
+
+    @Override
+    public void reassign(String externalRef, Long vendorCompanyId, long expectedTotalAmount, String sido, String sigungu) {
+        requireSecret();
+        try {
+            restClient.post()
+                .uri("/internal/shop/orders/{externalRef}/reassign", externalRef)
+                .header(SECRET_HEADER, secret)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(new ReassignBody(vendorCompanyId, expectedTotalAmount, sido, sigungu))
+                .retrieve()
+                .toBodilessEntity();
+        } catch (RestClientResponseException e) {
+            throw fromResponse(e.getStatusCode(), e.getResponseBodyAsString());
+        } catch (RuntimeException e) {
+            throw new OnurimOrderException(true, null, e.getClass().getSimpleName());
+        }
+    }
+
+    private void requireSecret() {
+        if (secret == null || secret.isBlank()) {
+            throw new OnurimOrderException(true, null, "shop.identity.secret 미설정");
+        }
+    }
+
+    record ReassignBody(Long vendorCompanyId, long expectedTotalAmount, String sido, String sigungu) {}
 
     /** 온우림 시각 문자열(ISO, 초·소수점 유무 무관). 읽지 못하면 null. */
     static java.time.LocalDateTime parseTime(String raw) {
@@ -142,6 +215,9 @@ public class OnurimOrderClient implements OnurimOrderGateway {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record StatusBody(String status, String vendorCompanyName, String acceptedAt, String completedAt) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record PhotoBody(Long id, String photoUrl, String photoType, Boolean sendToCustomer, String uploadedAt) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record ErrorBody(String code, String message) {}

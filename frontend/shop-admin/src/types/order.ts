@@ -1,4 +1,26 @@
-export type OrderStatusFilter = 'ALL' | 'PAYMENT_PENDING' | 'EXPIRED' | 'PAID' | 'ORDERED' | 'ORDER_FAILED'
+export type OrderStatusFilter = 'ALL' | 'PAYMENT_PENDING' | 'EXPIRED' | 'PAID' | 'ORDERED' | 'ORDER_FAILED' | 'NOT_DISPATCHED'
+
+/** 접수 경로(#1079). AI_FLOWER 는 고객이 직접 주문, 나머지는 직원 접수 */
+export type OrderChannel = 'PHONE' | 'SMS' | 'KAKAO' | 'SHOP' | 'AI_FLOWER' | 'OTHER'
+
+/** 고객 주문 상태(직원 축) */
+export type CustomerOrderStatus = 'RECEIVED' | 'ON_HOLD' | 'COMPLETED' | 'CANCELLED'
+
+export const ORDER_CHANNEL_LABEL: Record<OrderChannel, string> = {
+  PHONE: '전화',
+  SMS: '문자',
+  KAKAO: '카카오톡',
+  SHOP: '쇼핑몰',
+  AI_FLOWER: 'AI flower',
+  OTHER: '기타',
+}
+
+export const CUSTOMER_ORDER_STATUS_LABEL: Record<CustomerOrderStatus, string> = {
+  RECEIVED: '접수',
+  ON_HOLD: '보류',
+  COMPLETED: '완료',
+  CANCELLED: '취소',
+}
 
 /** 온우림 진행 필터. ATTENTION = 발주 실패 + 거절·취소 + 지연 */
 export type OrderProgressFilter = 'ALL' | 'ATTENTION' | 'DELAYED' | 'REJECTED_OR_CANCELLED' | 'WAITING' | 'PREPARING'
@@ -33,7 +55,13 @@ export interface AdminOrderRow {
   itemSummary: string
   /** 온우림 진행 상태(PENDING·ACCEPTED·DELIVERED·REJECTED·CANCELLED), 미확인 null */
   onurimStatus: string | null
+  /** 온우림 주문의 현재 수주사(거절 후 바꾸면 상품의 수주사와 달라짐), 미확인 null */
+  onurimVendorName: string | null
   delayed: boolean
+  channel: OrderChannel
+  orderStatus: CustomerOrderStatus
+  /** 직원이 아직 확인하지 않은 주문(쇼핑몰·AI flower) */
+  unchecked: boolean
 }
 
 export interface AdminOrderPage {
@@ -41,15 +69,68 @@ export interface AdminOrderPage {
   total: number
   page: number
   size: number
+  /** 같은 조건 판매금액 합(#1085) */
+  totalAmount: number
+  /** 브랜드 전체 미확인 건수(필터 무관) */
+  uncheckedCount: number
+}
+
+/** 처리할 주문 요약(#1089). 숫자마다 목록의 같은 조건 */
+export interface OrderSummary {
+  todayDelivery: number
+  unchecked: number
+  notDispatched: number
+  attention: number
+}
+
+/** 상태 탭 = 고객 주문 상태(#1085). ALL 은 전체 */
+export type OrderTab = 'ALL' | CustomerOrderStatus
+
+export const ORDER_TABS: { value: OrderTab; label: string }[] = [
+  { value: 'ALL', label: '전체' },
+  { value: 'RECEIVED', label: '접수' },
+  { value: 'ON_HOLD', label: '보류' },
+  { value: 'COMPLETED', label: '완료' },
+  { value: 'CANCELLED', label: '취소' },
+]
+
+export function parseOrderTab(value: string | null): OrderTab | null {
+  return ORDER_TABS.some((t) => t.value === value) ? (value as OrderTab) : null
 }
 
 export interface AdminOrderItem {
   name: string
+  /** 규격(직접 입력 상품) */
+  spec: string | null
+  /** 판매 설정(온우림 상품)에 연결되지 않은 직접 입력 상품 */
+  direct: boolean
   vendorName: string | null
   quantity: number
   unitPrice: number
-  onurimPrice: number
+  /** 참고 발주가. 직접 입력 상품은 null */
+  onurimPrice: number | null
   lineAmount: number
+  /** 판매 설정 id(복사 때 같은 상품으로). 직접 입력 상품은 null */
+  saleSettingId: number | null
+  /** 자체 상품 id(#1099). 자체 상품도 direct=true(온우림 상품 없음) */
+  ownProductId: number | null
+  /** 줄 id — 발주 확정 때 줄을 가리킨다(#1107) */
+  id: number
+  /** 보낼 온우림 상품. 직접 입력·자체 상품은 발주 확정 전까지 null */
+  onurimProductId: number | null
+}
+
+/** 접수 정보(#1079). internalMemo 는 shop 안에서만 — 온우림에 보내지 않는다 */
+export interface OrderIntake {
+  channel: OrderChannel
+  receivedByName: string | null
+  eventAt: string | null
+  cardMessage: string | null
+  vendorMemo: string | null
+  internalMemo: string | null
+  paymentTerms: 'IMMEDIATE' | 'TRANSFER' | 'MONTHLY' | 'OTHER' | null
+  adjustmentAmount: number
+  adjustmentReason: string | null
 }
 
 export interface AdminOrderDetail {
@@ -58,13 +139,15 @@ export interface AdminOrderDetail {
   status: string
   totalAmount: number
   createdAt: string
-  expiresAt: string
+  /** 결제 기한(AI flower). 직원 접수 주문은 null */
+  expiresAt: string | null
   deliveryAt: string
   ordererName: string
   ordererPhone: string
   receiverName: string
   receiverPhone: string | null
-  deliveryAddress: string
+  /** 직원 접수는 장소명만 있고 주소가 없을 수 있다 */
+  deliveryAddress: string | null
   deliveryAddressDetail: string | null
   ribbonLeft: string | null
   ribbonRight: string | null
@@ -85,9 +168,31 @@ export interface AdminOrderDetail {
   onurimAcceptedAt: string | null
   onurimCompletedAt: string | null
   onurimCheckedAt: string | null
+  onurimVendorName: string | null
   delayed: boolean
   /** 토스 결제 정보. 결제 전·테스트 결제는 null */
   payment: OrderPayment | null
+  orderStatus: CustomerOrderStatus
+  unchecked: boolean
+  checkedAt: string | null
+  checkedByName: string | null
+  intake: OrderIntake
+  /** 연결된 고객(복사 때 같은 고객으로) */
+  customerId: number | null
+  /** 주문 버전 — 수정 때 돌려보낸다(#1093) */
+  version: number
+}
+
+/** 고객 주문 상태 변경(#1091) */
+export type OrderStatusChange = 'HOLD' | 'RESUME' | 'COMPLETE' | 'CANCEL'
+
+/** 주문 이력 한 줄(#1091) */
+export interface OrderHistoryItem {
+  at: string
+  action: string
+  actionLabel: string
+  actorName: string | null
+  summary: string | null
 }
 
 export const ORDER_STATUS_OPTIONS: { value: OrderStatusFilter; label: string }[] = [
@@ -97,6 +202,7 @@ export const ORDER_STATUS_OPTIONS: { value: OrderStatusFilter; label: string }[]
   { value: 'PAID', label: '결제완료' },
   { value: 'ORDERED', label: '발주완료' },
   { value: 'ORDER_FAILED', label: '발주실패' },
+  { value: 'NOT_DISPATCHED', label: '미발주' },
 ]
 
 /** 온우림 진행 상태 — 운영자용. 거절·취소는 빨간색(고객에게는 '확인 중'으로 보인다) */
@@ -114,6 +220,7 @@ export const ORDER_STATUS_LABEL: Record<string, { label: string; className: stri
   PAID: { label: '결제완료', className: 'bg-blue-100 text-blue-800' },
   ORDERED: { label: '발주완료', className: 'bg-green-100 text-green-800' },
   ORDER_FAILED: { label: '발주실패', className: 'bg-red-100 text-red-700' },
+  NOT_DISPATCHED: { label: '미발주', className: 'bg-gray-100 text-gray-700' },
 }
 
 export interface OrderPayment {
@@ -124,4 +231,204 @@ export interface OrderPayment {
   approvedAt: string | null
   /** 토스 상점관리자에서 찾을 때 쓰는 결제 키 앞부분 */
   paymentKeyHint: string | null
+}
+
+/** 거절 주문 재발주 후보(#1072). totalAmount = 온우림 결제 금액(상품 + 수주사 수수료), difference = 지금 대비 */
+export interface VendorCandidate {
+  companyId: number
+  companyName: string
+  totalAmount: number
+  difference: number
+}
+
+/** 직원 발주 창(#1107). missing = 발주 전에 채워야 할 항목, vendors = 배송 지역 수주사와 판매 가능한 온우림 상품 */
+export interface DispatchOptions {
+  missing: string[]
+  vendors: DispatchVendor[]
+  /** 온우림에서 취소돼 다시 발주하는 주문(#1109) */
+  redispatch: boolean
+  /** 같은 브랜드에서 발주돼 진행 중인 비슷한 주문 — 있으면 확인해야 발주(T-012) */
+  liveSimilar: LiveSimilarOrder[]
+}
+
+export interface LiveSimilarOrder {
+  orderId: number
+  orderNo: string
+  onurimOrderNumber: string | null
+  vendorName: string | null
+  /** PENDING·ACCEPTED, 확인 전이면 null */
+  progressStatus: string | null
+  receiverName: string | null
+  placeName: string | null
+  deliveryAt: string
+  itemSummary: string
+  /** RECIPIENT·ORDERER_PHONE·PLACE·PRODUCT·RIBBON */
+  matched: string[]
+}
+
+export interface DispatchVendor {
+  companyId: number
+  name: string
+  products: DispatchProduct[]
+}
+
+/** settingId = 판매 설정 id, onurimPrice = 발주가(상품가 + 수주사 수수료) */
+export interface DispatchProduct {
+  settingId: number
+  onurimProductId: number
+  name: string
+  category: string | null
+  onurimPrice: number
+}
+
+export type PaymentTerms = 'IMMEDIATE' | 'TRANSFER' | 'MONTHLY' | 'OTHER'
+
+export const PAYMENT_TERMS_LABEL: Record<PaymentTerms, string> = {
+  IMMEDIATE: '즉시결제',
+  TRANSFER: '계좌이체',
+  MONTHLY: '월말결제',
+  OTHER: '기타',
+}
+
+export type EventKind = 'FUNERAL' | 'WEDDING' | 'OTHER'
+
+/** 직원 주문 접수 요청(#1079). 상품 줄은 saleSettingId 가 있으면 판매 상품, 없으면 직접 입력 */
+export interface ReceiveOrderBody {
+  channel: OrderChannel
+  customerId: number | null
+  ordererName: string
+  ordererPhone: string
+  eventKind: EventKind | null
+  eventAt: string | null
+  deliveryAt: string
+  placeName: string | null
+  deliveryAddress: string | null
+  deliveryAddressDetail: string | null
+  sido: string | null
+  sigungu: string | null
+  receiverName: string
+  receiverPhone: string | null
+  ribbonLeft: string | null
+  ribbonRight: string | null
+  cardMessage: string | null
+  memo: string | null
+  vendorMemo: string | null
+  internalMemo: string | null
+  paymentTerms: PaymentTerms | null
+  adjustmentAmount: number
+  adjustmentReason: string | null
+  items: {
+    saleSettingId: number | null
+    name: string | null
+    spec: string | null
+    quantity: number
+    unitPrice: number | null
+    /** 자체 상품 줄(#1099). saleSettingId 와 함께 보내지 않는다 */
+    ownProductId: number | null
+  }[]
+  /** 비슷한 주문 경고를 보고 계속 접수(#1083) */
+  duplicateAcknowledged: boolean
+}
+
+/** 주문 팝업에서 고른 고객의 거래 정보(#1097). recentPrices 는 참고값 — 단가를 자동으로 바꾸지 않는다 */
+export interface IntakeCustomerContext {
+  customerId: number
+  segment: 'PERSONAL' | 'BUSINESS' | 'FLORIST'
+  companyName: string | null
+  paymentTerms: PaymentTerms | null
+  memo: string | null
+  /** 상태와 관계없이 최근 10건 */
+  recentOrders: {
+    id: number
+    orderNo: string
+    createdAt: string
+    deliveryAt: string | null
+    itemSummary: string
+    totalAmount: number
+    status: string
+    orderStatus: CustomerOrderStatus | null
+  }[]
+  /** 결제대기·만료·취소 제외. 판매 상품은 saleSettingId, 자체 상품은 ownProductId, 직접 입력은 이름+규격 기준 가장 최근 단가 */
+  recentPrices: {
+    saleSettingId: number | null
+    ownProductId: number | null
+    name: string
+    spec: string | null
+    unitPrice: number
+    orderedAt: string
+    orderNo: string
+  }[]
+}
+
+export interface IntakeCustomer {
+  id: number
+  name: string
+  phone: string
+  type: 'GUEST' | 'MEMBER'
+  lastOrderAt: string | null
+  /** 거래처 정보(#1095) */
+  segment: 'PERSONAL' | 'BUSINESS' | 'FLORIST'
+  companyName: string | null
+}
+
+export interface IntakeProduct {
+  saleSettingId: number
+  name: string
+  category: string | null
+  vendorName: string | null
+  salePrice: number | null
+  /** 참고 발주가(온우림 금액) */
+  onurimPrice: number
+  /** 고객 화면 노출 여부 — 숨긴 상품도 직원은 접수할 수 있다 */
+  displayed: boolean
+}
+
+/** 신규 주문 팝업 자체 상품(#1099). 사용 중인 상품만 */
+export interface IntakeOwnProduct {
+  ownProductId: number
+  code: string | null
+  name: string
+  /** 카테고리 이름(근조화환 등) */
+  category: string
+  spec: string | null
+  salePrice: number
+  /** 대표 사진(#1103). 없으면 null */
+  photoUrl: string | null
+}
+
+export type DuplicateField = 'RECIPIENT' | 'ORDERER_PHONE' | 'PLACE' | 'PRODUCT' | 'RIBBON'
+
+export const DUPLICATE_FIELD_LABEL: Record<DuplicateField, string> = {
+  RECIPIENT: '받는 분',
+  ORDERER_PHONE: '주문자 전화',
+  PLACE: '장소',
+  PRODUCT: '상품',
+  RIBBON: '리본 문구',
+}
+
+/** 비슷한 주문 후보(#1083). 저장 응답 409 SHOP_ORDER_020 의 candidates */
+export interface DuplicateCandidate {
+  orderId: number
+  orderNo: string
+  channel: OrderChannel
+  ordererName: string
+  ordererPhone: string
+  receiverName: string
+  receiverPhone: string | null
+  placeName: string | null
+  deliveryAddress: string | null
+  deliveryAt: string
+  ribbonRight: string | null
+  itemSummary: string
+  totalAmount: number
+  matched: DuplicateField[]
+}
+
+/** 온우림 배송완료 사진(#1123). type: STORE(매장)·SITE(현장), sentToCustomer: 수주사가 고객 발송용으로 고른 사진 */
+export interface DeliveryPhoto {
+  id: number
+  url: string
+  type: 'STORE' | 'SITE' | string
+  sentToCustomer: boolean
+  uploadedAt: string | null
 }

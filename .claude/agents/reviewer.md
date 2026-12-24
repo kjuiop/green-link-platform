@@ -14,6 +14,7 @@ model: sonnet
 - 도메인 규칙 준수: `*DomainException`, `*ErrorCode` enum 패턴
 - 레이어 책임 분리: Controller(HTTP) → Service(비즈니스) → Domain
 - 트랜잭션 경계: 외부 HTTP 호출이 트랜잭션 안에 있는지 확인
+- 트랜잭션 적용: 같은 클래스 안 호출·인터페이스 default 메서드·private 메서드로 `@Transactional` 메서드를 부르면 프록시를 거치지 않아 트랜잭션이 없다. 저장 여러 단계(저장 → 하위 행 교체 → 이력)가 한 트랜잭션인지, 파생 delete·`@Modifying` 이 트랜잭션 안인지 확인 (#1053 운영 발주 장애)
 - 멱등성: 중복 요청 시 중복 처리가 발생하지 않는지 확인
 - 테스트 커버리지: 핵심 비즈니스 로직에 JUnit 5 테스트 존재 여부
 - 보안: 인증 누락, SQL Injection, 비밀키 하드코딩 여부

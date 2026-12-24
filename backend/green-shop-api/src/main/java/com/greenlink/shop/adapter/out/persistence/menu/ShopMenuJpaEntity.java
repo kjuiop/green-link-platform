@@ -49,6 +49,12 @@ public class ShopMenuJpaEntity {
     @Column(name = "role", nullable = false, length = 30)
     private Set<ShopRole> roles = new HashSet<>();
 
+    // 이 메뉴가 쓰는 API 경로 패턴(#1064). roles 와 함께 EAGER 이므로 Set 으로 둔다(bag 두 개 동시 fetch 불가)
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "shop_menu_api_patterns", joinColumns = @JoinColumn(name = "menu_id"))
+    @Column(name = "pattern", nullable = false, length = 200)
+    private Set<String> apiPatterns = new HashSet<>();
+
     protected ShopMenuJpaEntity() {}
 
     static ShopMenuJpaEntity from(ShopMenu m) {
@@ -60,12 +66,13 @@ public class ShopMenuJpaEntity {
         e.icon = m.getIcon();
         e.sortOrder = m.getSortOrder();
         e.roles = new HashSet<>(m.getRoles());
+        e.apiPatterns = new HashSet<>(m.getApiPatterns());
         return e;
     }
 
     ShopMenu toDomain() {
         Set<ShopRole> copy = roles.isEmpty() ? EnumSet.noneOf(ShopRole.class) : EnumSet.copyOf(roles);
         String domainUrl = url == null || url.isBlank() ? null : url;
-        return ShopMenu.of(id, parentId, name, domainUrl, icon, sortOrder, copy);
+        return ShopMenu.of(id, parentId, name, domainUrl, icon, sortOrder, copy, apiPatterns);
     }
 }

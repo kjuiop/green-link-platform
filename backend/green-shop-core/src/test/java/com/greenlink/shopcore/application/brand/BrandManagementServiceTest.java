@@ -43,6 +43,7 @@ class BrandManagementServiceTest {
     private static final ManagementActor PARTNER = new ManagementActor(50L, 7L, ShopRole.PARTNER_ADMIN);
     private static final ManagementActor BRAND_ADMIN = new ManagementActor(60L, 7L, ShopRole.BRAND_ADMIN);
 
+    @Mock com.greenlink.shopcore.application.audit.service.AuditRecorder audit;
     @Mock ShopBrandRepository brandRepository;
     @Mock ShopBrandMemberRepository brandMemberRepository;
     @Mock ShopAdminMemberRepository memberRepository;
@@ -52,7 +53,7 @@ class BrandManagementServiceTest {
     @BeforeEach
     void setUp() {
         service = new BrandManagementService(brandRepository, brandMemberRepository, memberRepository,
-            new ManagementGuard(memberRepository), CLOCK);
+            new ManagementGuard(memberRepository), CLOCK, audit);
     }
 
     private ShopAdminMember approved(Long id, Long adminId, Long companyId, ShopRole role) {

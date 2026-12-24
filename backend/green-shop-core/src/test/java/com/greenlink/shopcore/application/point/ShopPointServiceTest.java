@@ -95,6 +95,8 @@ class ShopPointServiceTest {
             order(ShopOrderStatus.ORDERED, "ACCEPTED", 50_000),        // 2,500
             order(ShopOrderStatus.ORDERED, "DELIVERED", 80_000),       // 적립 끝
             order(ShopOrderStatus.ORDERED, "CANCELLED", 70_000),       // 취소
+            order(ShopOrderStatus.ORDERED, "REJECTED", 20_000),        // 수주거절 중(재발주되면 다시 포함)
+            order(ShopOrderStatus.ORDERED, "PENDING", 10_000),         // 500 (거절 후 재발주 포함)
             order(ShopOrderStatus.ORDER_FAILED, null, 90_000),         // 발주 실패
             order(ShopOrderStatus.PAYMENT_PENDING, null, 40_000),      // 결제 전
             order(ShopOrderStatus.EXPIRED, null, 30_000));
@@ -105,7 +107,7 @@ class ShopPointServiceTest {
         PointSummary s = service.myPoints("ai-flower", token);
 
         assertThat(s.balance()).isEqualTo(4_200);
-        assertThat(s.pending()).isEqualTo(5_500);
+        assertThat(s.pending()).isEqualTo(6_000);
     }
 
     @Test

@@ -40,6 +40,11 @@ public final class RegionNames {
         return FULL.getOrDefault(s, sido == null ? "" : sido.trim());
     }
 
+    /** 세종(시군구 없음)인가 */
+    public static boolean isSejong(String sido) {
+        return SEJONG.equals(normalizeSido(sido));
+    }
+
     /** 온우림 시군구 표기. 세종은 '세종시' 하나. */
     public static String onurimSigungu(String sido, String sigungu) {
         if (SEJONG.equals(normalizeSido(sido))) {

@@ -71,7 +71,7 @@ class ShopPaymentServiceTest {
 
     /** testKeysAllowed: 개발 서버 true, 운영 서버 false */
     private ShopPaymentService service(boolean testKeysAllowed) {
-        return new ShopPaymentService(brandRepository, orderRepository, new ShopPaymentRecorder(orderRepository),
+        return new ShopPaymentService(brandRepository, orderRepository, new ShopPaymentRecorder(orderRepository, org.mockito.Mockito.mock(com.greenlink.shopcore.application.ledger.service.ShopLedgerRecorder.class)),
             gateway, siteSettings, rateLimiter, Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE), testKeysAllowed);
     }
 

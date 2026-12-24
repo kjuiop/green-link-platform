@@ -1,4 +1,4 @@
-import type { AdminOrderRow } from './order'
+import type { AdminOrderRow, PaymentTerms } from './order'
 
 export type CustomerType = 'GUEST' | 'MEMBER'
 export type CustomerTypeFilter = 'ALL' | CustomerType
@@ -12,6 +12,67 @@ export const CUSTOMER_TYPE_OPTIONS: { value: CustomerTypeFilter; label: string }
 export const CUSTOMER_TYPE_LABEL: Record<string, { label: string; className: string }> = {
   GUEST: { label: '비회원', className: 'bg-gray-100 text-gray-700' },
   MEMBER: { label: '회원', className: 'bg-emerald-100 text-emerald-700' },
+}
+
+/** 거래처 구분(#1095). 가입 여부(비회원·회원)와는 별개 */
+export type CustomerSegment = 'PERSONAL' | 'BUSINESS' | 'FLORIST'
+export type CustomerSegmentFilter = 'ALL' | CustomerSegment
+
+export const CUSTOMER_SEGMENTS: CustomerSegment[] = ['PERSONAL', 'BUSINESS', 'FLORIST']
+
+export const CUSTOMER_SEGMENT_LABEL: Record<string, { label: string; className: string }> = {
+  PERSONAL: { label: '개인', className: 'bg-gray-100 text-gray-700' },
+  BUSINESS: { label: '기업', className: 'bg-blue-100 text-blue-700' },
+  FLORIST: { label: '화원', className: 'bg-pink-100 text-pink-700' },
+}
+
+export const CUSTOMER_SEGMENT_OPTIONS: { value: CustomerSegmentFilter; label: string }[] = [
+  { value: 'ALL', label: '전체 구분' },
+  { value: 'PERSONAL', label: '개인' },
+  { value: 'BUSINESS', label: '기업' },
+  { value: 'FLORIST', label: '화원' },
+]
+
+/** 거래처 정보(서버 길이 제한과 같음) */
+export const CUSTOMER_FIELD_MAX = { name: 50, companyName: 100, contactName: 50, email: 100 } as const
+
+export interface AdminCustomerProfile {
+  segment: CustomerSegment
+  companyName: string | null
+  contactName: string | null
+  /** 숫자 10자리 */
+  bizNo: string | null
+  email: string | null
+  paymentTerms: PaymentTerms | null
+  updatedByName: string | null
+  updatedAt: string | null
+}
+
+/** 등록·수정 본문. phone 은 등록 때만 쓴다 */
+export interface CustomerProfileInput {
+  phone?: string
+  name: string
+  segment: CustomerSegment
+  companyName: string
+  contactName: string
+  bizNo: string
+  email: string
+  paymentTerms: PaymentTerms | null
+}
+
+export interface CustomerDuplicateItem {
+  id: number
+  name: string
+  phone: string
+  segment: CustomerSegment
+  companyName: string | null
+  bizNo: string | null
+}
+
+/** samePhone 이 있으면 등록할 수 없다 — sameBizNo 는 경고만 */
+export interface CustomerDuplicates {
+  samePhone: CustomerDuplicateItem | null
+  sameBizNo: CustomerDuplicateItem[]
 }
 
 /** 회원 가입 방식(비회원은 null) */
@@ -42,6 +103,8 @@ export interface AdminCustomerRow {
   loginMethod: LoginMethod | null
   /** 마지막 탈퇴 시각(재가입해도 남음) */
   withdrawnAt: string | null
+  segment: CustomerSegment
+  companyName: string | null
 }
 
 export interface AdminCustomerPage {
@@ -71,6 +134,7 @@ export interface AdminCustomerDetail {
   marketingAgreedAt: string | null
   /** 마지막 탈퇴 시각(재가입해도 남음) */
   withdrawnAt: string | null
+  profile: AdminCustomerProfile
   /** 최근 주문 20건(결제 전·만료 포함) */
   orders: AdminOrderRow[]
 }

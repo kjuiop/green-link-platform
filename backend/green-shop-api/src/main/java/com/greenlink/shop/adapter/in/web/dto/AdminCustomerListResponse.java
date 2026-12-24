@@ -14,15 +14,17 @@ public record AdminCustomerListResponse(List<Row> items, long total, int page, i
     /**
      * orderCount·paidAmount: 결제 완료 이후 주문만. phone: 숫자만(관리자 모두 전체 번호).
      * loginMethod: 회원 가입 방식(비회원 null), withdrawnAt: 마지막 탈퇴 시각(재가입해도 남음)
+     * segment·companyName: 거래처 정보(#1095)
      */
     public record Row(Long id, String type, String name, String phone, long orderCount, long paidAmount,
                       LocalDateTime lastOrderAt, LocalDateTime createdAt, String memoPreview, String loginMethod,
-                      LocalDateTime withdrawnAt) {
+                      LocalDateTime withdrawnAt, String segment, String companyName) {
         static Row from(CustomerSummary s) {
             ShopCustomer c = s.customer();
             return new Row(c.getId(), c.getType().name(), c.getName(), c.getPhone(), s.stats().orderCount(),
                 s.stats().paidAmount(), c.getLastOrderAt(), c.getCreatedAt(), preview(c.getMemo()),
-                AdminCustomerMemberInfo.loginMethod(c.getAccount()), c.getWithdrawnAt());
+                AdminCustomerMemberInfo.loginMethod(c.getAccount()), c.getWithdrawnAt(),
+                c.getProfile().segment().name(), c.getProfile().companyName());
         }
     }
 

@@ -99,9 +99,58 @@ export type CreateOrderPayload = {
   scheduledMessageMinute: string
   adminMemo: string
   vendorMemo: string
+  // 비슷한 주문 경고를 보고도 등록할 때 그 주문번호들 — 이력에 남는다(#1062)
+  similarOrderNumbers?: string[]
 }
 
 export type UpdateOrderPayload = CreateOrderPayload
+
+export type DuplicateCheckPayload = {
+  orderingCompanyId?: number
+  deliveryDate: string
+  ordererPhone: string
+  recipientName: string
+  recipientPhone: string
+  placeName: string
+  address: string
+  productIds: number[]
+  productNames: string[]
+  ribbonRight: string
+}
+
+export type DuplicateOrderCandidate = {
+  id: number
+  orderNumber: string
+  status: string
+  statusLabel: string
+  deliveryDate: string
+  deliveryTimeType: string
+  deliveryTimeHour: string
+  deliveryTimeMinute: string
+  deliveryTimeCustom: string
+  recipientName: string
+  placeName: string
+  address: string
+  productName: string
+  ribbonRight: string
+  matched: string[]
+}
+
+/** 저장 전 같은 발주사의 비슷한 주문(중복 의심) 확인. 실패하면 경고 없이 진행하도록 빈 목록. */
+export async function checkDuplicateOrder(payload: DuplicateCheckPayload): Promise<DuplicateOrderCandidate[]> {
+  try {
+    const res = await fetchWithAuth('/api/orders/check-duplicate', {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify(payload),
+    })
+    if (!res.ok) return []
+    const list = (await res.json()) as Omit<DuplicateOrderCandidate, 'statusLabel'>[]
+    return list.map((c) => ({ ...c, statusLabel: STATUS_MAP[c.status] ?? c.status }))
+  } catch {
+    return []
+  }
+}
 
 function toFrontend(o: BackendOrder): Order {
   return {
@@ -278,10 +327,13 @@ export async function previewOrderAmount(payload: AmountPreviewPayload): Promise
   return res.json()
 }
 
-export async function createOrder(payload: CreateOrderPayload): Promise<Order> {
+/**
+ * requestKey: 발주 화면마다 하나 만든 고유키. 응답이 끊겨 다시 눌러도 서버가 같은 주문을 돌려줘 중복 발주가 생기지 않는다.
+ */
+export async function createOrder(payload: CreateOrderPayload, requestKey?: string): Promise<Order> {
   const res = await fetchWithAuth('/api/orders', {
     method: 'POST',
-    headers: authHeaders(),
+    headers: requestKey ? { ...authHeaders(), 'Idempotency-Key': requestKey } : authHeaders(),
     body: JSON.stringify(payload),
   })
   if (!res.ok) {

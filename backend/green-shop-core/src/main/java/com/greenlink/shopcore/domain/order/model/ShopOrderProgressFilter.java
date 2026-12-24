@@ -7,7 +7,7 @@ import java.time.LocalDateTime;
  * <ul>
  *   <li>DELAYED: 발주 완료 + 온우림 진행이 끝나지 않음(미확인·PENDING·ACCEPTED) + 배송 일시가 지남 ({@link ShopOrder#isDelayed})</li>
  *   <li>REJECTED_OR_CANCELLED: 발주 완료 + 온우림 REJECTED·CANCELLED</li>
- *   <li>ATTENTION(확인 필요): 발주 실패 또는 위 두 조건</li>
+ *   <li>ATTENTION(확인 필요): 발주 실패 또는 위 두 조건. 직원이 고객 주문을 취소한 주문은 뺀다(온우림 취소 후 shop 취소, #1109)</li>
  *   <li>WAITING(수락 대기): 발주 완료 + 온우림 미확인·PENDING</li>
  *   <li>PREPARING(준비 중): 발주 완료 + 온우림 ACCEPTED</li>
  * </ul>
@@ -19,8 +19,8 @@ public enum ShopOrderProgressFilter {
         return switch (this) {
             case DELAYED -> order.isDelayed(now);
             case REJECTED_OR_CANCELLED -> isRejectedOrCancelled(order);
-            case ATTENTION -> order.getStatus() == ShopOrderStatus.ORDER_FAILED
-                || isRejectedOrCancelled(order) || order.isDelayed(now);
+            case ATTENTION -> order.getOrderStatus() != ShopCustomerOrderStatus.CANCELLED
+                && (order.getStatus() == ShopOrderStatus.ORDER_FAILED || isRejectedOrCancelled(order) || order.isDelayed(now));
             case WAITING -> order.getStatus() == ShopOrderStatus.ORDERED
                 && (order.getProgress().status() == null || OnurimProgress.PENDING.equals(order.getProgress().status()));
             case PREPARING -> order.getStatus() == ShopOrderStatus.ORDERED

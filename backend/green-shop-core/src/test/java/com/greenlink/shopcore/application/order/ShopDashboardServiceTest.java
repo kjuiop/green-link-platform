@@ -46,12 +46,13 @@ class ShopDashboardServiceTest {
     @Mock ShopOrderRepository orderRepository;
     @Mock BrandSaleSettingRepository saleSettingRepository;
     @Mock BrandAccessUseCase brandAccess;
+    @Mock com.greenlink.shopcore.domain.ledger.port.ShopLedgerRepository ledgerRepository;
     ShopDashboardService service;
 
     @BeforeEach
     void setUp() {
         service = new ShopDashboardService(orderRepository, saleSettingRepository, brandAccess,
-            Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE));
+            Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE), ledgerRepository);
     }
 
     private static ShopOrderSearch by(ShopOrderStatus status, ShopOrderProgressFilter progress) {
@@ -67,7 +68,7 @@ class ShopDashboardServiceTest {
     void 오늘_기준과_목록_필터와_같은_조건으로_센다() {
         LocalDateTime today = LocalDateTime.of(2026, 12, 5, 0, 0);
         given(orderRepository.countCreatedSince(1L, today)).willReturn(4L);
-        given(orderRepository.sumAmountCreatedSince(eq(1L), eq(today), any())).willReturn(250000L);
+        given(ledgerRepository.sumSale(1L, today, today.plusDays(1))).willReturn(250000L);
         given(orderRepository.count(1L, by(ShopOrderStatus.ORDER_FAILED, null))).willReturn(1L);
         given(orderRepository.count(1L, by(null, ShopOrderProgressFilter.REJECTED_OR_CANCELLED))).willReturn(2L);
         given(orderRepository.count(1L, by(null, ShopOrderProgressFilter.DELAYED))).willReturn(3L);
@@ -77,6 +78,10 @@ class ShopDashboardServiceTest {
         given(saleSettingRepository.findAllByBrandId(1L)).willReturn(List.of(
             product(60000L, 50000), product(60000L, 60000), product(null, 50000)));
         given(orderRepository.search(1L, by(null, null), 0, 5)).willReturn(new ShopOrderPage(List.of(), 0, 0, 5));
+        given(orderRepository.count(1L, com.greenlink.shopcore.domain.order.model.OrderSummary.todayDeliverySearch(NOW))).willReturn(8L);
+        given(orderRepository.count(1L, com.greenlink.shopcore.domain.order.model.OrderSummary.notDispatchedSearch(NOW))).willReturn(9L);
+        given(orderRepository.count(1L, com.greenlink.shopcore.domain.order.model.OrderSummary.attentionSearch(NOW))).willReturn(6L);
+        given(orderRepository.countUnchecked(1L)).willReturn(2L);
 
         ShopDashboard d = service.summary(ACTOR, 1L);
 
@@ -89,6 +94,7 @@ class ShopDashboardServiceTest {
         assertThat(d.exposedProducts()).isEqualTo(1);
         assertThat(d.reverseMarginProducts()).isEqualTo(1);
         assertThat(d.recentOrders()).isEmpty();
+        assertThat(d.work()).isEqualTo(new com.greenlink.shopcore.domain.order.model.OrderSummary(8, 2, 9, 6));
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.greenlink.shopcore.application.payment.service;
 
+import com.greenlink.shopcore.application.ledger.service.ShopLedgerRecorder;
 import com.greenlink.shopcore.domain.order.model.ShopOrder;
 import com.greenlink.shopcore.domain.order.model.ShopOrderPayment;
 import com.greenlink.shopcore.domain.order.port.ShopOrderRepository;
@@ -19,7 +20,11 @@ public class ShopPaymentRecorder {
 
     private final ShopOrderRepository orderRepository;
 
-    public ShopPaymentRecorder(ShopOrderRepository orderRepository) {
+    private final ShopLedgerRecorder ledger;
+
+    public ShopPaymentRecorder(ShopOrderRepository orderRepository,
+            ShopLedgerRecorder ledger) {
+        this.ledger = ledger;
         this.orderRepository = orderRepository;
     }
 
@@ -36,6 +41,8 @@ public class ShopPaymentRecorder {
         if (!order.markPaid(now, payment)) {
             return new Outcome(order, false);
         }
-        return new Outcome(orderRepository.save(order), true);
+        ShopOrder saved = orderRepository.save(order);
+        ledger.sync(saved);
+        return new Outcome(saved, true);
     }
 }

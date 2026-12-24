@@ -23,16 +23,17 @@ public class ShopOrderItemJpaEntity {
     @JoinColumn(name = "order_id", nullable = false)
     private ShopOrderJpaEntity order;
 
-    @Column(name = "sale_setting_id", nullable = false)
+    /** 직접 입력 상품은 판매 설정·온우림 상품·수주사·참고 발주가가 없다. 기존 NOT NULL 은 backend/sql/1079 로 푼다 */
+    @Column(name = "sale_setting_id")
     private Long saleSettingId;
 
-    @Column(name = "onurim_product_id", nullable = false)
+    @Column(name = "onurim_product_id")
     private Long onurimProductId;
 
-    @Column(name = "vendor_company_id", nullable = false)
+    @Column(name = "vendor_company_id")
     private Long vendorCompanyId;
 
-    @Column(name = "vendor_name", nullable = false, length = 100)
+    @Column(name = "vendor_name", length = 100)
     private String vendorName;
 
     @Column(nullable = false, length = 200)
@@ -44,11 +45,18 @@ public class ShopOrderItemJpaEntity {
     @Column(name = "unit_price", nullable = false)
     private long unitPrice;
 
-    @Column(name = "onurim_price", nullable = false)
-    private long onurimPrice;
+    @Column(name = "onurim_price")
+    private Long onurimPrice;
+
+    @Column(length = 100)
+    private String spec;
 
     @Column(name = "line_amount", nullable = false)
     private long lineAmount;
+
+    /** 자체 상품 줄(#1099). 이름·규격·단가는 위 컬럼에 스냅샷 */
+    @Column(name = "own_product_id")
+    private Long ownProductId;
 
     protected ShopOrderItemJpaEntity() {}
 
@@ -63,12 +71,14 @@ public class ShopOrderItemJpaEntity {
         e.quantity = i.getQuantity();
         e.unitPrice = i.getUnitPrice();
         e.onurimPrice = i.getOnurimPrice();
+        e.spec = i.getSpec();
         e.lineAmount = i.getLineAmount();
+        e.ownProductId = i.getOwnProductId();
         return e;
     }
 
     ShopOrderItem toDomain() {
-        return ShopOrderItem.restore(id, saleSettingId, onurimProductId, vendorCompanyId, vendorName, name,
-            quantity, unitPrice, onurimPrice, lineAmount);
+        return ShopOrderItem.restore(id, saleSettingId, onurimProductId, vendorCompanyId, vendorName, name, spec,
+            quantity, unitPrice, onurimPrice, lineAmount, ownProductId);
     }
 }

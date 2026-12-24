@@ -1,5 +1,8 @@
 package com.greenlink.shopcore.application.sitesetting.service;
 
+import com.greenlink.shopcore.application.audit.dto.AuditEntry;
+import com.greenlink.shopcore.application.audit.service.AuditRecorder;
+import com.greenlink.shopcore.domain.audit.model.AuditAction;
 import com.greenlink.shopcore.application.ai.port.SecretCipher;
 import com.greenlink.shopcore.application.common.ManagementActor;
 import com.greenlink.shopcore.application.sitesetting.dto.SiteSettingItem;
@@ -49,10 +52,12 @@ public class SiteSettingService implements SiteSettingUseCase, SiteSettingQuery 
     private final SecretCipher cipher;
     private final Map<SiteSettingKey, SiteSettingTester> testers;
     private final Clock clock;
+    private final AuditRecorder audit;
     private final Map<SiteSettingKey, Cached> cache = new ConcurrentHashMap<>();
 
     public SiteSettingService(SiteSettingRepository repository, SecretCipher cipher, List<SiteSettingTester> testers,
-                              Clock clock) {
+                              Clock clock, AuditRecorder audit) {
+        this.audit = audit;
         this.repository = repository;
         this.cipher = cipher;
         this.testers = new EnumMap<>(SiteSettingKey.class);
@@ -83,6 +88,7 @@ public class SiteSettingService implements SiteSettingUseCase, SiteSettingQuery 
             if (value.isEmpty()) {
                 repository.deleteByKey(key);
                 log.info("site-setting.deleted key={} adminId={}", key, actor.adminId());
+                audit.recordAfterCommit(entry(key, "삭제"));
                 return item(key, null);
             }
             SiteSetting saved = repository.upsert(new SiteSetting(key,
@@ -90,10 +96,16 @@ public class SiteSettingService implements SiteSettingUseCase, SiteSettingQuery 
                 key.secret() ? last4(value) : null,
                 actor.adminId(), LocalDateTime.now(clock)));
             log.info("site-setting.saved key={} adminId={}", key, actor.adminId());
+            audit.recordAfterCommit(entry(key, "저장"));
             return item(key, saved);
         } finally {
             cache.remove(key);
         }
+    }
+
+    /** 값은 기록하지 않는다(비밀값 보호). 저장소가 자체 트랜잭션이라 저장 직후 따로 기록. */
+    private static AuditEntry entry(SiteSettingKey key, String what) {
+        return AuditEntry.of(AuditAction.SITE_SETTING_PUT, null, null, "SITE_SETTING", key.name(), key.name() + " " + what);
     }
 
     @Override

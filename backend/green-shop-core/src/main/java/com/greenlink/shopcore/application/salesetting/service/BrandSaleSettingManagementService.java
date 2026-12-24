@@ -1,5 +1,8 @@
 package com.greenlink.shopcore.application.salesetting.service;
 
+import com.greenlink.shopcore.application.audit.dto.AuditEntry;
+import com.greenlink.shopcore.application.audit.service.AuditRecorder;
+import com.greenlink.shopcore.domain.audit.model.AuditAction;
 import com.greenlink.shopcore.application.brand.usecase.BrandAccessUseCase;
 import com.greenlink.shopcore.application.common.ManagementActor;
 import com.greenlink.shopcore.application.salesetting.dto.BulkMarginCommand;
@@ -40,8 +43,11 @@ public class BrandSaleSettingManagementService implements BrandSaleSettingManage
 
     private final BrandSaleSettingRepository repository;
     private final BrandAccessUseCase brandAccess;
+    private final AuditRecorder audit;
 
-    public BrandSaleSettingManagementService(BrandSaleSettingRepository repository, BrandAccessUseCase brandAccess) {
+    public BrandSaleSettingManagementService(BrandSaleSettingRepository repository, BrandAccessUseCase brandAccess,
+                                             AuditRecorder audit) {
+        this.audit = audit;
         this.repository = repository;
         this.brandAccess = brandAccess;
     }
@@ -79,8 +85,15 @@ public class BrandSaleSettingManagementService implements BrandSaleSettingManage
         requireAccess(actor, brandId);
         BrandSaleSetting setting = repository.findByIdAndBrandId(saleSettingId, brandId)
             .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.SALE_SETTING_NOT_FOUND));
+        String before = price(setting.getSalePrice()) + (setting.isDisplayYn() ? "" : "(숨김)");
         setting.changeSale(salePrice, displayYn);
-        return repository.save(setting);
+        BrandSaleSetting saved = repository.save(setting);
+        String after = price(salePrice) + (displayYn ? "" : "(숨김)");
+        if (!before.equals(after)) {
+            audit.record(AuditEntry.of(AuditAction.SALE_PRICE_UPDATE, null, brandId, "SALE_SETTING", saleSettingId,
+                setting.getName() + " · " + before + " → " + after));
+        }
+        return saved;
     }
 
     @Override
@@ -99,8 +112,18 @@ public class BrandSaleSettingManagementService implements BrandSaleSettingManage
         }
         if (!plan.targets().isEmpty()) {
             repository.saveAll(plan.targets());
+            audit.record(AuditEntry.of(AuditAction.SALE_PRICE_BULK, null, brandId, "SALE_SETTING", null,
+                plan.targets().size() + "개 · " + (command.mode() == BulkMarginCommand.Mode.PERCENT
+                    ? "원가 +" + command.value().stripTrailingZeros().toPlainString() + "%"
+                    : "원가 +" + price(command.value().longValue()))
+                    + (command.vendorCompanyId() != null ? " · 수주사 " + command.vendorCompanyId() : "")
+                    + (command.overwriteExisting() ? " · 기존 판매가 덮어씀" : "")));
         }
         return plan.targets().size();
+    }
+
+    private static String price(Long value) {
+        return value == null ? "미설정" : String.format("%,d원", value);
     }
 
     private BulkPlan buildPreview(Long brandId, BulkMarginCommand command) {

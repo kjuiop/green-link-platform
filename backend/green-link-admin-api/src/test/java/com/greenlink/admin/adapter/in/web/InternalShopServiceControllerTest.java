@@ -49,10 +49,16 @@ class InternalShopServiceControllerTest {
     private final com.greenlink.core.application.shopservice.usecase.SendShopVerificationSmsUseCase verificationSms =
             mock(com.greenlink.core.application.shopservice.usecase.SendShopVerificationSmsUseCase.class);
 
+    private final com.greenlink.core.application.shopservice.usecase.ReassignShopOrderUseCase reassign =
+            mock(com.greenlink.core.application.shopservice.usecase.ReassignShopOrderUseCase.class);
+
+    private final com.greenlink.core.application.shopservice.usecase.GetShopOrderPhotosUseCase photos =
+            mock(com.greenlink.core.application.shopservice.usecase.GetShopOrderPhotosUseCase.class);
+
     private MockMvc mvc(String secret) {
         return MockMvcBuilders.standaloneSetup(
                         new InternalShopServiceController(new InternalSecretVerifier(secret), catalog, snapshot, placeOrder, status,
-                                verificationSms))
+                                verificationSms, reassign, photos))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }
@@ -64,6 +70,22 @@ class InternalShopServiceControllerTest {
                 .andExpect(status().isForbidden());
 
         verify(placeOrder, never()).place(any());
+    }
+
+    @Test
+    void 배송사진은_시크릿이_맞아야_돌려준다() throws Exception {
+        given(photos.getPhotos("shop-1")).willReturn(List.of(new com.greenlink.core.application.shopservice.dto.ShopOrderPhotoResult(
+                3L, "https://b.s3.ap-northeast-2.amazonaws.com/orders/5/a.jpg", "SITE", true, "2026-12-11 10:00")));
+
+        mvc("s3cret").perform(get("/internal/shop/orders/shop-1/photos").header("X-Internal-Secret", "bad"))
+                .andExpect(status().isForbidden());
+        verify(photos, never()).getPhotos(any());
+
+        mvc("s3cret").perform(get("/internal/shop/orders/shop-1/photos").header("X-Internal-Secret", "s3cret"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].photoUrl").value("https://b.s3.ap-northeast-2.amazonaws.com/orders/5/a.jpg"))
+                .andExpect(jsonPath("$[0].photoType").value("SITE"))
+                .andExpect(jsonPath("$[0].sendToCustomer").value(true));
     }
 
     @Test
@@ -215,5 +237,35 @@ class InternalShopServiceControllerTest {
                 .andExpect(status().isOk());
 
         verify(verificationSms).sendShopVerification("AI flower", "01012345678", "123456");
+    }
+
+    // ── 거절 주문 재발주(#1072) ──
+
+    @Test
+    void 재발주는_비밀값이_없으면_거부하고_유스케이스를_부르지_않는다() throws Exception {
+        mvc("s3cret").perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .post("/internal/shop/orders/S-1/reassign")
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("{\"vendorCompanyId\":11,\"expectedTotalAmount\":63000}"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().is4xxClientError());
+        org.mockito.Mockito.verifyNoInteractions(reassign);
+    }
+
+    @Test
+    void 재발주와_후보_조회는_지역과_금액을_그대로_넘긴다() throws Exception {
+        org.mockito.BDDMockito.given(reassign.candidates(org.mockito.ArgumentMatchers.eq("S-1"), any(), any())).willReturn(java.util.List.of(
+                new com.greenlink.core.application.shopservice.dto.ShopVendorCandidate(11L, "가게A", 63000, 10000)));
+        mvc("s3cret").perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .get("/internal/shop/orders/S-1/vendor-candidates").param("sido", "서울").param("sigungu", "강남구")
+                        .header("X-Internal-Secret", "s3cret"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$[0].difference").value(10000));
+
+        mvc("s3cret").perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .post("/internal/shop/orders/S-1/reassign").header("X-Internal-Secret", "s3cret")
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("{\"vendorCompanyId\":11,\"expectedTotalAmount\":63000,\"sido\":\"서울\",\"sigungu\":\"강남구\"}"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
+        org.mockito.Mockito.verify(reassign).reassign("S-1", 11L, 63000L, "서울", "강남구");
     }
 }

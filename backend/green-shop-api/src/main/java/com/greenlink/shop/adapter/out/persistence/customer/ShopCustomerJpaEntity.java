@@ -1,10 +1,13 @@
 package com.greenlink.shop.adapter.out.persistence.customer;
 
+import com.greenlink.shopcore.domain.customer.model.CustomerProfile;
 import com.greenlink.shopcore.domain.customer.model.MemberAccount;
 import com.greenlink.shopcore.domain.customer.model.MemberConsent;
 import com.greenlink.shopcore.domain.customer.model.MemberProfile;
 import com.greenlink.shopcore.domain.customer.model.ShopCustomer;
+import com.greenlink.shopcore.domain.customer.model.ShopCustomerSegment;
 import com.greenlink.shopcore.domain.customer.model.ShopCustomerType;
+import com.greenlink.shopcore.domain.order.model.PaymentTerms;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -24,7 +27,9 @@ import java.time.LocalDateTime;
         @UniqueConstraint(name = "uk_shop_customers_brand_phone", columnNames = {"brand_id", "phone"}),
         @UniqueConstraint(name = "uk_shop_customers_brand_login_id", columnNames = {"brand_id", "login_id"}),
         @UniqueConstraint(name = "uk_shop_customers_brand_kakao_id", columnNames = {"brand_id", "kakao_id"})},
-    indexes = @Index(name = "idx_shop_customers_brand_last_order", columnList = "brand_id, last_order_at"))
+    indexes = {
+        @Index(name = "idx_shop_customers_brand_last_order", columnList = "brand_id, last_order_at"),
+        @Index(name = "idx_shop_customers_brand_biz_no", columnList = "brand_id, biz_no")})
 public class ShopCustomerJpaEntity {
 
     @Id
@@ -130,6 +135,36 @@ public class ShopCustomerJpaEntity {
         columnDefinition = "BIGINT NOT NULL DEFAULT 0")
     private long pointBalance;
 
+    /** 거래처 정보(#1095). 기존 행은 기본값 PERSONAL */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20, columnDefinition = "VARCHAR(20) NOT NULL DEFAULT 'PERSONAL'")
+    private ShopCustomerSegment segment = ShopCustomerSegment.PERSONAL;
+
+    @Column(name = "company_name", length = 100)
+    private String companyName;
+
+    @Column(name = "contact_name", length = 50)
+    private String contactName;
+
+    @Column(name = "biz_no", length = 10)
+    private String bizNo;
+
+    @Column(length = 100)
+    private String email;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "payment_terms", length = 20)
+    private PaymentTerms paymentTerms;
+
+    @Column(name = "profile_updated_by")
+    private Long profileUpdatedBy;
+
+    @Column(name = "profile_updated_by_name", length = 50)
+    private String profileUpdatedByName;
+
+    @Column(name = "profile_updated_at")
+    private LocalDateTime profileUpdatedAt;
+
     protected ShopCustomerJpaEntity() {}
 
     static ShopCustomerJpaEntity from(ShopCustomer c) {
@@ -141,6 +176,7 @@ public class ShopCustomerJpaEntity {
         e.applyOrder(c);
         e.applyMemo(c);
         e.applyMember(c);
+        e.applyProfile(c);
         return e;
     }
 
@@ -230,6 +266,21 @@ public class ShopCustomerJpaEntity {
         this.lastOrderAt = c.getLastOrderAt();
     }
 
+    /** 직원의 거래처 정보 저장: 이름·거래처 컬럼·수정자 */
+    void applyProfile(ShopCustomer c) {
+        this.name = c.getName();
+        CustomerProfile p = c.getProfile();
+        this.segment = p.segment();
+        this.companyName = p.companyName();
+        this.contactName = p.contactName();
+        this.bizNo = p.bizNo();
+        this.email = p.email();
+        this.paymentTerms = p.paymentTerms();
+        this.profileUpdatedBy = c.getProfileUpdatedBy();
+        this.profileUpdatedByName = c.getProfileUpdatedByName();
+        this.profileUpdatedAt = c.getProfileUpdatedAt();
+    }
+
     void applyMemo(ShopCustomer c) {
         this.memo = c.getMemo();
         this.memoUpdatedBy = c.getMemoUpdatedBy();
@@ -239,7 +290,9 @@ public class ShopCustomerJpaEntity {
 
     ShopCustomer toDomain() {
         ShopCustomer c = ShopCustomer.restore(id, brandId, companyId, phone, name, type, memo, memoUpdatedBy,
-            memoUpdatedByName, memoUpdatedAt, createdAt, lastOrderAt).withWithdrawnAt(withdrawnAt);
+            memoUpdatedByName, memoUpdatedAt, createdAt, lastOrderAt).withWithdrawnAt(withdrawnAt)
+            .withProfile(new CustomerProfile(segment == null ? ShopCustomerSegment.PERSONAL : segment, companyName,
+                contactName, bizNo, email, paymentTerms), profileUpdatedBy, profileUpdatedByName, profileUpdatedAt);
         if (loginId == null && kakaoId == null) {
             return c;
         }

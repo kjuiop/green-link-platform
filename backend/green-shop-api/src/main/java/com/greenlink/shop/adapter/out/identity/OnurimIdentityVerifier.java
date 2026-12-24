@@ -124,7 +124,7 @@ public class OnurimIdentityVerifier implements IdentityVerifier, IdentityRegistr
                 throw new ShopBusinessException(ShopErrorCode.AUTH_UPSTREAM_UNAVAILABLE);
             }
             for (SummaryBody b : body) {
-                result.add(new AccountProfile(b.adminId(), b.loginId(), b.name(), b.companyName(),
+                result.add(new AccountProfile(b.adminId(), b.loginId(), cleanName(b.name()), b.companyName(),
                     Boolean.TRUE.equals(b.passwordSetupPending()),
                     Boolean.TRUE.equals(b.onurimEnabled()),
                     Boolean.TRUE.equals(b.companyOnurimEnabled())));
@@ -334,8 +334,17 @@ public class OnurimIdentityVerifier implements IdentityVerifier, IdentityRegistr
         return toIdentity(body);
     }
 
+    /** 온우림 계정 이름 끝에 줄바꿈이 붙어 있는 경우가 있다(#1087) — 앞뒤 공백 정리, 빈 값은 null */
+    static String cleanName(String name) {
+        if (name == null) {
+            return null;
+        }
+        String trimmed = name.strip();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
     private VerifiedIdentity toIdentity(AccountBody body) {
-        return new VerifiedIdentity(body.adminId(), body.loginId(), body.name(), body.companyId(), body.companyName(),
+        return new VerifiedIdentity(body.adminId(), body.loginId(), cleanName(body.name()), body.companyId(), body.companyName(),
             body.companyOnurimEnabled(), body.companySiteEnabled(), body.adminOnurimEnabled(),
             "SUPER_ADMIN".equals(body.role()));
     }

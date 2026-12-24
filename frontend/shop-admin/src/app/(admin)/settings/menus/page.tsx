@@ -37,12 +37,14 @@ interface Form {
   originalParentId: number | null
   sortOrder: number
   roles: ShopRole[]
+  /** 한 줄에 패턴 하나 */
+  apiPatterns: string
   protectedMenu: boolean
 }
 
 const EMPTY_FORM: Form = {
   editingId: null, kind: 'item', name: '', url: '', icon: '', parentId: '',
-  originalParentId: null, sortOrder: 1, roles: [], protectedMenu: false,
+  originalParentId: null, sortOrder: 1, roles: [], apiPatterns: '', protectedMenu: false,
 }
 
 function bySortOrder(a: AdminMenu, b: AdminMenu): number {
@@ -53,11 +55,21 @@ function nextSortOrder(siblings: AdminMenu[]): number {
   return siblings.reduce((max, m) => Math.max(max, m.sortOrder), 0) + 1
 }
 
+const API_PATTERN = /^((GET|POST|PUT|PATCH|DELETE)\s+)?\/api\/[A-Za-z0-9/_.*{}-]*$/i
+
+function toPatterns(text: string): string[] {
+  return text.split('\n').map((l) => l.trim()).filter(Boolean)
+}
+
 function validate(f: Form): string {
   if (!f.name.trim() || f.name.length > 100) return '이름을 입력하세요 (100자 이내).'
   if (f.kind === 'item') {
     if (!f.url.startsWith('/') || f.url.length > 200) return "URL은 '/'로 시작해야 합니다 (200자 이내)."
     if (f.roles.length === 0) return '접근 권한을 1개 이상 활성화하세요.'
+    const patterns = toPatterns(f.apiPatterns)
+    if (patterns.length > 20) return 'API 경로는 메뉴당 20개까지 넣을 수 있어요.'
+    const bad = patterns.find((p) => !API_PATTERN.test(p))
+    if (bad) return `API 경로 형식을 확인하세요: ${bad}`
   }
   return ''
 }
@@ -125,6 +137,7 @@ export default function MenusPage() {
       originalParentId: menu.parentId,
       sortOrder: menu.sortOrder,
       roles: [...menu.roles],
+      apiPatterns: (menu.apiPatterns ?? []).join('\n'),
       protectedMenu: menu.protectedMenu,
     })
   }
@@ -147,6 +160,7 @@ export default function MenusPage() {
       parentId: form.kind === 'item' && form.parentId ? Number(form.parentId) : undefined,
       sortOrder: form.sortOrder,
       roles: form.kind === 'item' ? form.roles : [],
+      apiPatterns: form.kind === 'item' ? toPatterns(form.apiPatterns) : [],
     }
     const editingId = form.editingId
     const movesToTop = editingId !== null && form.kind === 'item' && form.originalParentId !== null && !form.parentId
@@ -198,6 +212,11 @@ export default function MenusPage() {
         {nested && <ChevronRight className="h-3 w-3 shrink-0 text-gray-300" />}
         {menu.name}
         {menu.group && <span className="text-xs font-normal text-gray-400">(그룹)</span>}
+        {!menu.group && (
+          <span className={cn('ml-auto text-xs font-normal', (menu.apiPatterns ?? []).length ? 'text-gray-400' : 'text-amber-600')}>
+            API {(menu.apiPatterns ?? []).length}
+          </span>
+        )}
       </button>
     )
   }
@@ -351,6 +370,26 @@ export default function MenusPage() {
                 lockedValues={form.protectedMenu ? ['SUPER_ADMIN'] : []}
                 disabled={busy}
               />
+            )}
+
+            {form.kind === 'item' && (
+              <div className="space-y-1">
+                <label htmlFor="menu-api" className="block text-xs font-medium text-gray-500">API 경로</label>
+                <textarea
+                  id="menu-api"
+                  rows={4}
+                  value={form.apiPatterns}
+                  disabled={busy}
+                  onChange={(e) => patchForm({ apiPatterns: e.target.value })}
+                  placeholder={'/api/brands/*/customers/**\nGET /api/brands/*/dashboard'}
+                  className={cn('w-full font-mono text-xs', FIELD_CLASS)}
+                />
+                <p className="text-xs text-gray-400">
+                  한 줄에 하나. 이 메뉴의 접근 권한이 없는 역할은 이 API 를 쓸 수 없어요(서버에서 거절).
+                  메서드(GET·POST·PUT·PATCH·DELETE)를 앞에 쓰면 그 메서드만, <code>*</code> 는 한 칸, <code>**</code> 는 여러 칸.
+                  여러 메뉴에 같은 경로가 있으면 하나라도 권한이 있으면 허용돼요.
+                </p>
+              </div>
             )}
 
             {form.protectedMenu && (

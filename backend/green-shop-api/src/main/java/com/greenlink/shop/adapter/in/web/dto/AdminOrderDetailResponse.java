@@ -16,8 +16,22 @@ public record AdminOrderDetailResponse(Long id, String orderNo, String status, l
                                        LocalDateTime paidAt, String onurimOrderNumber, int orderAttempts,
                                        LocalDateTime nextAttemptAt, String orderFailReason, boolean testPaymentEnabled,
                                        String onurimStatus, LocalDateTime onurimAcceptedAt,
-                                       LocalDateTime onurimCompletedAt, LocalDateTime onurimCheckedAt, boolean delayed,
-                                       Payment payment) {
+                                       LocalDateTime onurimCompletedAt, LocalDateTime onurimCheckedAt,
+                                       String onurimVendorName, boolean delayed, Payment payment,
+                                       String orderStatus, boolean unchecked, LocalDateTime checkedAt,
+                                       String checkedByName, Intake intake, Long customerId,
+                                       /** 수정 때 돌려보낼 주문 버전(#1093) */ Long version) {
+
+    /** 접수 정보(#1079). AI flower 주문은 channel=AI_FLOWER 외 대부분 null. internalMemo 는 shop 관리자에게만 */
+    public record Intake(String channel, String receivedByName, LocalDateTime eventAt, String cardMessage,
+                         String vendorMemo, String internalMemo, String paymentTerms, long adjustmentAmount,
+                         String adjustmentReason) {
+        static Intake from(com.greenlink.shopcore.domain.order.model.ShopOrderIntake i) {
+            return new Intake(i.channel().name(), i.receivedByName(), i.eventAt(), i.cardMessage(), i.vendorMemo(),
+                i.internalMemo(), i.paymentTerms() == null ? null : i.paymentTerms().name(), i.adjustmentAmount(),
+                i.adjustmentReason());
+        }
+    }
 
     /** 결제 승인 정보. 테스트 결제·결제 전이면 null. 결제 키는 토스 상점관리자 조회용으로 앞부분만 */
     public record Payment(String provider, String method, long amount, LocalDateTime approvedAt, String paymentKeyHint) {
@@ -31,10 +45,17 @@ public record AdminOrderDetailResponse(Long id, String orderNo, String status, l
         }
     }
 
-    public record Item(String name, String vendorName, int quantity, long unitPrice, long onurimPrice, long lineAmount) {
+    /**
+     * onurimPrice·vendorName·onurimProductId 는 직접 입력·자체 상품이면 발주 전까지 null(발주 확정 때 매핑, #1107).
+     * ownProductId 는 자체 상품 줄(#1099). id 는 발주 확정 때 줄을 가리키는 값.
+     */
+    public record Item(String name, String spec, boolean direct, String vendorName, int quantity, long unitPrice,
+                       Long onurimPrice, long lineAmount, Long saleSettingId, Long ownProductId, Long id,
+                       Long onurimProductId) {
         static Item from(ShopOrderItem i) {
-            return new Item(i.getName(), i.getVendorName(), i.getQuantity(), i.getUnitPrice(), i.getOnurimPrice(),
-                i.getLineAmount());
+            return new Item(i.getName(), i.getSpec(), i.isDirect(), i.getVendorName(), i.getQuantity(), i.getUnitPrice(),
+                i.getOnurimPrice(), i.getLineAmount(), i.getSaleSettingId(), i.getOwnProductId(), i.getId(),
+                i.getOnurimProductId());
         }
     }
 
@@ -49,6 +70,8 @@ public record AdminOrderDetailResponse(Long id, String orderNo, String status, l
             o.getItems().stream().map(Item::from).toList(),
             h.paidAt(), h.onurimOrderNumber(), h.attempts(), h.nextAttemptAt(), h.failReason(), testPaymentEnabled,
             o.getProgress().status(), o.getProgress().acceptedAt(), o.getProgress().completedAt(),
-            o.getProgress().checkedAt(), o.isDelayed(now), Payment.from(o.getPayment()));
+            o.getProgress().checkedAt(), o.getProgress().vendorName(), o.isDelayed(now), Payment.from(o.getPayment()),
+            o.getOrderStatus().name(), o.isUnchecked(), o.getCheckedAt(), o.getCheckedByName(), Intake.from(o.getIntake()),
+            o.getCustomerId(), o.getVersion());
     }
 }

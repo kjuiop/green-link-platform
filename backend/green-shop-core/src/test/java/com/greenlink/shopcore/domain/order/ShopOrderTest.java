@@ -357,4 +357,46 @@ class ShopOrderTest {
         assertThat(ShopOrderProgressFilter.ATTENTION.matches(failed, early)).isTrue();
         assertThat(ShopOrderProgressFilter.WAITING.matches(failed, early)).isFalse();
     }
+
+    // ── 수주거절은 끝이 아니다(#1070) ──
+
+    @Test
+    void 수주거절은_계속_조회하고_배송완료_취소만_멈춘다() {
+        java.time.Duration minute = java.time.Duration.ofMinutes(1);
+        assertThat(new OnurimProgress("REJECTED", null, null, NOW).needsRefresh(NOW.plusMinutes(1), minute)).isTrue();
+        assertThat(new OnurimProgress("REJECTED", null, null, NOW).needsRefresh(NOW.plusSeconds(30), minute)).isFalse();
+        assertThat(new OnurimProgress("PENDING", null, null, NOW).needsRefresh(NOW.plusMinutes(1), minute)).isTrue();
+        assertThat(new OnurimProgress("DELIVERED", null, null, NOW).needsRefresh(NOW.plusDays(1), minute)).isFalse();
+        assertThat(new OnurimProgress("CANCELLED", null, null, NOW).needsRefresh(NOW.plusDays(1), minute)).isFalse();
+        assertThat(OnurimProgress.NONE.needsRefresh(NOW, minute)).isTrue();
+    }
+
+    @Test
+    void 진행_중은_미확인_발주대기_수주완료뿐() {
+        assertThat(OnurimProgress.NONE.isOpen()).isTrue();
+        assertThat(new OnurimProgress("PENDING", null, null, NOW).isOpen()).isTrue();
+        assertThat(new OnurimProgress("ACCEPTED", null, null, NOW).isOpen()).isTrue();
+        for (String s : List.of("REJECTED", "CANCELLED", "DELIVERED")) {
+            assertThat(new OnurimProgress(s, null, null, NOW).isOpen()).as(s).isFalse();
+        }
+    }
+
+    @Test
+    void 수주거절_주문은_수주사가_바뀌면_대기_수락_배송완료로_이어진다() {
+        ShopOrder o = ordered();
+        LocalDateTime later = o.getDetails().deliveryAt().plusMinutes(1);
+        o.applyProgress(new OnurimProgress("REJECTED", null, null, NOW, "처음가게"));
+        assertThat(o.needsProgressRefresh(NOW.plusMinutes(1), java.time.Duration.ofMinutes(1))).isTrue();
+        assertThat(o.isDelayed(later)).isFalse();
+
+        assertThat(o.applyProgress(new OnurimProgress("PENDING", null, null, NOW, "새가게"))).isTrue();
+        assertThat(o.customerProgress()).isEqualTo(CustomerProgress.WAITING);
+        assertThat(o.isDelayed(later)).isTrue();
+
+        o.applyProgress(new OnurimProgress("ACCEPTED", NOW, null, NOW, "새가게"));
+        assertThat(o.customerProgress()).isEqualTo(CustomerProgress.PREPARING);
+        o.applyProgress(new OnurimProgress("DELIVERED", NOW, NOW, NOW, "새가게"));
+        assertThat(o.customerProgress()).isEqualTo(CustomerProgress.DELIVERED);
+        assertThat(o.needsProgressRefresh(NOW.plusDays(1), java.time.Duration.ofMinutes(1))).isFalse();
+    }
 }

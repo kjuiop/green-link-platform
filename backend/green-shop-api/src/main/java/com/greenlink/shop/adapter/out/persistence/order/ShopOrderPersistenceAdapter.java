@@ -2,13 +2,19 @@ package com.greenlink.shop.adapter.out.persistence.order;
 
 import com.greenlink.shopcore.domain.customer.model.CustomerOrderStats;
 import com.greenlink.shopcore.domain.order.model.OnurimProgress;
+import com.greenlink.shopcore.domain.order.model.ShopCustomerOrderStatus;
 import com.greenlink.shopcore.domain.order.model.ShopOrder;
 import com.greenlink.shopcore.domain.order.model.ShopOrderPage;
 import com.greenlink.shopcore.domain.order.model.ShopOrderProgressFilter;
 import com.greenlink.shopcore.domain.order.model.ShopOrderSearch;
+import com.greenlink.shopcore.domain.order.model.ShopOrderSort;
 import com.greenlink.shopcore.domain.order.model.ShopOrderStatus;
 import com.greenlink.shopcore.domain.order.port.ShopOrderRepository;
+import jakarta.persistence.EntityManager;
 import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Expression;
+import jakarta.persistence.criteria.Order;
 import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
@@ -35,9 +41,11 @@ class ShopOrderPersistenceAdapter implements ShopOrderRepository {
     private static final char ESCAPE = '\\';
 
     private final ShopOrderJpaRepository jpaRepository;
+    private final EntityManager em;
 
-    ShopOrderPersistenceAdapter(ShopOrderJpaRepository jpaRepository) {
+    ShopOrderPersistenceAdapter(ShopOrderJpaRepository jpaRepository, EntityManager em) {
         this.jpaRepository = jpaRepository;
+        this.em = em;
     }
 
     @Override
@@ -49,7 +57,8 @@ class ShopOrderPersistenceAdapter implements ShopOrderRepository {
             entity = jpaRepository.findById(order.getId()).orElseThrow();
             entity.apply(order);
         }
-        return jpaRepository.save(entity).toDomain();
+        // 저장 즉시 flush 해 @Version 이 올라간 값을 돌려준다(#1127) — 응답 버전으로 이어서 고칠 때 거짓 충돌이 없게
+        return jpaRepository.saveAndFlush(entity).toDomain();
     }
 
     @Override
@@ -58,14 +67,31 @@ class ShopOrderPersistenceAdapter implements ShopOrderRepository {
     }
 
     @Override
+    public Optional<ShopOrder> findByBrandIdAndIdempotencyKey(Long brandId, String idempotencyKey) {
+        return jpaRepository.findByBrandIdAndIdempotencyKey(brandId, idempotencyKey).map(ShopOrderJpaEntity::toDomain);
+    }
+
+    @Override
     public Optional<ShopOrder> findByIdAndBrandId(Long id, Long brandId) {
         return jpaRepository.findByIdAndBrandId(id, brandId).map(ShopOrderJpaEntity::toDomain);
     }
 
     @Override
+    public List<ShopOrder> findAllByBrandIdAndIdIn(Long brandId, Collection<Long> ids) {
+        return jpaRepository.findAllByBrandIdAndIdIn(brandId, ids).stream().map(ShopOrderJpaEntity::toDomain).toList();
+    }
+
+    @Override
     public ShopOrderPage search(Long brandId, ShopOrderSearch search, int page, int size) {
-        Page<ShopOrderJpaEntity> result = jpaRepository.findAll(searchSpec(brandId, search),
-            PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id"))));
+        // 정렬은 Specification 의 orderBy(미확인 먼저는 CASE 식이라 Sort 로 못 쓴다). 건수 쿼리에는 붙이지 않는다
+        Specification<ShopOrderJpaEntity> filter = searchSpec(brandId, search);
+        Specification<ShopOrderJpaEntity> sorted = (root, query, cb) -> {
+            if (query.getResultType() != Long.class && query.getResultType() != long.class) {
+                query.orderBy(orderBy(root, cb, search.sort()));
+            }
+            return filter.toPredicate(root, query, cb);
+        };
+        Page<ShopOrderJpaEntity> result = jpaRepository.findAll(sorted, PageRequest.of(page, size));
         return new ShopOrderPage(result.getContent().stream().map(ShopOrderJpaEntity::toDomain).toList(),
             result.getTotalElements(), page, size);
     }
@@ -73,6 +99,44 @@ class ShopOrderPersistenceAdapter implements ShopOrderRepository {
     @Override
     public long count(Long brandId, ShopOrderSearch search) {
         return jpaRepository.count(searchSpec(brandId, search));
+    }
+
+    @Override
+    public long sumAmount(Long brandId, ShopOrderSearch search) {
+        CriteriaBuilder cb = em.getCriteriaBuilder();
+        CriteriaQuery<Long> q = cb.createQuery(Long.class);
+        Root<ShopOrderJpaEntity> root = q.from(ShopOrderJpaEntity.class);
+        q.select(cb.coalesce(cb.sum(root.<Long>get("totalAmount")), 0L));
+        q.where(searchSpec(brandId, search).toPredicate(root, q, cb));
+        Long sum = em.createQuery(q).getSingleResult();
+        return sum == null ? 0 : sum;
+    }
+
+    @Override
+    public long countUnchecked(Long brandId) {
+        return jpaRepository.count((root, query, cb) ->
+            cb.and(cb.equal(root.get("brandId"), brandId), uncheckedPredicate(root, cb)));
+    }
+
+    /** {@link ShopOrder#isUnchecked} 와 같은 기준 */
+    private static Predicate uncheckedPredicate(Root<ShopOrderJpaEntity> root, CriteriaBuilder cb) {
+        return cb.and(cb.isNull(root.get("checkedAt")),
+            cb.not(root.get("status").in(ShopOrderStatus.PAYMENT_PENDING, ShopOrderStatus.EXPIRED)));
+    }
+
+    /** 미확인 먼저 → sort(배송 가까운 순 / 최신 접수순) → id */
+    private static List<Order> orderBy(Root<ShopOrderJpaEntity> root, CriteriaBuilder cb, ShopOrderSort sort) {
+        Expression<Integer> uncheckedFirst = cb.<Integer>selectCase().when(uncheckedPredicate(root, cb), 0).otherwise(1);
+        List<Order> orders = new ArrayList<>();
+        orders.add(cb.asc(uncheckedFirst));
+        if (sort == ShopOrderSort.DELIVERY_SOON) {
+            orders.add(cb.asc(root.get("deliveryAt")));
+            orders.add(cb.asc(root.get("id")));
+        } else {
+            orders.add(cb.desc(root.get("createdAt")));
+            orders.add(cb.desc(root.get("id")));
+        }
+        return orders;
     }
 
     @Override
@@ -95,11 +159,28 @@ class ShopOrderPersistenceAdapter implements ShopOrderRepository {
             if (search.progress() != null) {
                 where.add(progressPredicate(root, cb, search.progress(), search.now()));
             }
+            if (search.orderStatus() != null) {
+                where.add(cb.equal(root.get("orderStatus"), search.orderStatus()));
+            }
+            if (search.channel() != null) {
+                where.add(cb.equal(root.get("channel"), search.channel()));
+            }
+            if (search.deliveryFrom() != null) {
+                where.add(cb.greaterThanOrEqualTo(root.get("deliveryAt"), search.deliveryFrom().atStartOfDay()));
+            }
+            if (search.deliveryTo() != null) {
+                where.add(cb.lessThan(root.get("deliveryAt"), search.deliveryTo().plusDays(1).atStartOfDay()));
+            }
+            if (search.uncheckedOnly()) {
+                where.add(uncheckedPredicate(root, cb));
+            }
             String kw = search.keyword() == null ? "" : search.keyword().trim();
             if (!kw.isEmpty()) {
                 List<Predicate> any = new ArrayList<>();
                 any.add(cb.like(root.get("orderNo"), contains(kw.toUpperCase(Locale.ROOT)), ESCAPE));
                 any.add(cb.like(root.get("ordererName"), contains(kw), ESCAPE));
+                any.add(cb.like(root.get("receiverName"), contains(kw), ESCAPE));
+                any.add(cb.like(root.get("placeName"), contains(kw), ESCAPE));
                 String digits = kw.replaceAll("\\D", "");
                 if (!digits.isEmpty()) {
                     any.add(cb.like(root.get("ordererPhone"), contains(digits), ESCAPE));
@@ -165,11 +246,24 @@ class ShopOrderPersistenceAdapter implements ShopOrderRepository {
     public List<ShopOrder> findProgressDue(LocalDateTime from, LocalDateTime to, LocalDateTime checkedBefore, int limit) {
         Specification<ShopOrderJpaEntity> spec = (root, query, cb) -> cb.and(
             cb.equal(root.get("status"), ShopOrderStatus.ORDERED),
+            // 수주거절도 계속 조회 — 수주사를 바꿔 되살아날 수 있다(#1070). 배송 완료·취소만 멈춘다
             cb.or(cb.isNull(root.get("onurimStatus")),
-                root.get("onurimStatus").in(OnurimProgress.PENDING, OnurimProgress.ACCEPTED)),
+                root.get("onurimStatus").in(OnurimProgress.PENDING, OnurimProgress.ACCEPTED, OnurimProgress.REJECTED)),
             cb.between(root.get("deliveryAt"), from, to),
             cb.or(cb.isNull(root.get("onurimCheckedAt")), cb.lessThanOrEqualTo(root.get("onurimCheckedAt"), checkedBefore)));
         return jpaRepository.findAll(spec, PageRequest.of(0, limit, Sort.by(Sort.Direction.ASC, "onurimCheckedAt")))
+            .getContent().stream().map(ShopOrderJpaEntity::toDomain).toList();
+    }
+
+    @Override
+    public List<ShopOrder> findSameDayForDuplicate(Long brandId, LocalDateTime from, LocalDateTime to, int limit) {
+        Specification<ShopOrderJpaEntity> spec = (root, query, cb) -> cb.and(
+            cb.equal(root.get("brandId"), brandId),
+            cb.greaterThanOrEqualTo(root.get("deliveryAt"), from),
+            cb.lessThan(root.get("deliveryAt"), to),
+            cb.notEqual(root.get("orderStatus"), ShopCustomerOrderStatus.CANCELLED),
+            cb.not(root.get("status").in(ShopOrderStatus.PAYMENT_PENDING, ShopOrderStatus.EXPIRED)));
+        return jpaRepository.findAll(spec, PageRequest.of(0, limit, Sort.by("deliveryAt", "id")))
             .getContent().stream().map(ShopOrderJpaEntity::toDomain).toList();
     }
 
@@ -184,7 +278,8 @@ class ShopOrderPersistenceAdapter implements ShopOrderRepository {
         return switch (filter) {
             case DELAYED -> delayed;
             case REJECTED_OR_CANCELLED -> rejected;
-            case ATTENTION -> cb.or(cb.equal(root.get("status"), ShopOrderStatus.ORDER_FAILED), rejected, delayed);
+            case ATTENTION -> cb.and(cb.notEqual(root.get("orderStatus"), ShopCustomerOrderStatus.CANCELLED),
+                cb.or(cb.equal(root.get("status"), ShopOrderStatus.ORDER_FAILED), rejected, delayed));
             case WAITING -> cb.and(ordered, cb.or(cb.isNull(onurim), cb.equal(onurim, OnurimProgress.PENDING)));
             case PREPARING -> cb.and(ordered, cb.equal(onurim, OnurimProgress.ACCEPTED));
         };

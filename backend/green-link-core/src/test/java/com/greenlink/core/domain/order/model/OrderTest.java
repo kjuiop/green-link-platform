@@ -165,4 +165,46 @@ class OrderTest {
         assertThat(order.getTotalAmount()).isEqualTo(65000L);
         assertThat(order.getProductName()).isEqualTo("수정된상품");
     }
+
+    @Test
+    void resetToPending_fromAccepted_clearsAcceptedAt() {
+        Order order = acceptedOrder();
+        order.resetToPending();
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.PENDING);
+        assertThat(order.getAcceptedAt()).isNull();
+    }
+
+    @Test
+    void resetToPending_fromRejectedAfterEarlierAccept_clearsAcceptedAt() {
+        Order order = acceptedOrder();
+        order.resetToPending();
+        order.reject();
+        order.resetToPending();
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.PENDING);
+        assertThat(order.getAcceptedAt()).isNull();
+    }
+
+    @Test
+    void accept_afterReset_recordsNewAcceptedAt() {
+        Order order = acceptedOrder();
+        order.resetToPending();
+        order.accept("2026-10-22 15:30:00");
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.ACCEPTED);
+        assertThat(order.getAcceptedAt()).isEqualTo("2026-10-22 15:30:00");
+    }
+
+    @Test
+    void resetToPending_fromPendingDeliveredOrCancelled_throws() {
+        Order pending = pendingOrder();
+        Order delivered = acceptedOrder();
+        delivered.complete("2026-10-23 14:00:00");
+        Order cancelled = pendingOrder();
+        cancelled.cancel();
+        for (Order order : List.of(pending, delivered, cancelled)) {
+            assertThatThrownBy(order::resetToPending)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("발주대기로 복귀할 수 있습니다");
+        }
+        assertThat(delivered.getAcceptedAt()).isEqualTo(ACCEPTED_AT);
+    }
 }

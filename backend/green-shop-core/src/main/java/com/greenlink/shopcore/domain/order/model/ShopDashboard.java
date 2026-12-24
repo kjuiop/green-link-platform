@@ -17,7 +17,9 @@ public record ShopDashboard(
     long preparing,
     long exposedProducts,
     long reverseMarginProducts,
-    List<ShopOrder> recentOrders
+    List<ShopOrder> recentOrders,
+    /** 처리할 주문 요약(#1089) — 주문 관리 카드와 같은 숫자 */
+    OrderSummary work
 ) {
     public long attention() {
         return orderFailed + rejectedOrCancelled + delayed;

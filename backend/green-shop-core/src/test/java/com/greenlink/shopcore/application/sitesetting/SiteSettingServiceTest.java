@@ -30,6 +30,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 
 /** 가상 데이터만 사용한다. */
 class SiteSettingServiceTest {
+    private final com.greenlink.shopcore.application.audit.service.AuditRecorder audit = org.mockito.Mockito.mock(com.greenlink.shopcore.application.audit.service.AuditRecorder.class);
 
     private static final SiteSettingKey KAKAO = SiteSettingKey.KAKAO_REST_API_KEY;
     private static final ManagementActor SUPER = new ManagementActor(1L, null, ShopRole.SUPER_ADMIN);
@@ -74,7 +75,7 @@ class SiteSettingServiceTest {
     void setUp() {
         repository = new MemoryRepository();
         tester = new RecordingTester();
-        service = new SiteSettingService(repository, new PrefixCipher(), List.of(tester), clock);
+        service = new SiteSettingService(repository, new PrefixCipher(), List.of(tester), clock, audit);
     }
 
     private static void assertCode(Throwable t, ShopErrorCode code) {
@@ -93,6 +94,19 @@ class SiteSettingServiceTest {
         assertThat(row.last4()).isEqualTo("1234");
         assertThat(row.updatedBy()).isEqualTo(1L);
         assertThat(service.value(KAKAO)).contains("kakao-plain-1234");
+    }
+
+    @Test
+    void 감사_로그에는_키_이름만_남고_값은_남지_않는다() {
+        service.put(SUPER, "KAKAO_REST_API_KEY", "kakao-plain-1234");
+        service.put(SUPER, "KAKAO_REST_API_KEY", "");
+
+        org.mockito.ArgumentCaptor<com.greenlink.shopcore.application.audit.dto.AuditEntry> audited =
+            org.mockito.ArgumentCaptor.forClass(com.greenlink.shopcore.application.audit.dto.AuditEntry.class);
+        org.mockito.Mockito.verify(audit, org.mockito.Mockito.times(2)).recordAfterCommit(audited.capture());
+        assertThat(audited.getAllValues()).extracting(com.greenlink.shopcore.application.audit.dto.AuditEntry::summary)
+            .containsExactly("KAKAO_REST_API_KEY 저장", "KAKAO_REST_API_KEY 삭제");
+        assertThat(audited.getAllValues().toString()).doesNotContain("kakao-plain").doesNotContain("1234");
     }
 
     @Test

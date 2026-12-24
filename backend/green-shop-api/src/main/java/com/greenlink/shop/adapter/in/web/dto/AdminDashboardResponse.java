@@ -18,11 +18,15 @@ public record AdminDashboardResponse(
     long preparing,
     long exposedProducts,
     long reverseMarginProducts,
-    List<AdminOrderListResponse.Row> recentOrders
+    List<AdminOrderListResponse.Row> recentOrders,
+    long todayDelivery,
+    long unchecked,
+    long notDispatched
 ) {
     public static AdminDashboardResponse from(ShopDashboard d, LocalDateTime now) {
         return new AdminDashboardResponse(d.todayOrders(), d.todayPaidAmount(), d.attention(), d.orderFailed(),
             d.rejectedOrCancelled(), d.delayed(), d.paymentPending(), d.waiting(), d.preparing(), d.exposedProducts(),
-            d.reverseMarginProducts(), d.recentOrders().stream().map(o -> AdminOrderListResponse.Row.from(o, now)).toList());
+            d.reverseMarginProducts(), d.recentOrders().stream().map(o -> AdminOrderListResponse.Row.from(o, now)).toList(),
+            d.work().todayDelivery(), d.work().unchecked(), d.work().notDispatched());
     }
 }

@@ -1,0 +1,110 @@
+package com.greenlink.shopcore.domain.customer.model;
+
+import com.greenlink.shopcore.domain.order.model.PaymentTerms;
+import com.greenlink.shopcore.global.exception.ShopBusinessException;
+import com.greenlink.shopcore.global.exception.ShopErrorCode;
+import org.junit.jupiter.api.Test;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class CustomerProfileTest {
+
+    private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 10, 10, 0);
+
+    private static void assertCode(Runnable r, ShopErrorCode code) {
+        assertThatThrownBy(r::run).isInstanceOfSatisfying(ShopBusinessException.class,
+            e -> assertThat(e.getErrorCode()).isEqualTo(code));
+    }
+
+    private static CustomerProfile business(String bizNo, String email) {
+        return new CustomerProfile(ShopCustomerSegment.BUSINESS, " 한빛건설(주) ", " 김과장 ", bizNo, email,
+            PaymentTerms.MONTHLY);
+    }
+
+    @Test
+    void 정리하면_공백을_지우고_빈값은_null_사업자번호는_숫자만_남긴다() {
+        CustomerProfile p = business("123-45-67890", " a@b.co ").normalize();
+
+        assertThat(p).isEqualTo(new CustomerProfile(ShopCustomerSegment.BUSINESS, "한빛건설(주)", "김과장",
+            "1234567890", "a@b.co", PaymentTerms.MONTHLY));
+        assertThat(new CustomerProfile(null, " ", "", null, " ", null).normalize()).isEqualTo(CustomerProfile.EMPTY);
+    }
+
+    @Test
+    void 사업자번호가_10자리가_아니거나_이메일_형식이_틀리거나_길면_거부한다() {
+        assertCode(() -> business("123-45-6789", null).normalize(), ShopErrorCode.CUSTOMER_PROFILE_FIELD_INVALID);
+        assertCode(() -> business("12345abcde", null).normalize(), ShopErrorCode.CUSTOMER_PROFILE_FIELD_INVALID);
+        assertCode(() -> business(null, "a@b").normalize(), ShopErrorCode.CUSTOMER_PROFILE_FIELD_INVALID);
+        assertCode(() -> new CustomerProfile(null, "가".repeat(101), null, null, null, null).normalize(),
+            ShopErrorCode.CUSTOMER_PROFILE_FIELD_INVALID);
+        assertCode(() -> new CustomerProfile(null, null, "가".repeat(51), null, null, null).normalize(),
+            ShopErrorCode.CUSTOMER_PROFILE_FIELD_INVALID);
+    }
+
+    @Test
+    void 전화번호는_숫자만_남기고_휴대폰과_유선을_받고_형식이_틀리면_거부한다() {
+        assertThat(CustomerPhone.normalize("02-555-1234")).isEqualTo("025551234");
+        assertThat(CustomerPhone.normalize("010-1234-5678")).isEqualTo("01012345678");
+        assertThat(CustomerPhone.normalize("031 123 4567")).isEqualTo("0311234567");
+        for (String bad : new String[]{null, "", "1234567890", "0212", "010123456789"}) {
+            assertCode(() -> CustomerPhone.normalize(bad), ShopErrorCode.CUSTOMER_PHONE_FIELD_INVALID);
+        }
+    }
+
+    @Test
+    void 직원_등록_고객은_비회원이고_이름이_필수이며_등록자를_남긴다() {
+        ShopCustomer c = ShopCustomer.registered(1L, 7L, "025551234", " 한빛건설 ", business(null, null), 9L, "김직원",
+            NOW);
+
+        assertThat(c.getType()).isEqualTo(ShopCustomerType.GUEST);
+        assertThat(c.getName()).isEqualTo("한빛건설");
+        assertThat(c.getProfile().companyName()).isEqualTo("한빛건설(주)");
+        assertThat(c.getLastOrderAt()).isNull();
+        assertThat(c.getProfileUpdatedByName()).isEqualTo("김직원");
+        assertThat(c.getProfileUpdatedAt()).isEqualTo(NOW);
+        assertCode(() -> ShopCustomer.registered(1L, 7L, "025551234", " ", CustomerProfile.EMPTY, 9L, null, NOW),
+            ShopErrorCode.CUSTOMER_PROFILE_FIELD_INVALID);
+    }
+
+    @Test
+    void 정보를_수정하면_바뀐_항목_이름만_돌려주고_안_바뀌면_빈_목록이다() {
+        ShopCustomer c = ShopCustomer.registered(1L, 7L, "025551234", "한빛건설", business("1234567890", null), 9L,
+            "김직원", NOW);
+
+        List<String> changes = c.updateProfile("한빛건설 본사", new CustomerProfile(ShopCustomerSegment.FLORIST,
+            "한빛건설(주)", "김과장", "1234567890", "a@b.co", PaymentTerms.TRANSFER), 10L, "박직원", NOW.plusDays(1));
+
+        assertThat(changes).containsExactly("이름", "구분", "이메일", "결제조건");
+        assertThat(c.getProfileUpdatedByName()).isEqualTo("박직원");
+        assertThat(c.updateProfile("한빛건설 본사", c.getProfile(), 11L, "최직원", NOW.plusDays(2))).isEmpty();
+        assertThat(c.getProfileUpdatedByName()).isEqualTo("박직원");
+    }
+
+    @Test
+    void 회원은_직원이_이름을_바꾸지_않는다() {
+        ShopCustomer member = ShopCustomer.restore(5L, 1L, 7L, "01012345678", "홍길동", ShopCustomerType.MEMBER, null,
+            null, null, null, NOW, NOW);
+
+        List<String> changes = member.updateProfile("다른이름", business(null, null), 9L, "김직원", NOW);
+
+        assertThat(member.getName()).isEqualTo("홍길동");
+        assertThat(changes).doesNotContain("이름").contains("구분", "회사명");
+    }
+
+    @Test
+    void 직원이_정보를_저장한_비회원은_주문으로_이름이_바뀌지_않고_아니면_예전처럼_바뀐다() {
+        ShopCustomer registered = ShopCustomer.registered(1L, 7L, "025551234", "한빛건설", CustomerProfile.EMPTY, 9L,
+            null, NOW);
+        registered.recordOrder("김대리", NOW.plusDays(1));
+        assertThat(registered.getName()).isEqualTo("한빛건설");
+        assertThat(registered.getLastOrderAt()).isEqualTo(NOW.plusDays(1));
+
+        ShopCustomer guest = ShopCustomer.guest(1L, 7L, "01012345678", "홍길동", NOW);
+        guest.recordOrder("김대리", NOW.plusDays(1));
+        assertThat(guest.getName()).isEqualTo("김대리");
+    }
+}

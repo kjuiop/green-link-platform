@@ -4,6 +4,8 @@ import com.greenlink.shopcore.global.exception.ShopBusinessException;
 import com.greenlink.shopcore.global.exception.ShopErrorCode;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * shop 고객. 브랜드별로 휴대폰(숫자만) 하나에 고객 하나.
@@ -31,6 +33,11 @@ public class ShopCustomer {
     private MemberAccount account;
     /** 마지막으로 탈퇴한 시각(탈퇴 후 다시 가입해도 이력으로 남김) */
     private LocalDateTime withdrawnAt;
+    /** 거래처 정보(#1095). 직원이 한 번이라도 저장하면 profileUpdatedAt 이 생기고, 그 뒤 주문으로 이름을 바꾸지 않는다 */
+    private CustomerProfile profile = CustomerProfile.EMPTY;
+    private Long profileUpdatedBy;
+    private String profileUpdatedByName;
+    private LocalDateTime profileUpdatedAt;
 
     private ShopCustomer() {}
 
@@ -80,6 +87,64 @@ public class ShopCustomer {
         c.account = account;
         c.createdAt = now;
         return c;
+    }
+
+    /**
+     * 직원이 직접 등록하는 고객(#1095). phone 은 {@link CustomerPhone#normalize} 를 거친 값(유선 가능).
+     * 비회원, 최근 주문 없음. 이름 1~50자 필수.
+     */
+    @SuppressWarnings("java:S107")
+    public static ShopCustomer registered(Long brandId, Long companyId, String phone, String name,
+                                          CustomerProfile profile, Long adminId, String adminName, LocalDateTime now) {
+        ShopCustomer c = new ShopCustomer();
+        c.brandId = brandId;
+        c.companyId = companyId;
+        c.phone = phone;
+        c.name = requireName(name);
+        c.type = ShopCustomerType.GUEST;
+        c.createdAt = now;
+        c.profile = profile.normalize();
+        c.markProfile(adminId, adminName, now);
+        return c;
+    }
+
+    /** 저장소가 거래처 컬럼을 채울 때 */
+    public ShopCustomer withProfile(CustomerProfile profile, Long updatedBy, String updatedByName,
+                                    LocalDateTime updatedAt) {
+        this.profile = profile == null ? CustomerProfile.EMPTY : profile;
+        this.profileUpdatedBy = updatedBy;
+        this.profileUpdatedByName = updatedByName;
+        this.profileUpdatedAt = updatedAt;
+        return this;
+    }
+
+    /**
+     * 직원의 거래처 정보 수정. 회원은 가입한 이름을 유지(name 무시), 비회원은 이름 1~50자.
+     * 바뀐 항목 이름을 돌려준다(없으면 빈 목록 — 저장하지 않아도 된다).
+     */
+    public List<String> updateProfile(String name, CustomerProfile next, Long adminId, String adminName,
+                                      LocalDateTime now) {
+        CustomerProfile normalized = next.normalize();
+        List<String> changes = new ArrayList<>();
+        if (!isMember()) {
+            String v = requireName(name);
+            if (!v.equals(this.name)) {
+                changes.add("이름");
+                this.name = v;
+            }
+        }
+        changes.addAll(profile.changedLabels(normalized));
+        if (!changes.isEmpty()) {
+            this.profile = normalized;
+            markProfile(adminId, adminName, now);
+        }
+        return changes;
+    }
+
+    private void markProfile(Long adminId, String adminName, LocalDateTime now) {
+        this.profileUpdatedBy = adminId;
+        this.profileUpdatedByName = adminName;
+        this.profileUpdatedAt = now;
     }
 
     /** 저장소가 계정 컬럼을 채울 때 */
@@ -189,10 +254,13 @@ public class ShopCustomer {
         return type == ShopCustomerType.MEMBER;
     }
 
-    /** 새 주문: 비회원은 이름을 최근 주문의 보내는 분 이름으로(회원은 가입한 이름 유지), 최근 주문 시각 갱신 */
+    /**
+     * 새 주문: 비회원은 이름을 최근 주문의 보내는 분 이름으로(회원은 가입한 이름, 직원이 거래처 정보를 저장한 고객은 그 이름 유지),
+     * 최근 주문 시각 갱신
+     */
     public void recordOrder(String ordererName, LocalDateTime now) {
         String trimmed = trimName(ordererName);
-        if (!trimmed.isEmpty() && type != ShopCustomerType.MEMBER) {
+        if (!trimmed.isEmpty() && type != ShopCustomerType.MEMBER && profileUpdatedAt == null) {
             this.name = trimmed;
         }
         if (lastOrderAt == null || now.isAfter(lastOrderAt)) {
@@ -210,6 +278,14 @@ public class ShopCustomer {
         this.memoUpdatedBy = adminId;
         this.memoUpdatedByName = adminName;
         this.memoUpdatedAt = now;
+    }
+
+    private static String requireName(String name) {
+        String v = name == null ? "" : name.strip();
+        if (v.isEmpty() || v.length() > NAME_MAX) {
+            throw new ShopBusinessException(ShopErrorCode.CUSTOMER_PROFILE_FIELD_INVALID);
+        }
+        return v;
     }
 
     private static String trimName(String name) {
@@ -231,4 +307,8 @@ public class ShopCustomer {
     public LocalDateTime getLastOrderAt() { return lastOrderAt; }
     public MemberAccount getAccount() { return account; }
     public LocalDateTime getWithdrawnAt() { return withdrawnAt; }
+    public CustomerProfile getProfile() { return profile; }
+    public Long getProfileUpdatedBy() { return profileUpdatedBy; }
+    public String getProfileUpdatedByName() { return profileUpdatedByName; }
+    public LocalDateTime getProfileUpdatedAt() { return profileUpdatedAt; }
 }

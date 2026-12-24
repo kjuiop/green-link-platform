@@ -16,7 +16,7 @@ public record AdminCustomerDetailResponse(Long id, String type, String name, Str
                                           String memo, String memoUpdatedByName, LocalDateTime memoUpdatedAt,
                                           String loginMethod, String loginId, LocalDateTime joinedAt,
                                           boolean marketingAgreed, LocalDateTime marketingAgreedAt,
-                                          LocalDateTime withdrawnAt,
+                                          LocalDateTime withdrawnAt, AdminCustomerProfileInfo profile,
                                           List<AdminOrderListResponse.Row> orders) {
 
     public static AdminCustomerDetailResponse from(CustomerDetailView v, LocalDateTime now) {
@@ -28,7 +28,7 @@ public record AdminCustomerDetailResponse(Long id, String type, String name, Str
             c.getMemoUpdatedByName(), c.getMemoUpdatedAt(),
             AdminCustomerMemberInfo.loginMethod(a), a == null ? null : a.getLoginId(),
             a == null ? null : a.getJoinedAt(), marketing, marketing ? a.getConsent().marketingAgreedAt() : null,
-            c.getWithdrawnAt(),
+            c.getWithdrawnAt(), AdminCustomerProfileInfo.from(c),
             v.recentOrders().stream().map(o -> AdminOrderListResponse.Row.from(o, now)).toList());
     }
 }

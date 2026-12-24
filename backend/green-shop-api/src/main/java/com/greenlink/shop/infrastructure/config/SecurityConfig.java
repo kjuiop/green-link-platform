@@ -11,6 +11,8 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
+import com.greenlink.shop.security.ShopMenuAuthorizationManager;
+import com.greenlink.shopcore.application.access.usecase.AdminAccessStateQuery;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 import java.nio.charset.StandardCharsets;
@@ -25,13 +27,15 @@ public class SecurityConfig {
         "{\"code\":\"SHOP_AUTH_403\",\"message\":\"접근 권한이 없습니다.\"}";
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http, ShopJwtProvider jwtProvider) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, ShopJwtProvider jwtProvider,
+                                                   ShopMenuAuthorizationManager menuAuthorization,
+                                                   AdminAccessStateQuery accessState) throws Exception {
         http
             .csrf(csrf -> csrf.disable())
             .formLogin(form -> form.disable())
             .httpBasic(basic -> basic.disable())
             .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-            .addFilterBefore(new ShopJwtAuthenticationFilter(jwtProvider), UsernamePasswordAuthenticationFilter.class)
+            .addFilterBefore(new ShopJwtAuthenticationFilter(jwtProvider, accessState), UsernamePasswordAuthenticationFilter.class)
             .exceptionHandling(ex -> ex
                 .authenticationEntryPoint((req, res, e) -> writeJson(res, HttpServletResponse.SC_UNAUTHORIZED, UNAUTHORIZED_BODY))
                 .accessDeniedHandler((req, res, e) -> writeJson(res, HttpServletResponse.SC_FORBIDDEN, FORBIDDEN_BODY)))
@@ -62,8 +66,10 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/auth/refresh").hasAnyAuthority("SCOPE_FULL", "SCOPE_LIMITED")
                 .requestMatchers(HttpMethod.GET, "/api/me", "/api/access-requests/brands").hasAnyAuthority("SCOPE_FULL", "SCOPE_LIMITED")
                 .requestMatchers(HttpMethod.POST, "/api/access-requests").hasAnyAuthority("SCOPE_FULL", "SCOPE_LIMITED")
+                // 슈퍼 전용 바닥 — 메뉴 설정을 잘못 바꿔도 열리지 않는다(슈퍼는 메뉴 권한도 항상 통과)
                 .requestMatchers("/api/admin/**").hasAuthority("ROLE_SUPER_ADMIN")
-                .anyRequest().hasAuthority("SCOPE_FULL")
+                // 나머지 관리 API 는 메뉴로 부여된 권한(DB)으로 판단(#1064)
+                .anyRequest().access(menuAuthorization)
             );
         return http.build();
     }

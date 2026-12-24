@@ -1,0 +1,1102 @@
+'use client'
+
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
+import { Dialog } from '@base-ui/react/dialog'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { ProductPhoto } from '@/components/products/ProductPhoto'
+import { ApiError } from '@/lib/api/client'
+import { fetchIntakeCustomerContext, fetchOrder, receiveOrder, reviseOrder, searchIntakeCustomers, searchIntakeOwnProducts, searchIntakeProducts } from '@/lib/api/orderApi'
+import { formatPhone, formatPhoneInput } from '@/lib/phone'
+import {
+  CUSTOMER_ORDER_STATUS_LABEL,
+  DUPLICATE_FIELD_LABEL,
+  ORDER_CHANNEL_LABEL,
+  PAYMENT_TERMS_LABEL,
+  type AdminOrderDetail,
+  type DuplicateCandidate,
+  type DuplicateField,
+  type EventKind,
+  type IntakeCustomer,
+  type IntakeCustomerContext,
+  type IntakeOwnProduct,
+  type IntakeProduct,
+  type OrderChannel,
+  type PaymentTerms,
+  type ReceiveOrderBody,
+} from '@/types/order'
+
+const won = (n: number) => `${n.toLocaleString('ko-KR')}원`
+const SEGMENT_LABEL: Record<IntakeCustomerContext['segment'], string> = { PERSONAL: '개인', BUSINESS: '기업', FLORIST: '화원' }
+
+/** 직원이 고를 수 있는 접수 경로(AI flower 는 고객이 직접 주문) */
+const CHANNELS: OrderChannel[] = ['PHONE', 'SMS', 'KAKAO', 'SHOP', 'OTHER']
+const EVENT_KINDS: { value: EventKind; label: string; receiver: string; receiverHint: string }[] = [
+  { value: 'FUNERAL', label: '장례식', receiver: '상주', receiverHint: '예: 김현우 상주' },
+  { value: 'WEDDING', label: '결혼식', receiver: '신랑·신부', receiverHint: '예: 박상민 ♥ 이수민' },
+  { value: 'OTHER', label: '기타', receiver: '받는 분', receiverHint: '받는 분 이름' },
+]
+const SIDO = ['서울', '부산', '대구', '인천', '광주', '대전', '울산', '세종', '경기', '강원', '충북', '충남', '전북', '전남', '경북', '경남', '제주']
+const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'))
+const MINUTES = ['00', '10', '20', '30', '40', '50']
+/** 서버와 같은 한도(ReceiveOrderRequest.items @Size(max = 10)) */
+const MAX_LINES = 10
+const SELECT_CLASS = 'h-9 rounded-md border border-input bg-white px-2 text-sm'
+const TEXTAREA_CLASS = 'w-full rounded-md border border-input px-3 py-2 text-sm outline-none focus:border-gray-400'
+
+interface Line {
+  key: string
+  saleSettingId: number | null
+  /** 자체 상품(#1099): 상품명·규격은 상품 값 그대로(고칠 수 없음), 단가만 바꾼다 */
+  ownProductId: number | null
+  name: string
+  spec: string
+  quantity: string
+  unitPrice: string
+  vendorName: string | null
+  onurimPrice: number | null
+}
+
+type Field = 'ordererName' | 'ordererPhone' | 'receiverName' | 'deliveryDate' | 'place' | 'items' | 'receiverPhone'
+
+function localDate(offsetDays: number): string {
+  const d = new Date()
+  d.setDate(d.getDate() + offsetDays)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** [오늘]: 다음 정각(23시 이후면 23:50) */
+function nextHour(): { hour: string; minute: string } {
+  const h = new Date().getHours() + 1
+  return h > 23 ? { hour: '23', minute: '50' } : { hour: String(h).padStart(2, '0'), minute: '00' }
+}
+
+/** 오늘 날짜인데 이미 지난 시각인지 */
+function isPastToday(date: string, hour: string, minute: string): boolean {
+  if (date !== localDate(0)) return false
+  const at = new Date()
+  at.setHours(Number(hour), Number(minute), 0, 0)
+  return at.getTime() < Date.now()
+}
+
+function digits(v: string) {
+  return v.replace(/\D/g, '')
+}
+
+function toNumber(v: string): number | null {
+  if (v.trim() === '' || v.trim() === '-') return null
+  const n = Number(v.replace(/,/g, ''))
+  return Number.isFinite(n) ? Math.trunc(n) : null
+}
+
+function newKey() {
+  return typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`
+}
+
+function blankLine(): Line {
+  return { key: newKey(), saleSettingId: null, ownProductId: null, name: '', spec: '', quantity: '1', unitPrice: '', vendorName: null, onurimPrice: null }
+}
+
+function Section({ title, children, hint }: { title: string; children: React.ReactNode; hint?: string }) {
+  return (
+    <section className="space-y-2 border-t border-gray-100 pt-3 first:border-t-0 first:pt-0">
+      <h3 className="text-sm font-semibold">
+        {title}
+        {hint && <span className="ml-2 text-xs font-normal text-gray-400">{hint}</span>}
+      </h3>
+      {children}
+    </section>
+  )
+}
+
+function FieldLabel({ label, required, children }: { label: string; required?: boolean; children: React.ReactNode }) {
+  return (
+    <label className="block space-y-1">
+      <span className="text-xs text-gray-500">
+        {label}
+        {required && <span className="ml-0.5 text-red-500">*</span>}
+      </span>
+      {children}
+    </label>
+  )
+}
+
+function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`rounded-full border px-3 py-1 text-sm ${
+        active ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+      }`}
+    >
+      {children}
+    </button>
+  )
+}
+
+/**
+ * 신규 주문 팝업(#1081). 직원이 전화·문자·카톡 등으로 받은 주문을 입력해 저장한다. 온우림으로는 보내지 않는다.
+ * 저장 고유키는 팝업을 열 때 만들고 저장에 성공할 때까지 같은 값을 쓴다(두 번 눌러도 주문 1건).
+ */
+/** 바깥에서 팝업을 여는 손잡이(#1091 복사) */
+export interface NewOrderDialogHandle {
+  /** 고객·상품·장소·받는 분·리본·카드 문구를 채워 연다. 배송일·메모·조정·결제 조건은 비운다 */
+  openCopy: (source: AdminOrderDetail) => void
+  /** 주문 수정(#1093): 서버에서 최신 주문을 다시 읽어 모든 값을 채워 연다 */
+  openEdit: (orderId: number) => Promise<void>
+}
+
+export function NewOrderDialog({
+  brandId,
+  onSaved,
+  ref,
+}: {
+  brandId: number
+  onSaved: (detail: AdminOrderDetail) => void
+  ref?: Ref<NewOrderDialogHandle>
+}) {
+  const [open, setOpen] = useState(false)
+  // 수정 중인 주문(#1093). null 이면 신규 접수
+  const [editing, setEditing] = useState<{ id: number; orderNo: string; version: number; deliveryAt: string } | null>(null)
+  const [idempotencyKey, setIdempotencyKey] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [invalid, setInvalid] = useState<Set<Field>>(new Set())
+  const [duplicates, setDuplicates] = useState<DuplicateCandidate[] | null>(null)
+
+  const [channel, setChannel] = useState<OrderChannel>('PHONE')
+  const [eventKind, setEventKind] = useState<EventKind>('FUNERAL')
+
+  const [customer, setCustomer] = useState<IntakeCustomer | null>(null)
+  /** 고른 고객의 거래 정보(#1097). 늦게 온 응답은 지금 고른 고객 것이 아니면 버린다 */
+  const [context, setContext] = useState<IntakeCustomerContext | null>(null)
+  const [contextOpen, setContextOpen] = useState(false)
+  const contextRequest = useRef(0)
+  const [customerQuery, setCustomerQuery] = useState('')
+  const [customerResults, setCustomerResults] = useState<IntakeCustomer[] | null>(null)
+  const [ordererName, setOrdererName] = useState('')
+  const [ordererPhone, setOrdererPhone] = useState('')
+
+  const [productQuery, setProductQuery] = useState('')
+  const [productResults, setProductResults] = useState<IntakeProduct[] | null>(null)
+  const [ownResults, setOwnResults] = useState<IntakeOwnProduct[]>([])
+  const [productError, setProductError] = useState('')
+  const [lines, setLines] = useState<Line[]>([])
+  const [adjustment, setAdjustment] = useState('')
+  const [adjustmentReason, setAdjustmentReason] = useState('')
+
+  const [deliveryDate, setDeliveryDate] = useState('')
+  const [hour, setHour] = useState('10')
+  const [minute, setMinute] = useState('00')
+  const [eventAt, setEventAt] = useState('')
+  const [placeName, setPlaceName] = useState('')
+  const [address, setAddress] = useState('')
+  const [addressDetail, setAddressDetail] = useState('')
+  const [sido, setSido] = useState('')
+  const [sigungu, setSigungu] = useState('')
+
+  const [receiverName, setReceiverName] = useState('')
+  const [receiverPhone, setReceiverPhone] = useState('')
+  const [ribbonLeft, setRibbonLeft] = useState('')
+  const [ribbonRight, setRibbonRight] = useState('')
+  const [cardMessage, setCardMessage] = useState('')
+  const [memo, setMemo] = useState('')
+  const [vendorMemo, setVendorMemo] = useState('')
+  const [internalMemo, setInternalMemo] = useState('')
+  const [paymentTerms, setPaymentTerms] = useState<PaymentTerms | ''>('')
+
+  const event = EVENT_KINDS.find((e) => e.value === eventKind) ?? EVENT_KINDS[0]
+  const lineTotal = useMemo(
+    () => lines.reduce((sum, l) => sum + (toNumber(l.unitPrice) ?? 0) * (toNumber(l.quantity) ?? 0), 0),
+    [lines],
+  )
+  const adjustmentAmount = toNumber(adjustment) ?? 0
+  const total = lineTotal + adjustmentAmount
+
+  const dirty =
+    !!customer || lines.length > 0 ||
+    [ordererName, ordererPhone, deliveryDate, placeName, address, addressDetail, receiverName, receiverPhone, ribbonLeft,
+      ribbonRight, cardMessage, memo, vendorMemo, internalMemo, adjustment].some((v) => v.trim() !== '')
+
+  // 고객 검색(2자 이상, 입력 멈춘 뒤 300ms)
+  useEffect(() => {
+    if (!open) return
+    const q = customerQuery.trim()
+    if (q.length < 2) return
+    let cancelled = false
+    const t = setTimeout(() => {
+      searchIntakeCustomers(brandId, q)
+        .then((r) => { if (!cancelled) setCustomerResults(r) })
+        .catch(() => { if (!cancelled) setCustomerResults([]) })
+    }, 300)
+    return () => { cancelled = true; clearTimeout(t) }
+  }, [open, brandId, customerQuery])
+
+  // 판매 상품·자체 상품 검색(비워도 처음 30개씩). 자체 상품을 못 불러와도 판매 상품은 쓴다
+  useEffect(() => {
+    if (!open) return
+    let cancelled = false
+    const t = setTimeout(() => {
+      searchIntakeProducts(brandId, productQuery.trim())
+        .then((r) => { if (!cancelled) { setProductResults(r); setProductError('') } })
+        .catch((e) => { if (!cancelled) setProductError(e instanceof Error ? e.message : '상품을 불러오지 못했습니다.') })
+      searchIntakeOwnProducts(brandId, productQuery.trim())
+        .then((r) => { if (!cancelled) setOwnResults(r) })
+        .catch(() => { if (!cancelled) setOwnResults([]) })
+    }, 300)
+    return () => { cancelled = true; clearTimeout(t) }
+  }, [open, brandId, productQuery])
+
+  function reset() {
+    setError('')
+    setDuplicates(null)
+    setInvalid(new Set())
+    setChannel('PHONE')
+    setEventKind('FUNERAL')
+    linkCustomer(null)
+    setCustomerQuery('')
+    setCustomerResults(null)
+    setOrdererName('')
+    setOrdererPhone('')
+    setProductQuery('')
+    setProductResults(null)
+    setLines([])
+    setAdjustment('')
+    setAdjustmentReason('')
+    setDeliveryDate('')
+    setHour('10')
+    setMinute('00')
+    setEventAt('')
+    setPlaceName('')
+    setAddress('')
+    setAddressDetail('')
+    setSido('')
+    setSigungu('')
+    setReceiverName('')
+    setReceiverPhone('')
+    setRibbonLeft('')
+    setRibbonRight('')
+    setCardMessage('')
+    setMemo('')
+    setVendorMemo('')
+    setInternalMemo('')
+    setPaymentTerms('')
+  }
+
+  function openDialog() {
+    reset()
+    setEditing(null)
+    setIdempotencyKey(newKey())
+    setOpen(true)
+  }
+
+  /** 상세 값으로 칸을 채운다. full: 수정 — 배송일·메모·조정·결제 조건까지, 아니면 복사 */
+  function fill(src: AdminOrderDetail, full: boolean) {
+    reset()
+    // AI flower 주문을 복사하면 직원 접수로 받는다 — 경로는 전화로 두고 직원이 고른다
+    setChannel(src.intake.channel === 'AI_FLOWER' ? 'PHONE' : src.intake.channel)
+    setEventKind(src.eventKind ?? 'OTHER')
+    if (src.customerId != null) {
+      // 수정은 결제조건을 그대로 둔다. 복사는 결제조건을 안 가져오니 고객 기본값으로 채운다
+      linkCustomer({ id: src.customerId, name: src.ordererName, phone: digits(src.ordererPhone), type: 'GUEST', lastOrderAt: null, segment: 'PERSONAL', companyName: null }, !full)
+    }
+    setOrdererName(src.ordererName)
+    setOrdererPhone(formatPhone(src.ordererPhone))
+    setLines(src.items.slice(0, MAX_LINES).map((i) => ({
+      key: newKey(),
+      saleSettingId: i.direct ? null : i.saleSettingId,
+      ownProductId: i.ownProductId ?? null,
+      name: i.name,
+      spec: i.spec ?? '',
+      quantity: String(i.quantity),
+      unitPrice: String(i.unitPrice),
+      vendorName: i.vendorName,
+      onurimPrice: i.onurimPrice,
+    })))
+    setPlaceName(src.placeName ?? '')
+    setAddress(src.deliveryAddress ?? '')
+    setAddressDetail(src.deliveryAddressDetail ?? '')
+    setSido(src.sido ?? '')
+    setSigungu(src.sigungu ?? '')
+    setReceiverName(src.receiverName)
+    setReceiverPhone(src.receiverPhone ? formatPhone(src.receiverPhone) : '')
+    setRibbonLeft(src.ribbonLeft ?? '')
+    setRibbonRight(src.ribbonRight ?? '')
+    setCardMessage(src.intake.cardMessage ?? '')
+    if (full) {
+      setDeliveryDate(src.deliveryAt.slice(0, 10))
+      setHour(src.deliveryAt.slice(11, 13))
+      setMinute(src.deliveryAt.slice(14, 16))
+      setEventAt(src.intake.eventAt ? src.intake.eventAt.slice(0, 16) : '')
+      setMemo(src.memo ?? '')
+      setVendorMemo(src.intake.vendorMemo ?? '')
+      setInternalMemo(src.intake.internalMemo ?? '')
+      setPaymentTerms(src.intake.paymentTerms ?? '')
+      setAdjustment(src.intake.adjustmentAmount ? String(src.intake.adjustmentAmount) : '')
+      setAdjustmentReason(src.intake.adjustmentReason ?? '')
+    }
+  }
+
+  function openCopy(src: AdminOrderDetail) {
+    fill(src, false)
+    setEditing(null)
+    setIdempotencyKey(newKey())
+    setOpen(true)
+  }
+
+  /** 수정: 상세 화면 값은 오래됐을 수 있어(버전) 늘 다시 읽는다 */
+  async function openEdit(orderId: number) {
+    const latest = await fetchOrder(brandId, orderId)
+    fill(latest, true)
+    setEditing({ id: latest.id, orderNo: latest.orderNo, version: latest.version, deliveryAt: latest.deliveryAt.slice(0, 16) })
+    setOpen(true)
+  }
+
+  useImperativeHandle(ref, () => ({ openCopy, openEdit }))
+
+  function requestClose() {
+    if (busy) return
+    if (editing ? !window.confirm('수정을 그만둘까요? 저장하지 않은 내용은 사라져요.')
+      : dirty && !window.confirm('입력한 내용이 사라져요. 닫을까요?')) return
+    setOpen(false)
+  }
+
+  /**
+   * 고객 연결을 바꾸고 그 고객의 거래 정보를 불러온다. fillTerms: 결제조건이 비어 있으면 고객 기본값으로.
+   * 핸들러에서만 부른다(이펙트 안 setState 금지).
+   */
+  function linkCustomer(c: IntakeCustomer | null, fillTerms = false) {
+    setCustomer(c)
+    setContext(null)
+    setContextOpen(false)
+    const req = ++contextRequest.current
+    if (!c) return
+    fetchIntakeCustomerContext(brandId, c.id)
+      .then((ctx) => {
+        if (contextRequest.current !== req) return
+        setContext(ctx)
+        if (fillTerms && ctx.paymentTerms) setPaymentTerms((cur) => cur || ctx.paymentTerms || '')
+      })
+      .catch(() => { /* 참고 정보라 못 불러와도 접수는 계속 */ })
+  }
+
+  /** 상품 줄과 같은 묶음의 최근 판매가(판매 상품은 판매설정, 자체 상품은 상품 id, 직접 입력은 이름+규격) */
+  function recentPriceOf(l: Line) {
+    if (!context) return undefined
+    if (l.saleSettingId != null) return context.recentPrices.find((p) => p.saleSettingId === l.saleSettingId)
+    if (l.ownProductId != null) return context.recentPrices.find((p) => p.ownProductId === l.ownProductId)
+    const name = l.name.trim()
+    if (!name) return undefined
+    const spec = l.spec.trim()
+    return context.recentPrices.find(
+      (p) => p.saleSettingId == null && p.ownProductId == null && p.name === name && (p.spec ?? '') === spec,
+    )
+  }
+
+  function chooseCustomer(c: IntakeCustomer) {
+    linkCustomer(c, !editing)
+    setOrdererName(c.name)
+    setOrdererPhone(formatPhone(c.phone))
+    setCustomerQuery('')
+    setCustomerResults(null)
+  }
+
+  function changeOrdererPhone(v: string) {
+    const next = formatPhoneInput(v)
+    setOrdererPhone(next)
+    // 고른 고객과 다른 번호면 고객 연결을 끊는다(다른 사람 주문으로 묶이지 않게)
+    if (customer && digits(next) !== digits(customer.phone)) linkCustomer(null)
+  }
+
+  function addProduct(p: IntakeProduct) {
+    setLines((ls) => [
+      ...ls,
+      {
+        key: newKey(),
+        saleSettingId: p.saleSettingId,
+        ownProductId: null,
+        name: p.name,
+        spec: '',
+        quantity: '1',
+        unitPrice: p.salePrice != null ? String(p.salePrice) : '',
+        vendorName: p.vendorName,
+        onurimPrice: p.onurimPrice,
+      },
+    ])
+  }
+
+  /** 자체 상품(#1099). 같은 상품은 한 줄만(수량으로) */
+  function addOwnProduct(p: IntakeOwnProduct) {
+    setLines((ls) => [
+      ...ls,
+      {
+        key: newKey(),
+        saleSettingId: null,
+        ownProductId: p.ownProductId,
+        name: p.name,
+        spec: p.spec ?? '',
+        quantity: '1',
+        unitPrice: String(p.salePrice),
+        vendorName: null,
+        onurimPrice: null,
+      },
+    ])
+  }
+
+  function updateLine(key: string, patch: Partial<Line>) {
+    setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)))
+  }
+
+  function validate(): Set<Field> {
+    const bad = new Set<Field>()
+    if (!ordererName.trim()) bad.add('ordererName')
+    const op = digits(ordererPhone)
+    if (op.length < 8 || op.length > 11) bad.add('ordererPhone')
+    const rp = digits(receiverPhone)
+    if (rp && (rp.length < 8 || rp.length > 11)) bad.add('receiverPhone')
+    if (!receiverName.trim()) bad.add('receiverName')
+    if (!deliveryDate || deliveryDate < localDate(0)) bad.add('deliveryDate')
+    if (!placeName.trim() && !address.trim()) bad.add('place')
+    const itemsOk =
+      lines.length > 0 &&
+      lines.every((l) => {
+        const q = toNumber(l.quantity)
+        const p = toNumber(l.unitPrice)
+        return (l.saleSettingId != null || l.ownProductId != null || l.name.trim() !== '') && q != null && q >= 1 && q <= 99 && p != null && p >= 0
+      }) &&
+      total >= 0
+    if (!itemsOk) bad.add('items')
+    return bad
+  }
+
+  function pickToday() {
+    const t = nextHour()
+    setDeliveryDate(localDate(0))
+    setHour(t.hour)
+    setMinute(t.minute)
+  }
+
+  /** acknowledged: 비슷한 주문 비교창에서 [확인하고 계속 접수]를 눌렀다 */
+  async function save(acknowledged = false) {
+    if (busy) return
+    const bad = validate()
+    setInvalid(bad)
+    if (bad.size > 0) {
+      setError('빨간 칸을 확인해 주세요.')
+      return
+    }
+    // 수정에서 배송일을 그대로 두면 지난 시각이어도 묻지 않는다
+    const keptDelivery = editing !== null && `${deliveryDate}T${hour}:${minute}` === editing.deliveryAt
+    if (!acknowledged && !keptDelivery && isPastToday(deliveryDate, hour, minute)
+      && !window.confirm(`지난 시각(${hour}:${minute})이에요. 그대로 저장할까요?`)) return
+    const body: ReceiveOrderBody = {
+      channel,
+      customerId: customer?.id ?? null,
+      ordererName: ordererName.trim(),
+      ordererPhone: digits(ordererPhone),
+      eventKind,
+      eventAt: eventKind === 'WEDDING' && eventAt ? `${eventAt}:00` : null,
+      deliveryAt: `${deliveryDate}T${hour}:${minute}:00`,
+      placeName: placeName.trim() || null,
+      deliveryAddress: address.trim() || null,
+      deliveryAddressDetail: addressDetail.trim() || null,
+      sido: sido || null,
+      sigungu: sigungu.trim() || null,
+      receiverName: receiverName.trim(),
+      receiverPhone: digits(receiverPhone) || null,
+      ribbonLeft: ribbonLeft.trim() || null,
+      ribbonRight: ribbonRight.trim() || null,
+      cardMessage: cardMessage.trim() || null,
+      memo: memo.trim() || null,
+      vendorMemo: vendorMemo.trim() || null,
+      internalMemo: internalMemo.trim() || null,
+      paymentTerms: paymentTerms || null,
+      adjustmentAmount,
+      adjustmentReason: adjustmentAmount !== 0 ? adjustmentReason.trim() || null : null,
+      items: lines.map((l) => ({
+        saleSettingId: l.saleSettingId,
+        ownProductId: l.ownProductId,
+        // 판매 설정·자체 상품은 서버가 상품 값으로 채운다
+        name: l.saleSettingId == null && l.ownProductId == null ? l.name.trim() : null,
+        spec: l.saleSettingId == null && l.ownProductId == null ? l.spec.trim() || null : null,
+        quantity: toNumber(l.quantity) ?? 1,
+        unitPrice: toNumber(l.unitPrice),
+      })),
+      duplicateAcknowledged: acknowledged,
+    }
+    setBusy(true)
+    setError('')
+    try {
+      const saved = editing
+        ? await reviseOrder(brandId, editing.id, { ...body, duplicateAcknowledged: false, version: editing.version })
+        : await receiveOrder(brandId, body, idempotencyKey)
+      setOpen(false)
+      onSaved(saved)
+    } catch (e) {
+      if (editing && e instanceof ApiError && e.code === 'SHOP_ORDER_027') {
+        // 다른 관리자가 먼저 고쳤다 — 덮어쓰지 않고 새로 불러온다(입력한 내용은 버린다)
+        if (window.confirm('다른 관리자가 먼저 수정했어요. 새로 불러올까요?\n지금 입력한 내용은 사라져요.')) {
+          try {
+            await openEdit(editing.id)
+          } catch {
+            setError('주문을 다시 불러오지 못했습니다.')
+          }
+        } else {
+          setError('다른 관리자가 먼저 수정했어요. 새로 불러온 뒤 다시 고쳐 주세요.')
+        }
+        return
+      }
+      if (e instanceof ApiError && e.code === 'SHOP_ORDER_020') {
+        const candidates = (e.data as { candidates?: DuplicateCandidate[] } | undefined)?.candidates ?? []
+        setDuplicates(candidates)
+        setError('비슷한 주문이 있어요. 비교해 보고 계속할지 정해 주세요.')
+        return
+      }
+      // 입력은 그대로 두고, 같은 고유키로 다시 저장할 수 있게 한다
+      setError(e instanceof Error ? e.message : '저장하지 못했습니다.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const bad = (f: Field) => (invalid.has(f) ? 'border-red-400 focus-visible:border-red-400' : '')
+
+  return (
+    <>
+      <Button size="sm" onClick={openDialog}>신규 주문</Button>
+      <Dialog.Root open={open} onOpenChange={(next) => { if (!next) requestClose() }}>
+        <Dialog.Portal>
+          <Dialog.Backdrop className="fixed inset-0 z-[60] bg-black/30" />
+          <Dialog.Popup className="fixed inset-0 z-[60] flex flex-col bg-white shadow-xl sm:inset-auto sm:top-1/2 sm:left-1/2 sm:max-h-[92vh] sm:w-[calc(100%-2rem)] sm:max-w-3xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-lg">
+            <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
+              <Dialog.Title className="text-base font-semibold">{editing ? `주문 수정 · ${editing.orderNo}` : '신규 주문 접수'}</Dialog.Title>
+              <Dialog.Description className="text-xs text-gray-400">저장해도 온우림으로 발주되지 않아요</Dialog.Description>
+            </div>
+
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3">
+              <Section title="접수">
+                <div className="flex flex-wrap gap-1.5">
+                  {CHANNELS.map((c) => (
+                    <Chip key={c} active={channel === c} onClick={() => setChannel(c)}>{ORDER_CHANNEL_LABEL[c]}</Chip>
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {EVENT_KINDS.map((e) => (
+                    <Chip key={e.value} active={eventKind === e.value} onClick={() => setEventKind(e.value)}>{e.label}</Chip>
+                  ))}
+                </div>
+              </Section>
+
+              <Section title="고객" hint={customer ? `${customer.name} 고객에 연결됨` : '찾아서 고르거나 바로 입력'}>
+                <div className="relative">
+                  <Input
+                    aria-label="고객 검색"
+                    placeholder="이름·회사명·전화번호로 기존 고객 찾기"
+                    value={customerQuery}
+                    onChange={(e) => {
+                      setCustomerQuery(e.target.value)
+                      if (e.target.value.trim().length < 2) setCustomerResults(null)
+                    }}
+                  />
+                  {customerResults !== null && customerQuery.trim().length >= 2 && (
+                    <div className="absolute inset-x-0 top-full z-10 mt-1 max-h-56 overflow-y-auto rounded-md border border-gray-200 bg-white shadow">
+                      {customerResults.length === 0 ? (
+                        <p className="px-3 py-2 text-sm text-gray-400">찾는 고객이 없어요. 아래에 바로 입력하세요.</p>
+                      ) : (
+                        customerResults.map((c) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            className="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-gray-50"
+                            onClick={() => chooseCustomer(c)}
+                          >
+                            <span>
+                              {c.name}
+                              {c.companyName && c.companyName !== c.name && (
+                                <span className="ml-1 text-xs text-gray-500">{c.companyName}</span>
+                              )}
+                              {c.segment === 'BUSINESS' && <span className="ml-1 text-xs text-blue-600">기업</span>}
+                              {c.segment === 'FLORIST' && <span className="ml-1 text-xs text-pink-600">화원</span>}
+                              {c.type === 'MEMBER' && <span className="ml-1 text-xs text-blue-600">회원</span>}
+                            </span>
+                            <span className="text-gray-500">{formatPhone(c.phone)}</span>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </div>
+                {context && customer && context.customerId === customer.id && (
+                  <div className="rounded-md bg-gray-50 px-3 py-2 text-xs text-gray-600">
+                    <div className="flex flex-wrap items-center gap-x-1.5">
+                      <span>{SEGMENT_LABEL[context.segment]}</span>
+                      {context.companyName && <span>· {context.companyName}</span>}
+                      {context.paymentTerms && <span>· {PAYMENT_TERMS_LABEL[context.paymentTerms]}</span>}
+                      <span>· 최근 주문 {context.recentOrders.length}건</span>
+                      {(context.recentOrders.length > 0 || context.memo) && (
+                        <button type="button" className="ml-auto text-green-700 hover:underline" onClick={() => setContextOpen((v) => !v)}>
+                          {contextOpen ? '접기' : '펼치기'}
+                        </button>
+                      )}
+                    </div>
+                    {contextOpen && (
+                      <div className="mt-2 space-y-2">
+                        {context.memo && <p className="whitespace-pre-wrap rounded bg-amber-50 px-2 py-1 text-amber-800">메모 · {context.memo}</p>}
+                        {context.recentOrders.length > 0 && (
+                          <ul className="divide-y divide-gray-200">
+                            {context.recentOrders.map((o) => (
+                              <li key={o.id} className="flex items-center justify-between gap-2 py-1">
+                                <span className="min-w-0 truncate">
+                                  {o.createdAt.slice(5, 10)} · {o.itemSummary}
+                                </span>
+                                <span className="shrink-0 text-gray-500">
+                                  {won(o.totalAmount)}
+                                  {o.orderStatus && ` · ${CUSTOMER_ORDER_STATUS_LABEL[o.orderStatus]}`}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <FieldLabel label="주문자 / 거래처명" required>
+                    <Input aria-label="주문자" className={bad('ordererName')} value={ordererName} onChange={(e) => setOrdererName(e.target.value)} />
+                  </FieldLabel>
+                  <FieldLabel label="연락처" required>
+                    <Input
+                      aria-label="주문자 연락처"
+                      inputMode="tel"
+                      className={bad('ordererPhone')}
+                      placeholder="010-0000-0000 / 02-000-0000"
+                      value={ordererPhone}
+                      onChange={(e) => changeOrdererPhone(e.target.value)}
+                    />
+                  </FieldLabel>
+                </div>
+              </Section>
+
+              <Section title="상품" hint="자체·판매 상품을 고르거나 직접 입력">
+                <Input
+                  aria-label="상품 검색"
+                  placeholder="상품명·분류·수주사·상품코드로 찾기"
+                  value={productQuery}
+                  onChange={(e) => setProductQuery(e.target.value)}
+                />
+                {productError && <p className="text-xs text-red-600">{productError}</p>}
+                <div className="max-h-48 overflow-y-auto rounded-md border border-gray-100">
+                  {ownResults.map((p) => {
+                    const added = lines.some((l) => l.ownProductId === p.ownProductId)
+                    return (
+                      <div key={`own-${p.ownProductId}`} className="flex items-center justify-between gap-2 border-b border-gray-50 px-3 py-1.5 text-sm">
+                        <div className="flex min-w-0 items-center gap-2">
+                        <ProductPhoto url={p.photoUrl} alt="" className="size-8" />
+                        <div className="min-w-0">
+                          <span className="mr-1 rounded bg-violet-100 px-1.5 py-0.5 text-[11px] font-medium text-violet-700">자체</span>
+                          <span className="font-medium">{p.name}</span>
+                          {p.spec && <span className="ml-1 text-xs text-gray-500">{p.spec}</span>}
+                          <div className="truncate text-xs text-gray-400">{[p.category, p.code].filter(Boolean).join(' · ')}</div>
+                        </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <span className="text-gray-600">{won(p.salePrice)}</span>
+                          <Button size="sm" variant="outline" disabled={added || lines.length >= MAX_LINES} onClick={() => addOwnProduct(p)}>
+                            {added ? '추가됨' : '추가'}
+                          </Button>
+                        </div>
+                      </div>
+                    )
+                  })}
+                  {productResults === null ? (
+                    <p className="px-3 py-2 text-sm text-gray-400">불러오는 중…</p>
+                  ) : productResults.length === 0 ? (
+                    ownResults.length === 0 && (
+                      <p className="px-3 py-2 text-sm text-gray-400">맞는 상품이 없어요. [직접 입력 추가]를 쓰세요.</p>
+                    )
+                  ) : (
+                    productResults.map((p) => (
+                      <div key={p.saleSettingId} className="flex items-center justify-between gap-2 border-t border-gray-50 px-3 py-1.5 text-sm first:border-t-0">
+                        <div className="min-w-0">
+                          <span className="font-medium">{p.name}</span>
+                          {!p.displayed && <span className="ml-1 text-xs text-gray-400">(숨김)</span>}
+                          <div className="truncate text-xs text-gray-400">
+                            {[p.category, p.vendorName].filter(Boolean).join(' · ')}
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <span className="text-gray-600">{p.salePrice != null ? won(p.salePrice) : '판매가 없음'}</span>
+                          <Button size="sm" variant="outline" disabled={lines.length >= MAX_LINES} onClick={() => addProduct(p)}>추가</Button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+                <div className={`space-y-2 rounded-md ${invalid.has('items') ? 'ring-1 ring-red-400' : ''}`}>
+                  {lines.map((l) => (
+                    <div key={l.key} className="rounded-md border border-gray-200 p-2">
+                      <div className="grid grid-cols-[1fr_auto] gap-2">
+                        {l.saleSettingId != null ? (
+                          <div className="min-w-0 text-sm">
+                            <div className="font-medium">{l.name}</div>
+                            <div className="text-xs text-gray-400">
+                              참고 발주가 {l.onurimPrice != null ? won(l.onurimPrice) : '-'}
+                              {l.vendorName ? ` · ${l.vendorName}` : ''}
+                            </div>
+                          </div>
+                        ) : l.ownProductId != null ? (
+                          <div className="min-w-0 text-sm">
+                            <div className="font-medium">
+                              <span className="mr-1 rounded bg-violet-100 px-1.5 py-0.5 text-[11px] font-medium text-violet-700">자체</span>
+                              {l.name}
+                              {l.spec && <span className="ml-1 text-xs font-normal text-gray-500">{l.spec}</span>}
+                            </div>
+                            <div className="text-xs text-gray-400">상품명·규격은 접수 때 값으로 남아요</div>
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-[1fr_6rem] gap-2">
+                            <Input aria-label="상품명" placeholder="상품명" value={l.name} onChange={(e) => updateLine(l.key, { name: e.target.value })} />
+                            <Input aria-label="규격" placeholder="규격" value={l.spec} onChange={(e) => updateLine(l.key, { spec: e.target.value })} />
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          aria-label="상품 줄 삭제"
+                          className="self-start px-1 text-gray-400 hover:text-red-500"
+                          onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}
+                        >
+                          ✕
+                        </button>
+                      </div>
+                      <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                        <Input
+                          aria-label="수량"
+                          className="w-16"
+                          inputMode="numeric"
+                          value={l.quantity}
+                          onChange={(e) => updateLine(l.key, { quantity: digits(e.target.value) })}
+                        />
+                        <span className="text-gray-400">×</span>
+                        <Input
+                          aria-label="판매단가"
+                          className="w-28"
+                          inputMode="numeric"
+                          placeholder="판매단가"
+                          value={l.unitPrice}
+                          onChange={(e) => updateLine(l.key, { unitPrice: digits(e.target.value) })}
+                        />
+                        <span className="ml-auto font-medium">
+                          {won((toNumber(l.unitPrice) ?? 0) * (toNumber(l.quantity) ?? 0))}
+                        </span>
+                      </div>
+                      {(() => {
+                        const recent = recentPriceOf(l)
+                        if (!recent) return null
+                        const same = toNumber(l.unitPrice) === recent.unitPrice
+                        return (
+                          <div className="mt-1 flex items-center gap-2 text-xs text-gray-500">
+                            <span>최근 {won(recent.unitPrice)} ({recent.orderedAt.slice(5, 10)})</span>
+                            {!same && (
+                              <button
+                                type="button"
+                                className="text-green-700 hover:underline"
+                                onClick={() => updateLine(l.key, { unitPrice: String(recent.unitPrice) })}
+                              >
+                                적용
+                              </button>
+                            )}
+                          </div>
+                        )
+                      })()}
+                    </div>
+                  ))}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={lines.length >= MAX_LINES}
+                    onClick={() => setLines((ls) => [...ls, blankLine()])}
+                  >
+                    직접 입력 추가
+                  </Button>
+                  {lines.length >= MAX_LINES && <span className="ml-2 text-xs text-gray-400">상품은 {MAX_LINES}줄까지예요</span>}
+                </div>
+                <div className="grid gap-2 sm:grid-cols-[8rem_1fr]">
+                  <FieldLabel label="조정금액(할인은 -)">
+                    <Input
+                      aria-label="조정금액"
+                      inputMode="numeric"
+                      value={adjustment}
+                      onChange={(e) => setAdjustment(e.target.value.replace(/[^\d-]/g, '').replace(/(?!^)-/g, ''))}
+                    />
+                  </FieldLabel>
+                  <FieldLabel label="조정 사유">
+                    <Input aria-label="조정 사유" value={adjustmentReason} onChange={(e) => setAdjustmentReason(e.target.value)} />
+                  </FieldLabel>
+                </div>
+                <div className="flex items-baseline justify-end gap-2 text-sm">
+                  {adjustmentAmount !== 0 && (
+                    <span className="text-gray-500">
+                      상품 {won(lineTotal)} · 조정 {adjustmentAmount > 0 ? '+' : '−'}{won(Math.abs(adjustmentAmount))}
+                    </span>
+                  )}
+                  <span className="text-base font-bold">합계 {won(total)}</span>
+                </div>
+              </Section>
+
+              <Section title="배송">
+                <div className="flex flex-wrap items-end gap-2">
+                  <FieldLabel label="배송일" required>
+                    <Input
+                      aria-label="배송일"
+                      type="date"
+                      className={`w-40 ${bad('deliveryDate')}`}
+                      min={localDate(0)}
+                      value={deliveryDate}
+                      onChange={(e) => setDeliveryDate(e.target.value)}
+                    />
+                  </FieldLabel>
+                  <Button size="sm" variant="outline" onClick={pickToday}>오늘</Button>
+                  <Button size="sm" variant="outline" onClick={() => setDeliveryDate(localDate(1))}>내일</Button>
+                  <FieldLabel label="시각">
+                    <span className="flex items-center gap-1">
+                      <select aria-label="배송 시" className={SELECT_CLASS} value={hour} onChange={(e) => setHour(e.target.value)}>
+                        {HOURS.map((h) => <option key={h} value={h}>{h}시</option>)}
+                      </select>
+                      <select aria-label="배송 분" className={SELECT_CLASS} value={minute} onChange={(e) => setMinute(e.target.value)}>
+                        {MINUTES.map((m) => <option key={m} value={m}>{m}분</option>)}
+                      </select>
+                    </span>
+                  </FieldLabel>
+                </div>
+                {eventKind === 'WEDDING' && (
+                  <FieldLabel label="예식 일시">
+                    <Input aria-label="예식 일시" type="datetime-local" className="w-56" value={eventAt} onChange={(e) => setEventAt(e.target.value)} />
+                  </FieldLabel>
+                )}
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <FieldLabel label="장소명" required>
+                    <Input
+                      aria-label="장소명"
+                      className={bad('place')}
+                      placeholder={eventKind === 'FUNERAL' ? '예: 서울성모병원 장례식장' : eventKind === 'WEDDING' ? '예: 더채플앳청담' : '예: 판교 사무실'}
+                      value={placeName}
+                      onChange={(e) => setPlaceName(e.target.value)}
+                    />
+                  </FieldLabel>
+                  <FieldLabel label={eventKind === 'FUNERAL' ? '빈소·호실' : eventKind === 'WEDDING' ? '홀·층' : '상세 위치'}>
+                    <Input aria-label="상세 위치" value={addressDetail} onChange={(e) => setAddressDetail(e.target.value)} />
+                  </FieldLabel>
+                </div>
+                <FieldLabel label="주소 (장소명이나 주소 중 하나는 필수)">
+                  <Input aria-label="주소" className={bad('place')} value={address} onChange={(e) => setAddress(e.target.value)} />
+                </FieldLabel>
+                <div className="flex flex-wrap items-end gap-2">
+                  <FieldLabel label="지역(선택 · 발주 때 필요)">
+                    <select aria-label="시도" className={SELECT_CLASS} value={sido} onChange={(e) => setSido(e.target.value)}>
+                      <option value="">시도</option>
+                      {SIDO.map((s) => <option key={s} value={s}>{s}</option>)}
+                    </select>
+                  </FieldLabel>
+                  <Input aria-label="시군구" className="w-36" placeholder="시군구" value={sigungu} onChange={(e) => setSigungu(e.target.value)} />
+                </div>
+              </Section>
+
+              <Section title={event.receiver}>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <FieldLabel label={event.receiver} required>
+                    <Input aria-label="받는 분" className={bad('receiverName')} placeholder={event.receiverHint} value={receiverName} onChange={(e) => setReceiverName(e.target.value)} />
+                  </FieldLabel>
+                  <FieldLabel label="연락처(선택)">
+                    <Input
+                      aria-label="받는 분 연락처"
+                      inputMode="tel"
+                      className={bad('receiverPhone')}
+                      value={receiverPhone}
+                      onChange={(e) => setReceiverPhone(formatPhoneInput(e.target.value))}
+                    />
+                  </FieldLabel>
+                </div>
+              </Section>
+
+              <Section title="리본·카드">
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <FieldLabel label="경조문구(리본 오른쪽)">
+                    <Input
+                      aria-label="경조문구"
+                      placeholder={eventKind === 'FUNERAL' ? '삼가 고인의 명복을 빕니다' : eventKind === 'WEDDING' ? '祝 結婚' : ''}
+                      value={ribbonRight}
+                      onChange={(e) => setRibbonRight(e.target.value)}
+                    />
+                  </FieldLabel>
+                  <FieldLabel label="보내는 이(리본 왼쪽)">
+                    <Input aria-label="보내는 이" value={ribbonLeft} onChange={(e) => setRibbonLeft(e.target.value)} />
+                  </FieldLabel>
+                </div>
+                <FieldLabel label="카드 문구">
+                  <textarea aria-label="카드 문구" rows={2} className={TEXTAREA_CLASS} value={cardMessage} onChange={(e) => setCardMessage(e.target.value)} />
+                </FieldLabel>
+              </Section>
+
+              <Section title="메모·결제">
+                <FieldLabel label="고객 요청사항">
+                  <textarea aria-label="고객 요청사항" rows={2} className={TEXTAREA_CLASS} value={memo} onChange={(e) => setMemo(e.target.value)} />
+                </FieldLabel>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <FieldLabel label="수주사 전달메모(발주 때 꽃집에 보여요)">
+                    <textarea aria-label="수주사 전달메모" rows={2} className={TEXTAREA_CLASS} value={vendorMemo} onChange={(e) => setVendorMemo(e.target.value)} />
+                  </FieldLabel>
+                  <FieldLabel label="내부메모(온우림·꽃집에 보내지 않아요)">
+                    <textarea aria-label="내부메모" rows={2} className={TEXTAREA_CLASS} value={internalMemo} onChange={(e) => setInternalMemo(e.target.value)} />
+                  </FieldLabel>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {(Object.keys(PAYMENT_TERMS_LABEL) as PaymentTerms[]).map((p) => (
+                    <Chip key={p} active={paymentTerms === p} onClick={() => setPaymentTerms(paymentTerms === p ? '' : p)}>
+                      {PAYMENT_TERMS_LABEL[p]}
+                    </Chip>
+                  ))}
+                </div>
+              </Section>
+            </div>
+
+            <div className="flex items-center gap-2 border-t border-gray-100 px-4 py-3">
+              <p className="min-w-0 flex-1 text-sm text-red-600" role="alert">{error}</p>
+              <Button variant="outline" disabled={busy} onClick={requestClose}>취소</Button>
+              <Button disabled={busy} onClick={() => save()}>{busy ? '저장 중…' : editing ? '수정 저장' : '주문 저장'}</Button>
+            </div>
+            <DuplicateCompare
+              candidates={duplicates}
+              busy={busy}
+              current={{
+                ordererName: ordererName.trim(),
+                ordererPhone,
+                receiverName: receiverName.trim(),
+                receiverPhone,
+                place: [placeName.trim(), address.trim()].filter(Boolean).join(' · '),
+                deliveryAt: deliveryDate ? `${deliveryDate} ${hour}:${minute}` : '',
+                items: lines.map((l) => l.name.trim()).filter(Boolean).join(', '),
+                ribbonRight: ribbonRight.trim(),
+                total,
+              }}
+              onBack={() => setDuplicates(null)}
+              onContinue={async () => {
+                await save(true)
+              }}
+            />
+          </Dialog.Popup>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </>
+  )
+}
+
+interface CurrentOrder {
+  ordererName: string
+  ordererPhone: string
+  receiverName: string
+  receiverPhone: string
+  place: string
+  deliveryAt: string
+  items: string
+  ribbonRight: string
+  total: number
+}
+
+const COMPARE_ROWS: { label: string; field: DuplicateField | null; old: (c: DuplicateCandidate) => string; now: (o: CurrentOrder) => string }[] = [
+  { label: '배송일시', field: null, old: (c) => c.deliveryAt.replace('T', ' ').slice(0, 16), now: (o) => o.deliveryAt },
+  {
+    label: '받는 분',
+    field: 'RECIPIENT',
+    old: (c) => [c.receiverName, formatPhone(c.receiverPhone)].filter(Boolean).join(' · '),
+    now: (o) => [o.receiverName, o.receiverPhone].filter(Boolean).join(' · '),
+  },
+  {
+    label: '주문자',
+    field: 'ORDERER_PHONE',
+    old: (c) => `${c.ordererName} · ${formatPhone(c.ordererPhone)}`,
+    now: (o) => `${o.ordererName} · ${o.ordererPhone}`,
+  },
+  { label: '장소', field: 'PLACE', old: (c) => [c.placeName, c.deliveryAddress].filter(Boolean).join(' · '), now: (o) => o.place },
+  { label: '상품', field: 'PRODUCT', old: (c) => c.itemSummary, now: (o) => o.items },
+  { label: '리본 문구', field: 'RIBBON', old: (c) => c.ribbonRight ?? '', now: (o) => o.ribbonRight },
+  { label: '금액', field: null, old: (c) => won(c.totalAmount), now: (o) => won(o.total) },
+]
+
+/** 비슷한 주문 비교창(#1083). 기존 주문 | 새 주문, 일치 항목 강조 */
+function DuplicateCompare({ candidates, current, busy, onBack, onContinue }: {
+  candidates: DuplicateCandidate[] | null
+  current: CurrentOrder
+  busy: boolean
+  onBack: () => void
+  onContinue: () => void
+}) {
+  return (
+    <Dialog.Root open={candidates !== null} onOpenChange={(next) => { if (!next && !busy) onBack() }}>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="fixed inset-0 z-[70] bg-black/40" />
+        <Dialog.Popup className="fixed top-1/2 left-1/2 z-[70] flex max-h-[90vh] w-[calc(100%-1rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg bg-white shadow-xl">
+          <div className="border-b border-gray-100 px-4 py-3">
+            <Dialog.Title className="text-base font-semibold">비슷한 주문이 있어요</Dialog.Title>
+            <Dialog.Description className="mt-1 text-xs text-gray-500">
+              같은 날 배송되는 주문 중 받는 분·주문자·장소·상품·리본이 여러 개 같아요. 같은 주문을 두 번 넣는 건 아닌지 확인해 주세요.
+            </Dialog.Description>
+          </div>
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3">
+            {(candidates ?? []).map((c) => (
+              <div key={c.orderId} className="rounded-md border border-amber-200">
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-amber-50 px-3 py-2 text-sm">
+                  <span>
+                    <span className="font-medium">{c.orderNo}</span>
+                    <span className="ml-2 text-xs text-gray-500">{ORDER_CHANNEL_LABEL[c.channel] ?? c.channel}</span>
+                  </span>
+                  <span className="text-xs text-amber-700">
+                    {c.matched.map((m) => DUPLICATE_FIELD_LABEL[m]).join('·')} 일치
+                  </span>
+                </div>
+                <table className="w-full table-fixed text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-gray-400">
+                      <th className="w-20 px-3 py-1.5 font-normal" />
+                      <th className="px-2 py-1.5 font-normal">기존 주문</th>
+                      <th className="px-2 py-1.5 font-normal">새 주문</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {COMPARE_ROWS.map((r) => {
+                      const hit = r.field !== null && c.matched.includes(r.field)
+                      return (
+                        <tr key={r.label} className={`border-t border-gray-100 ${hit ? 'bg-yellow-50' : ''}`}>
+                          <td className="px-3 py-1.5 text-xs text-gray-500">{r.label}</td>
+                          <td className="break-words px-2 py-1.5">{r.old(c) || '-'}</td>
+                          <td className="break-words px-2 py-1.5">{r.now(current) || '-'}</td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+                <div className="border-t border-gray-100 px-3 py-2 text-right">
+                  <a
+                    className="text-xs text-blue-600 underline"
+                    href={`/orders?keyword=${encodeURIComponent(c.orderNo)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    기존 주문 보기(새 탭)
+                  </a>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-gray-100 px-4 py-3">
+            <Button variant="outline" disabled={busy} onClick={onBack}>돌아가서 수정</Button>
+            <Button disabled={busy} onClick={onContinue}>{busy ? '저장 중…' : '확인하고 계속 접수'}</Button>
+          </div>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}

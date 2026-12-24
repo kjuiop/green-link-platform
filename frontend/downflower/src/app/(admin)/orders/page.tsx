@@ -78,7 +78,8 @@ const STATUS_FILTERS: { label: string; value: OrderStatus | 'ALL' }[] = [
 ]
 
 const PAGE_SIZE_OPTIONS = [10, 50, 100, 200, 300, 500]
-const YEAR_OPTIONS = [new Date().getFullYear(), new Date().getFullYear() - 1]
+const THIS_YEAR = new Date().getFullYear()
+const YEAR_OPTIONS = [THIS_YEAR + 1, THIS_YEAR, THIS_YEAR - 1]
 
 function getMonthRange(year: number, month: number): { from: string; to: string } {
   const m = String(month).padStart(2, '0')
@@ -214,8 +215,8 @@ export default function OrdersPage() {
   function selectMonth(year: number, month: number) {
     setSelectedYear(year)
     setSelectedMonth(month)
-    const from = month === 0 ? '' : getMonthRange(year, month).from
-    const to = month === 0 ? '' : getMonthRange(year, month).to
+    const from = month === 0 ? `${year}-01-01` : getMonthRange(year, month).from
+    const to = month === 0 ? `${year}-12-31` : getMonthRange(year, month).to
     setDateFrom(from)
     setDateTo(to)
     setPage(0)
@@ -502,7 +503,7 @@ export default function OrdersPage() {
             <>
               <span className="text-gray-500">건수 <strong className="text-gray-900">{result?.totalElements ?? 0}</strong>건</span>
               <span className="text-gray-300">|</span>
-              <span className="text-gray-500">발주금액 <strong className="text-gray-900">{filtered.reduce((sum, o) => sum + orderTotalOf(o), 0).toLocaleString()}</strong>원</span>
+              <span className="text-gray-500">발주금액 <strong className="text-gray-900">{(result?.totalAmount ?? 0).toLocaleString()}</strong>원</span>
             </>
           )}
         </div>
