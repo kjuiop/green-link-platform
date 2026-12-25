@@ -3,7 +3,8 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 
-const SCRIPT_SRC = 'https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js'
+/** 카카오 우편번호(#1140). t1.daumcdn.net 은 2026년 말 종료 — 새 CDN 을 쓴다 */
+const SCRIPT_SRC = 'https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js'
 
 interface PostcodeData {
   zonecode: string
@@ -12,15 +13,24 @@ interface PostcodeData {
   userSelectedType: 'R' | 'J'
 }
 
+type PostcodeCtor = new (options: { oncomplete: (data: PostcodeData) => void }) => { open: () => void }
+
+/** 새 스크립트는 window.kakao 를 만들고 window.daum 도 같은 객체로 둔다 */
 interface PostcodeWindow {
-  daum?: { Postcode: new (options: { oncomplete: (data: PostcodeData) => void }) => { open: () => void } }
+  kakao?: { Postcode?: PostcodeCtor }
+  daum?: { Postcode?: PostcodeCtor }
+}
+
+function postcodeCtor(): PostcodeCtor | undefined {
+  const w = window as PostcodeWindow
+  return w.kakao?.Postcode ?? w.daum?.Postcode
 }
 
 let loading: Promise<void> | null = null
 
-/** 다음(카카오) 우편번호 스크립트를 한 번만 불러온다 */
+/** 카카오 우편번호 스크립트를 한 번만 불러온다 */
 function loadPostcode(): Promise<void> {
-  if ((window as PostcodeWindow).daum?.Postcode) return Promise.resolve()
+  if (postcodeCtor()) return Promise.resolve()
   if (!loading) {
     loading = new Promise<void>((resolve, reject) => {
       const script = document.createElement('script')
@@ -43,7 +53,7 @@ export interface AddressResult {
 }
 
 /**
- * 주소 검색 버튼(#1138). 다음 우편번호 서비스를 새 창으로 띄워 우편번호·주소를 돌려준다.
+ * 주소 검색 버튼(#1138). 카카오 우편번호 서비스를 새 창으로 띄워 우편번호·주소를 돌려준다.
  * 모달 위에서도 겹치지 않도록 레이어가 아닌 팝업 창을 쓴다. 상세주소는 부르는 쪽에서 직접 입력받는다.
  */
 export function AddressSearchButton({ onSelect }: { onSelect: (result: AddressResult) => void }) {
@@ -53,7 +63,8 @@ export function AddressSearchButton({ onSelect }: { onSelect: (result: AddressRe
     try {
       await loadPostcode()
       setFailed(false)
-      const Postcode = (window as PostcodeWindow).daum!.Postcode
+      const Postcode = postcodeCtor()
+      if (!Postcode) throw new Error('postcode')
       new Postcode({
         oncomplete: (d) => {
           const address = d.userSelectedType === 'J' ? d.jibunAddress : d.roadAddress || d.jibunAddress
