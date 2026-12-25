@@ -11,6 +11,7 @@ import { fetchSimpleReceipt, fetchStatement } from '@/lib/api/documentApi'
 import { formatPhone } from '@/lib/phone'
 import { DEPOSIT_METHOD_LABEL } from '@/types/deposit'
 import type { OrderDocument } from '@/types/document'
+import { formatDelivery } from '@/types/order'
 
 type Kind = 'statement' | 'simple-receipt'
 
@@ -20,7 +21,6 @@ function bizNo(v: string | null) {
   return v && v.length === 10 ? `${v.slice(0, 3)}-${v.slice(3, 5)}-${v.slice(5)}` : v
 }
 
-const dateTime = (v: string | null) => (v ? v.replace('T', ' ').slice(0, 16) : null)
 
 /**
  * 주문 거래명세표·간이영수증 출력(#1129). 금액은 서버 값 그대로 — 거래명세표 합계 = 장부 매출, 간이영수증 = 확인된 입금만.
@@ -105,7 +105,7 @@ export function OrderDocumentPrint({ kind }: { kind: Kind }) {
 
         <table className="mt-6 w-full border-collapse text-sm">
           <tbody>
-            <Row label="거래 내용" value={[doc.placeName, dateTime(doc.deliveryAt)].filter(Boolean).join(' · ') || null} />
+            <Row label="거래 내용" value={[doc.placeName, formatDelivery(doc.deliveryAt, doc.deliveryTimeType, doc.deliveryTimeCustom)].filter(Boolean).join(' · ') || null} />
             {doc.receiverName && <Row label="받는 분(현장)" value={doc.receiverName} />}
           </tbody>
         </table>

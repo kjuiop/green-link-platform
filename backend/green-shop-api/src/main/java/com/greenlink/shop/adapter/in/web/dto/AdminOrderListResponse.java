@@ -15,7 +15,8 @@ public record AdminOrderListResponse(List<Row> items, long total, int page, int 
     public record Row(Long id, String orderNo, String status, LocalDateTime createdAt, LocalDateTime deliveryAt,
                       String ordererName, String receiverName, long totalAmount, String vendorName,
                       String itemSummary, String onurimStatus, String onurimVendorName, boolean delayed,
-                      String channel, String orderStatus, boolean unchecked) {
+                      String channel, String orderStatus, boolean unchecked, String deliveryTimeType,
+                      String deliveryTimeCustom) {
         public static Row from(ShopOrder o, LocalDateTime now) {
             List<ShopOrderItem> items = o.getItems();
             ShopOrderItem first = items.get(0);
@@ -23,7 +24,8 @@ public record AdminOrderListResponse(List<Row> items, long total, int page, int 
             return new Row(o.getId(), o.getOrderNo(), o.getStatus().name(), o.getCreatedAt(),
                 o.getDetails().deliveryAt(), o.getDetails().ordererName(), o.getDetails().receiverName(),
                 o.getTotalAmount(), first.getVendorName(), summary, o.getProgress().status(), o.getProgress().vendorName(),
-                o.isDelayed(now), o.getIntake().channel().name(), o.getOrderStatus().name(), o.isUnchecked());
+                o.isDelayed(now), o.getIntake().channel().name(), o.getOrderStatus().name(), o.isUnchecked(),
+                o.getIntake().timeType().name(), o.getIntake().deliveryTimeCustom());
         }
     }
 

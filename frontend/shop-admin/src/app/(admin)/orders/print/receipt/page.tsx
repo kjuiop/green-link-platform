@@ -11,10 +11,9 @@ import { fetchBusinessInfo } from '@/lib/api/invoiceApi'
 import { fetchOrder } from '@/lib/api/orderApi'
 import { formatPhone } from '@/lib/phone'
 import type { BusinessInfo } from '@/types/invoice'
-import type { AdminOrderDetail } from '@/types/order'
+import { formatDelivery, type AdminOrderDetail } from '@/types/order'
 
 const EVENT_LABEL: Record<string, string> = { FUNERAL: '장례식', WEDDING: '결혼식', OTHER: '기타' }
-const dateTime = (v: string) => v.replace('T', ' ').slice(0, 16)
 
 /** 주문 수정과 같은 규칙(서버 ShopOrder.isRevisable): 온우림 발주 전 + 접수·보류 */
 function revisable(o: AdminOrderDetail) {
@@ -138,7 +137,7 @@ function ReceiptContent() {
         <table className="mt-6 w-full border-collapse text-sm">
           <tbody>
             <Row label="주문번호" value={order.orderNo} />
-            <Row label="배송일시" value={dateTime(order.deliveryAt)} />
+            <Row label="배송일시" value={formatDelivery(order.deliveryAt, order.intake.deliveryTimeType, order.intake.deliveryTimeCustom)} />
             <Row label="행사" value={order.eventKind ? EVENT_LABEL[order.eventKind] : null} />
             <Row label="장소" value={order.placeName} />
             <Row label="주소" value={[order.deliveryAddress, order.deliveryAddressDetail].filter(Boolean).join(' ') || null} />

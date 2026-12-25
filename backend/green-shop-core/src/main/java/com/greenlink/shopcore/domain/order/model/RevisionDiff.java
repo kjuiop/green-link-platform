@@ -27,7 +27,10 @@ final class RevisionDiff {
         if (!Objects.equals(b.deliveryAt(), d.deliveryAt())) {
             out.add("배송일 " + at(b.deliveryAt()) + "→" + at(d.deliveryAt()));
         }
-        if (!Objects.equals(bi.eventAt(), in.eventAt())) {
+        shortly(out, "배송시간", bi.timeType().onurimLabel(), in.timeType().onurimLabel());
+        named(out, "배송시간 문구", bi.deliveryTimeCustom(), in.deliveryTimeCustom());
+        // 예식·행사의 행사 시각은 배송 시각에서 나오므로 따로 적지 않는다
+        if (!in.timeType().isEventStart() && !Objects.equals(bi.eventAt(), in.eventAt())) {
             out.add("예식 시각");
         }
         shortly(out, "장소", b.placeName(), d.placeName());
@@ -43,6 +46,8 @@ final class RevisionDiff {
         named(out, "수주사 메모", bi.vendorMemo(), in.vendorMemo());
         named(out, "내부 메모", bi.internalMemo(), in.internalMemo());
         shortly(out, "결제 조건", bi.paymentTerms(), in.paymentTerms());
+        shortly(out, "현금영수증", bi.cashReceiptType(), in.cashReceiptType());
+        named(out, "현금영수증 번호", bi.cashReceiptNumber(), in.cashReceiptNumber());
         if (!sameItems(before.getItems(), items)) {
             out.add("상품");
         }

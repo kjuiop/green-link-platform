@@ -1,3 +1,5 @@
+import type { CashReceiptType } from './customer'
+
 export type OrderStatusFilter = 'ALL' | 'PAYMENT_PENDING' | 'EXPIRED' | 'PAID' | 'ORDERED' | 'ORDER_FAILED' | 'NOT_DISPATCHED'
 
 /** 접수 경로(#1079). AI_FLOWER 는 고객이 직접 주문, 나머지는 직원 접수 */
@@ -62,6 +64,9 @@ export interface AdminOrderRow {
   orderStatus: CustomerOrderStatus
   /** 직원이 아직 확인하지 않은 주문(쇼핑몰·AI flower) */
   unchecked: boolean
+  /** 배송시간 형식(#1152). 이전 주문은 BY */
+  deliveryTimeType: DeliveryTimeType
+  deliveryTimeCustom: string | null
 }
 
 export interface AdminOrderPage {
@@ -131,6 +136,12 @@ export interface OrderIntake {
   paymentTerms: PaymentTerms | null
   adjustmentAmount: number
   adjustmentReason: string | null
+  /** 배송시간 형식(#1152). 이전 주문은 BY */
+  deliveryTimeType: DeliveryTimeType
+  deliveryTimeCustom: string | null
+  /** 결제조건이 현금영수증일 때만(#1152) */
+  cashReceiptType: CashReceiptType | null
+  cashReceiptNumber: string | null
 }
 
 export interface AdminOrderDetail {
@@ -315,6 +326,53 @@ export const SELECTABLE_PAYMENT_TERMS: PaymentTerms[] = [
 
 export type EventKind = 'FUNERAL' | 'WEDDING' | 'OTHER'
 
+/**
+ * 배송시간 형식(#1152). 온우림 주문과 같은 5가지 — 순서·라벨도 온우림 화면과 같다.
+ * 3시간이내(수주 승인 + 3시간, 온우림 기준)·직접입력은 시각 없이 배송일만.
+ */
+export type DeliveryTimeType = 'BY' | 'CEREMONY' | 'EVENT' | 'WITHIN_3H' | 'CUSTOM'
+
+export const DELIVERY_TIME_TYPES: DeliveryTimeType[] = ['BY', 'CEREMONY', 'EVENT', 'WITHIN_3H', 'CUSTOM']
+
+export const DELIVERY_TIME_TYPE_LABEL: Record<DeliveryTimeType, string> = {
+  BY: '까지',
+  CEREMONY: '예식',
+  EVENT: '행사',
+  WITHIN_3H: '3시간이내',
+  CUSTOM: '직접입력',
+}
+
+/** 시·분을 입력받는 형식 */
+export function hasDeliveryTime(type: DeliveryTimeType): boolean {
+  return type !== 'WITHIN_3H' && type !== 'CUSTOM'
+}
+
+/** 직접입력 문구 최대 길이(서버와 같음) */
+export const DELIVERY_TIME_CUSTOM_MAX = 100
+
+/**
+ * 배송 일정 표시(온우림과 같은 표현): 2026-12-26 10:00까지 / 14:00 예식 / 15:00 행사 / 3시간이내 / 직접입력 문구.
+ * withDate=false 면 날짜 없이.
+ */
+export function formatDelivery(
+  at: string | null,
+  type: DeliveryTimeType | null | undefined,
+  custom: string | null | undefined,
+  withDate = true,
+): string {
+  if (!at) return ''
+  const date = at.slice(0, 10)
+  const time = at.slice(11, 16)
+  const t = type ?? 'BY'
+  const tail =
+    t === 'BY' ? `${time}까지`
+      : t === 'CEREMONY' ? `${time} 예식`
+        : t === 'EVENT' ? `${time} 행사`
+          : t === 'WITHIN_3H' ? '3시간이내'
+            : custom || '직접입력'
+  return withDate ? `${date} ${tail}` : tail
+}
+
 /** 직원 주문 접수 요청(#1079). 상품 줄은 saleSettingId 가 있으면 판매 상품, 없으면 직접 입력 */
 export interface ReceiveOrderBody {
   channel: OrderChannel
@@ -322,8 +380,10 @@ export interface ReceiveOrderBody {
   ordererName: string
   ordererPhone: string
   eventKind: EventKind | null
-  eventAt: string | null
+  /** 시각 없는 형식(3시간이내·직접입력)이면 그날 00:00 */
   deliveryAt: string
+  deliveryTimeType: DeliveryTimeType
+  deliveryTimeCustom: string | null
   placeName: string | null
   deliveryAddress: string | null
   deliveryAddressDetail: string | null
@@ -338,6 +398,9 @@ export interface ReceiveOrderBody {
   vendorMemo: string | null
   internalMemo: string | null
   paymentTerms: PaymentTerms | null
+  /** 결제조건이 현금영수증일 때만 */
+  cashReceiptType: CashReceiptType | null
+  cashReceiptNumber: string | null
   adjustmentAmount: number
   adjustmentReason: string | null
   items: {
@@ -361,6 +424,9 @@ export interface IntakeCustomerContext {
   segment: 'PERSONAL' | 'BUSINESS' | 'FLORIST'
   companyName: string | null
   paymentTerms: PaymentTerms | null
+  /** 고객 기본 현금영수증(#1152) — 주문에서 현금영수증을 고르면 기본값으로 제안 */
+  cashReceiptType: CashReceiptType | null
+  cashReceiptNumber: string | null
   memo: string | null
   /** 상태와 관계없이 최근 10건 */
   recentOrders: {

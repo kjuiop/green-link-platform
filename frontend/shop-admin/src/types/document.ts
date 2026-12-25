@@ -1,4 +1,5 @@
 import type { DepositMethod } from '@/types/deposit'
+import type { DeliveryTimeType } from '@/types/order'
 
 /** 주문 거래명세표·간이영수증 내용(#1129). saleTotal = 장부 매출, paidTotal = 확인된 입금(간이영수증만) */
 export interface OrderDocument {
@@ -23,4 +24,7 @@ export interface OrderDocument {
   saleTotal: number
   payments: { receivedOn: string; method: DepositMethod; amount: number }[]
   paidTotal: number
+  /** 배송시간 형식(#1152) — 시각 없는 형식이면 날짜만 */
+  deliveryTimeType: DeliveryTimeType | null
+  deliveryTimeCustom: string | null
 }

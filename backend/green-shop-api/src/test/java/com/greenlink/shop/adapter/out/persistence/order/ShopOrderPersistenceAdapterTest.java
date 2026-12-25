@@ -68,4 +68,31 @@ class ShopOrderPersistenceAdapterTest {
 
         assertThat(entity.toDomain().getCustomerId()).isEqualTo(40L);
     }
+
+    @Test
+    void 배송시간_형식과_현금영수증을_저장하고_복원한다() {
+        var in = new com.greenlink.shopcore.domain.order.model.ShopOrderIntake(
+            com.greenlink.shopcore.domain.order.model.OrderChannel.PHONE, 10L, "김직원", null, null, null, null,
+            com.greenlink.shopcore.domain.order.model.PaymentTerms.CASH_RECEIPT, 0, null, null,
+            com.greenlink.shopcore.domain.order.model.DeliveryTimeType.CUSTOM, "오후 3시 전 도착",
+            com.greenlink.shopcore.domain.customer.model.CashReceiptType.INCOME_DEDUCTION, "01012345678");
+        ShopOrder order = linkedOrder().withIntake(in,
+            com.greenlink.shopcore.domain.order.model.ShopCustomerOrderStatus.RECEIVED, null, null);
+
+        var restored = ShopOrderJpaEntity.from(order).toDomain().getIntake();
+
+        assertThat(restored.deliveryTimeType()).isEqualTo(com.greenlink.shopcore.domain.order.model.DeliveryTimeType.CUSTOM);
+        assertThat(restored.deliveryTimeCustom()).isEqualTo("오후 3시 전 도착");
+        assertThat(restored.cashReceiptType())
+            .isEqualTo(com.greenlink.shopcore.domain.customer.model.CashReceiptType.INCOME_DEDUCTION);
+        assertThat(restored.cashReceiptNumber()).isEqualTo("01012345678");
+    }
+
+    @Test
+    void 형식이_없는_이전_주문은_까지로_읽는다() {
+        var restored = ShopOrderJpaEntity.from(linkedOrder()).toDomain().getIntake();
+
+        assertThat(restored.deliveryTimeType()).isNull();
+        assertThat(restored.timeType()).isEqualTo(com.greenlink.shopcore.domain.order.model.DeliveryTimeType.BY);
+    }
 }
