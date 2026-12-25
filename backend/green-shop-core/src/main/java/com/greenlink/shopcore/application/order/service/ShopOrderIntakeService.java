@@ -65,8 +65,9 @@ public class ShopOrderIntakeService implements ShopOrderIntakeUseCase {
         ShopBrand brand = brandRepository.findById(brandId)
             .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.BRAND_NOT_FOUND));
         ShopOrderIntake intake = new ShopOrderIntake(command.channel(), actor.adminId(), adminName(actor.adminId()),
-            command.eventAt(), command.cardMessage(), command.vendorMemo(), command.internalMemo(),
-            command.paymentTerms(), command.adjustmentAmount(), command.adjustmentReason(), key);
+            null, command.cardMessage(), command.vendorMemo(), command.internalMemo(),
+            command.paymentTerms(), command.adjustmentAmount(), command.adjustmentReason(), key,
+            command.deliveryTimeType(), command.deliveryTimeCustom(), command.cashReceiptType(), command.cashReceiptNumber());
         try {
             return new Result(writer.write(brand, command, intake, LocalDateTime.now(clock)), true);
         } catch (DataIntegrityViolationException e) {

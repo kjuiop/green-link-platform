@@ -43,6 +43,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -66,8 +68,8 @@ class ShopOrderReviseServiceTest {
 
     @BeforeEach
     void setUp() {
-        ShopOrderReviseWriter writer = new ShopOrderReviseWriter(orderRepository, brandRepository, saleSettingRepository,
-            customerRepository, customerRegistry, audit, ownProductRepository, org.mockito.Mockito.mock(com.greenlink.shopcore.application.ledger.service.ShopLedgerRecorder.class));
+        ShopOrderReviseWriter writer = new ShopOrderReviseWriter(orderRepository, saleSettingRepository,
+            customerRepository, audit, ownProductRepository, org.mockito.Mockito.mock(com.greenlink.shopcore.application.ledger.service.ShopLedgerRecorder.class));
         service = new ShopOrderReviseService(brandAccess, writer, Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE));
     }
 
@@ -88,7 +90,8 @@ class ShopOrderReviseServiceTest {
     }
 
     private static ReceiveOrderCommand command(String phone, String ribbonRight, long price) {
-        return new ReceiveOrderCommand(OrderChannel.PHONE, null, "한빛건설", phone, "FUNERAL", null,
+        // 화면은 연결된 고객(40)을 그대로 보낸다
+        return new ReceiveOrderCommand(OrderChannel.PHONE, 40L, "한빛건설", phone, "FUNERAL", null,
             NOW.plusHours(4), "서울성모병원 장례식장", null, "3호실", "서울", "서초구", "김현우", null,
             "한빛건설 임직원 일동", ribbonRight, null, "배송 전 연락", null, "월말 청구",
             PaymentTerms.MONTHLY, 0, null, List.of(new ReceiveOrderCommand.Line(null, "근조 바구니", "대", 1, price)), false);
@@ -327,31 +330,96 @@ class ShopOrderReviseServiceTest {
         verify(audit, never()).record(any());
     }
 
-    @Test
-    void 연락처가_휴대폰으로_바뀌면_그_번호_고객으로_다시_연결한다() {
-        ShopOrder o = saved();
-        given(orderRepository.findByIdAndBrandId(5L, 1L)).willReturn(Optional.of(o));
-        given(orderRepository.save(o)).willReturn(o);
-        given(brandRepository.findById(1L)).willReturn(Optional.of(ShopBrand.of(1L, 7L, "AI flower", null)));
-        given(customerRegistry.recordOrder(1L, 7L, "01012345678", "한빛건설", NOW)).willReturn(77L);
-
-        ShopOrder r = service.revise(ACTOR, 1L, 5L, command("010-1234-5678", "삼가 고인의 명복을 빕니다", 70000), 3L);
-
-        assertThat(r.getCustomerId()).isEqualTo(77L);
+    private static ReceiveOrderCommand withCustomer(ReceiveOrderCommand c, Long customerId) {
+        return new ReceiveOrderCommand(c.channel(), customerId, c.ordererName(), c.ordererPhone(), c.eventKind(),
+            c.eventAt(), c.deliveryAt(), c.placeName(), c.deliveryAddress(), c.deliveryAddressDetail(), c.sido(),
+            c.sigungu(), c.receiverName(), c.receiverPhone(), c.ribbonLeft(), c.ribbonRight(), c.cardMessage(), c.memo(),
+            c.vendorMemo(), c.internalMemo(), c.paymentTerms(), c.adjustmentAmount(), c.adjustmentReason(), c.items(),
+            c.duplicateAcknowledged());
     }
 
     @Test
-    void 연락처가_유선으로_바뀌면_고객_연결을_끊는다() {
+    void 고객을_그대로_두고_주문자_번호만_바꾸면_고객_연결을_유지한다() {
+        // 회사 공용 계정: 다른 직원 번호로 주문자를 바꿔도 같은 회사 고객 주문이다(#1142, #1144)
         ShopOrder o = saved();
         given(orderRepository.findByIdAndBrandId(5L, 1L)).willReturn(Optional.of(o));
         given(orderRepository.save(o)).willReturn(o);
-        given(brandRepository.findById(1L)).willReturn(Optional.of(ShopBrand.of(1L, 7L, "AI flower", null)));
 
-        ShopOrder r = service.revise(ACTOR, 1L, 5L, command("031-777-8888", "삼가 고인의 명복을 빕니다", 70000), 3L);
+        ShopOrder r = service.revise(ACTOR, 1L, 5L, command("010-2222-3333", "삼가 고인의 명복을 빕니다", 70000), 3L);
+
+        assertThat(r.getCustomerId()).isEqualTo(40L);
+        assertThat(r.getDetails().ordererPhone()).isEqualTo("01022223333");
+        verifyNoInteractions(customerRegistry);
+        verify(customerRepository, never()).findByBrandIdAndPhone(anyLong(), anyString());
+    }
+
+    @Test
+    void 연결_해제하면_번호와_상관없이_고객_없음으로_저장하고_감사_로그에_남긴다() {
+        ShopOrder o = saved();
+        given(orderRepository.findByIdAndBrandId(5L, 1L)).willReturn(Optional.of(o));
+        given(orderRepository.save(o)).willReturn(o);
+
+        ShopOrder r = service.revise(ACTOR, 1L, 5L,
+            withCustomer(command("010-1234-5678", "삼가 고인의 명복을 빕니다", 70000), null), 3L);
+
+        assertThat(r.getCustomerId()).isNull();
+        // 다른 변경이 없어도 영속 계층이 고객 null 을 반영하도록 표시한다
+        assertThat(r.isCustomerUnlinked()).isTrue();
+        ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
+        verify(audit).record(entry.capture());
+        assertThat(entry.getValue().summary()).endsWith("고객 연결 해제");
+        verifyNoInteractions(customerRegistry);
+        verify(customerRepository, never()).findByBrandIdAndPhone(anyLong(), anyString());
+    }
+
+    @Test
+    void 다른_건_그대로_두고_연결만_해제해도_고객_없음이_저장되게_표시한다() {
+        ShopOrder o = saved();
+        given(orderRepository.findByIdAndBrandId(5L, 1L)).willReturn(Optional.of(o));
+        given(orderRepository.save(o)).willReturn(o);
+
+        ShopOrder r = service.revise(ACTOR, 1L, 5L,
+            withCustomer(command("02-555-1234", "삼가 고인의 명복을 빕니다", 70000), null), 3L);
+
+        assertThat(r.isRevised()).isFalse();
+        assertThat(r.isCustomerUnlinked()).isTrue();
+        assertThat(r.getCustomerId()).isNull();
+        verify(orderRepository).save(o);
+    }
+
+    @Test
+    void 고객이_없던_주문은_번호를_바꿔도_번호로_연결하지_않는다() {
+        ShopOrder o = saved().withCustomer(null);
+        given(orderRepository.findByIdAndBrandId(5L, 1L)).willReturn(Optional.of(o));
+        given(orderRepository.save(o)).willReturn(o);
+
+        ShopOrder r = service.revise(ACTOR, 1L, 5L,
+            withCustomer(command("010-1234-5678", "삼가 고인의 명복을 빕니다", 70000), null), 3L);
 
         assertThat(r.getCustomerId()).isNull();
         assertThat(r.isRevised()).isTrue();
         verifyNoInteractions(customerRegistry);
+        verify(customerRepository, never()).findByBrandIdAndPhone(anyLong(), anyString());
+    }
+
+    @Test
+    void 다른_고객을_고르면_그_고객으로_바꾸고_감사_로그에_남긴다() {
+        ShopOrder o = saved();
+        given(orderRepository.findByIdAndBrandId(5L, 1L)).willReturn(Optional.of(o));
+        given(orderRepository.save(o)).willReturn(o);
+        com.greenlink.shopcore.domain.customer.model.ShopCustomer other =
+            com.greenlink.shopcore.domain.customer.model.ShopCustomer.restore(77L, 1L, 7L, "025559999", "대한상사", null,
+                null, null, null, null, NOW, null);
+        given(customerRepository.findByIdAndBrandId(77L, 1L)).willReturn(Optional.of(other));
+        given(customerRepository.save(other)).willReturn(other);
+
+        ShopOrder r = service.revise(ACTOR, 1L, 5L,
+            withCustomer(command("02-555-1234", "삼가 고인의 명복을 빕니다", 70000), 77L), 3L);
+
+        assertThat(r.getCustomerId()).isEqualTo(77L);
+        ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
+        verify(audit).record(entry.capture());
+        assertThat(entry.getValue().summary()).isEqualTo("S-20261209-AAA111 수정: 고객 연결");
     }
 
     @Test

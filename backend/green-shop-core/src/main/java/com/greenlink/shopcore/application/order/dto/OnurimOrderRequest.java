@@ -2,7 +2,7 @@ package com.greenlink.shopcore.application.order.dto;
 
 import java.util.List;
 
-/** 온우림 POST /internal/shop/orders 본문. 값은 온우림 표기(정식 시도명·장례식/결혼식/기타·까지)로 바꾼 뒤다. */
+/** 온우림 POST /internal/shop/orders 본문. 값은 온우림 표기(정식 시도명·장례식/결혼식/기타·배송시간 형식)로 바꾼 뒤다. */
 public record OnurimOrderRequest(
     String externalRef,
     Long orderingCompanyId,
@@ -15,6 +15,7 @@ public record OnurimOrderRequest(
     String deliveryTimeType,
     String deliveryTimeHour,
     String deliveryTimeMinute,
+    String deliveryTimeCustom,
     String address,
     String addressDetail,
     String eventType,

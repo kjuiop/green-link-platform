@@ -3,11 +3,8 @@ package com.greenlink.shopcore.application.order.service;
 import com.greenlink.shopcore.application.ledger.service.ShopLedgerRecorder;
 import com.greenlink.shopcore.application.audit.dto.AuditEntry;
 import com.greenlink.shopcore.application.audit.service.AuditRecorder;
-import com.greenlink.shopcore.application.customer.service.ShopCustomerRegistry;
 import com.greenlink.shopcore.application.order.dto.ReceiveOrderCommand;
 import com.greenlink.shopcore.domain.audit.model.AuditAction;
-import com.greenlink.shopcore.domain.brand.model.ShopBrand;
-import com.greenlink.shopcore.domain.brand.port.ShopBrandRepository;
 import com.greenlink.shopcore.domain.customer.model.ShopCustomer;
 import com.greenlink.shopcore.domain.customer.port.ShopCustomerRepository;
 import com.greenlink.shopcore.domain.order.model.ShopOrder;
@@ -30,25 +27,20 @@ import java.util.Objects;
 public class ShopOrderReviseWriter {
 
     private final ShopOrderRepository orderRepository;
-    private final ShopBrandRepository brandRepository;
     private final ShopCustomerRepository customerRepository;
     private final AuditRecorder audit;
     private final OrderWriteSupport support;
 
     private final ShopLedgerRecorder ledger;
 
-    public ShopOrderReviseWriter(ShopOrderRepository orderRepository, ShopBrandRepository brandRepository,
-                                 BrandSaleSettingRepository saleSettingRepository,
-                                 ShopCustomerRepository customerRepository, ShopCustomerRegistry customerRegistry,
-                                 AuditRecorder audit, OwnProductRepository ownProductRepository,
+    public ShopOrderReviseWriter(ShopOrderRepository orderRepository, BrandSaleSettingRepository saleSettingRepository,
+                                 ShopCustomerRepository customerRepository, AuditRecorder audit, OwnProductRepository ownProductRepository,
             ShopLedgerRecorder ledger) {
         this.ledger = ledger;
         this.orderRepository = orderRepository;
-        this.brandRepository = brandRepository;
         this.customerRepository = customerRepository;
         this.audit = audit;
-        this.support = new OrderWriteSupport(saleSettingRepository, customerRepository, customerRegistry,
-            ownProductRepository);
+        this.support = new OrderWriteSupport(saleSettingRepository, customerRepository, ownProductRepository);
     }
 
     @Transactional
@@ -64,30 +56,33 @@ public class ShopOrderReviseWriter {
         }
         // 이미 있던 줄은 접수 때 스냅샷 유지(#1101), 자체 상품은 그 사이 중지됐어도 그대로 둘 수 있다(#1099)
         List<ShopOrderItem> items = support.buildItems(brandId, command.items(), order.getItems());
-        ShopOrderIntake edit = new ShopOrderIntake(command.channel(), null, null, command.eventAt(), command.cardMessage(),
+        ShopOrderIntake edit = new ShopOrderIntake(command.channel(), null, null, null, command.cardMessage(),
             command.vendorMemo(), command.internalMemo(), command.paymentTerms(), command.adjustmentAmount(),
-            command.adjustmentReason(), null);
-        String phoneBefore = order.getDetails().ordererPhone();
+            command.adjustmentReason(), null, command.deliveryTimeType(), command.deliveryTimeCustom(),
+            command.cashReceiptType(), command.cashReceiptNumber());
+        // 고객은 화면에서 고른 고객 그대로(#1144). 번호가 바뀌어도 번호로 다시 연결하지 않고, 연결 해제면 고객 없음
         Long customerBefore = order.getCustomerId();
-        List<String> changes = order.revise(command.toDetails(), items, edit, now);
-        boolean customerPicked = command.customerId() != null && !command.customerId().equals(customerBefore);
-        if (changes.isEmpty() && !customerPicked) {
+        Long customerAfter = command.customerId();
+        List<String> changes = new java.util.ArrayList<>(order.revise(command.toDetails(), items, edit, now));
+        boolean customerChanged = !Objects.equals(customerAfter, customerBefore);
+        if (changes.isEmpty() && !customerChanged) {
             return order;
         }
-        if (customerPicked) {
-            ShopCustomer chosen = customerRepository.findByIdAndBrandId(command.customerId(), brandId)
-                .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.CUSTOMER_NOT_FOUND));
-            order.withCustomer(support.touch(chosen, now));
-        } else if (!Objects.equals(phoneBefore, order.getDetails().ordererPhone())) {
-            // 고른 고객 없이 연락처가 바뀌면 그 번호의 고객으로 다시 연결(유선이면 고객 없음)
-            ShopBrand brand = brandRepository.findById(brandId)
-                .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.BRAND_NOT_FOUND));
-            order.withCustomer(support.recordCustomer(brand, order, now));
+        if (customerChanged) {
+            if (customerAfter == null) {
+                order.unlinkCustomer();
+                changes.add("고객 연결 해제");
+            } else {
+                ShopCustomer chosen = customerRepository.findByIdAndBrandId(customerAfter, brandId)
+                    .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.CUSTOMER_NOT_FOUND));
+                order.withCustomer(support.touch(chosen, now));
+                changes.add("고객 연결");
+            }
         }
         ShopOrder saved = orderRepository.save(order);
         ledger.sync(saved);
         audit.record(AuditEntry.of(AuditAction.ORDER_UPDATE, null, brandId, "ORDER", saved.getId(),
-            saved.getOrderNo() + " 수정: " + (changes.isEmpty() ? "고객 연결" : String.join(", ", changes))));
+            saved.getOrderNo() + " 수정: " + String.join(", ", changes)));
         return saved;
     }
 }

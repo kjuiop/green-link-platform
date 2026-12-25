@@ -590,6 +590,24 @@ export async function fetchMyPoints(): Promise<PointSummary | null> {
   return (await res.json()) as PointSummary
 }
 
+/** 보내는 분 추천 한 줄(#1142·#1144). phone 은 숫자만. PRIMARY: 계정 대표번호, CONTACT: 꽃집이 등록한 연락처, ORDER: 지난 주문 */
+export interface SenderSuggestion {
+  name: string
+  phone: string
+  source: 'PRIMARY' | 'CONTACT' | 'ORDER'
+}
+
+/** 회사 공용 계정 주문용 보내는 분 추천(#1142). 로그인하지 않았거나 불러오지 못하면 빈 목록(주문은 직접 입력으로 계속) */
+export async function fetchMySenders(): Promise<SenderSuggestion[]> {
+  try {
+    const res = await memberApi('GET', 'customers/me/senders')
+    if (!res.ok) return []
+    return (await res.json()) as SenderSuggestion[]
+  } catch {
+    return []
+  }
+}
+
 /** 회원 주문(최근 50건). 로그인하지 않았으면 빈 목록. */
 export async function fetchMyOrders(): Promise<Order[]> {
   const res = await memberApi('GET', 'customers/me/orders')

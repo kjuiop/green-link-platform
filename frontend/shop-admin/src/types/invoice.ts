@@ -52,6 +52,10 @@ export interface Invoice {
     bizNo: string | null
     email: string | null
     paymentTerms: string | null
+    /** 사업장 주소+상세주소 한 줄·업태·종목(#1138) */
+    address: string | null
+    bizType: string | null
+    bizItem: string | null
   }
   orders: InvoiceOrder[]
   saleTotal: number

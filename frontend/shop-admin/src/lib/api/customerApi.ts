@@ -2,17 +2,17 @@ import type {
   AdminCustomerDetail,
   AdminCustomerPage,
   AdminPointSummary,
+  CustomerContact,
+  CustomerContactInput,
   CustomerDuplicates,
   CustomerProfileInput,
   CustomerSegmentFilter,
-  CustomerTypeFilter,
 } from '@/types/customer'
 import { apiFetch } from './client'
 
 const base = (brandId: number) => `/api/brands/${brandId}/customers`
 
 export interface CustomerQuery {
-  type: CustomerTypeFilter
   segment: CustomerSegmentFilter
   keyword: string
   page: number
@@ -21,7 +21,6 @@ export interface CustomerQuery {
 
 export function fetchCustomers(brandId: number, q: CustomerQuery): Promise<AdminCustomerPage> {
   const params = new URLSearchParams({ page: String(q.page), size: String(q.size) })
-  if (q.type !== 'ALL') params.set('type', q.type)
   if (q.segment !== 'ALL') params.set('segment', q.segment)
   if (q.keyword.trim()) params.set('keyword', q.keyword.trim())
   return apiFetch<AdminCustomerPage>(`${base(brandId)}?${params}`)
@@ -64,4 +63,26 @@ export function findCustomerDuplicates(brandId: number, phone: string, bizNo: st
   if (phone.trim()) params.set('phone', phone.trim())
   if (bizNo.trim()) params.set('bizNo', bizNo.trim())
   return apiFetch<CustomerDuplicates>(`${base(brandId)}/duplicates?${params}`)
+}
+
+/** 고객 연락처(#1142), 등록 순 */
+export function fetchCustomerContacts(brandId: number, customerId: number): Promise<CustomerContact[]> {
+  return apiFetch<CustomerContact[]>(`${base(brandId)}/${customerId}/contacts`)
+}
+
+export function addCustomerContact(brandId: number, customerId: number, body: CustomerContactInput): Promise<CustomerContact> {
+  return apiFetch<CustomerContact>(`${base(brandId)}/${customerId}/contacts`, { method: 'POST', body })
+}
+
+export function updateCustomerContact(
+  brandId: number,
+  customerId: number,
+  contactId: number,
+  body: CustomerContactInput,
+): Promise<CustomerContact> {
+  return apiFetch<CustomerContact>(`${base(brandId)}/${customerId}/contacts/${contactId}`, { method: 'PUT', body })
+}
+
+export function deleteCustomerContact(brandId: number, customerId: number, contactId: number): Promise<void> {
+  return apiFetch<void>(`${base(brandId)}/${customerId}/contacts/${contactId}`, { method: 'DELETE' })
 }

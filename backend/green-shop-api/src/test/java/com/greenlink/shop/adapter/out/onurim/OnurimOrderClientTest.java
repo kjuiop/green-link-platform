@@ -40,7 +40,7 @@ class OnurimOrderClientTest {
 
     private static OnurimOrderRequest request() {
         return new OnurimOrderRequest("S-20261205-ABC234", 7L, 3L, List.of(new OnurimOrderRequest.Item(10L, 1)), 50000L,
-            "서울특별시", "강남구", "2026-12-06", "까지", "12", "30", "서울 강남구 1", null, "결혼식", "가상웨딩홀",
+            "서울특별시", "강남구", "2026-12-06", "까지", "12", "30", null, "서울 강남구 1", null, "결혼식", "가상웨딩홀",
             "홍길동", "축 결혼", "홍길동", "010-1234-5678", "혼주", "", true, false, "scheduled", "12", "00", null);
     }
 

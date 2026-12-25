@@ -71,12 +71,12 @@ class ShopCustomerManagementServiceTest {
 
     @Test
     void 목록은_결제_완료_이후_주문으로_계산한_주문_수와_합계를_붙이고_주문이_없으면_0이다() {
-        given(customerRepository.search(1L, "1234", ShopCustomerType.GUEST, null, 0, 20))
+        given(customerRepository.search(1L, "1234", null, 0, 20))
             .willReturn(new ShopCustomerPage(List.of(customer(55L, null), customer(56L, null)), 2, 0, 20));
         given(orderRepository.statsByCustomer(List.of(55L, 56L), ShopOrderStatus.PAID_STATUSES))
             .willReturn(Map.of(55L, new CustomerOrderStats(2, 140000)));
 
-        CustomerListView view = service.list(BRAND_ADMIN, 1L, "1234", ShopCustomerType.GUEST, null, 0, 20);
+        CustomerListView view = service.list(BRAND_ADMIN, 1L, "1234", null, 0, 20);
 
         assertThat(view.items()).hasSize(2);
         assertThat(view.items().get(0).stats()).isEqualTo(new CustomerOrderStats(2, 140000));
@@ -86,9 +86,9 @@ class ShopCustomerManagementServiceTest {
 
     @Test
     void 목록_크기는_1에서_100으로_맞춘다() {
-        given(customerRepository.search(1L, null, null, null, 0, 100)).willReturn(new ShopCustomerPage(List.of(), 0, 0, 100));
+        given(customerRepository.search(1L, null, null, 0, 100)).willReturn(new ShopCustomerPage(List.of(), 0, 0, 100));
 
-        service.list(BRAND_ADMIN, 1L, null, null, null, -1, 500);
+        service.list(BRAND_ADMIN, 1L, null, null, -1, 500);
 
         verify(orderRepository, never()).statsByCustomer(any(), any());
     }
@@ -98,7 +98,7 @@ class ShopCustomerManagementServiceTest {
         ShopBusinessException denied = new ShopBusinessException(ShopErrorCode.BRAND_ACCESS_DENIED);
         willThrow(denied).given(brandAccess).requireAccess(9L, ShopRole.BRAND_ADMIN, 7L, 2L);
 
-        assertThatThrownBy(() -> service.list(BRAND_ADMIN, 2L, null, null, null, 0, 20)).isSameAs(denied);
+        assertThatThrownBy(() -> service.list(BRAND_ADMIN, 2L, null, null, 0, 20)).isSameAs(denied);
         assertThatThrownBy(() -> service.get(BRAND_ADMIN, 2L, 55L)).isSameAs(denied);
         assertThatThrownBy(() -> service.updateMemo(BRAND_ADMIN, 2L, 55L, "메모")).isSameAs(denied);
         verify(customerRepository, never()).findByIdAndBrandId(anyLong(), anyLong());
@@ -163,7 +163,7 @@ class ShopCustomerManagementServiceTest {
 
     private static com.greenlink.shopcore.application.customer.dto.CustomerProfileCommand registerCommand(String phone) {
         return new com.greenlink.shopcore.application.customer.dto.CustomerProfileCommand(phone, "한빛건설",
-            new com.greenlink.shopcore.domain.customer.model.CustomerProfile(
+            com.greenlink.shopcore.domain.customer.model.CustomerProfile.basic(
                 com.greenlink.shopcore.domain.customer.model.ShopCustomerSegment.BUSINESS, "한빛건설(주)", "김과장",
                 "123-45-67890", null, com.greenlink.shopcore.domain.order.model.PaymentTerms.MONTHLY));
     }
@@ -216,7 +216,7 @@ class ShopCustomerManagementServiceTest {
         assertCode(() -> service.register(BRAND_ADMIN, 1L, registerCommand("1234")),
             ShopErrorCode.CUSTOMER_PHONE_FIELD_INVALID);
         var badBiz = new com.greenlink.shopcore.application.customer.dto.CustomerProfileCommand("025551234", "한빛",
-            new com.greenlink.shopcore.domain.customer.model.CustomerProfile(null, null, null, "123", null, null));
+            com.greenlink.shopcore.domain.customer.model.CustomerProfile.basic(null, null, null, "123", null, null));
         assertCode(() -> service.register(BRAND_ADMIN, 1L, badBiz), ShopErrorCode.CUSTOMER_PROFILE_FIELD_INVALID);
 
         ShopBusinessException denied = new ShopBusinessException(ShopErrorCode.ACCESS_MANAGE_FORBIDDEN);

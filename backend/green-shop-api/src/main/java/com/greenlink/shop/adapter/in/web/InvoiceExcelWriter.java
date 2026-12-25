@@ -57,6 +57,8 @@ public class InvoiceExcelWriter {
             r = pair(sh, r, "사업자번호", bizNo(s.bizNo()), "사업자번호", bizNo(p == null ? null : p.bizNo()));
             r = pair(sh, r, "주소", s.address(), "연락처", v.customer().phone());
             r = pair(sh, r, "전화", s.phone(), "이메일", p == null ? null : p.email());
+            r = pair(sh, r, null, null, "사업장주소", p == null ? null : p.fullBizAddress());
+            r = pair(sh, r, null, null, "업태·종목", p == null ? null : p.bizTypeAndItem());
             r++;
 
             Row h = sh.createRow(r++);

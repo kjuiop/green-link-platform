@@ -29,6 +29,9 @@ public class ShopOrder {
     private static final int ADJUSTMENT_REASON_MAX = 100;
     private static final int IDEMPOTENCY_KEY_MAX = 64;
     private static final long AMOUNT_MAX = 100_000_000L;
+    private static final int TIME_CUSTOM_MAX = 100;
+    private static final Pattern RECEIPT_MOBILE = Pattern.compile("^01\\d{8,9}$");
+    private static final Pattern RECEIPT_BIZ_NO = Pattern.compile("^\\d{10}$");
     private static final ShopErrorCode INTAKE = ShopErrorCode.ORDER_INTAKE_INVALID;
 
     private Long id;
@@ -59,6 +62,8 @@ public class ShopOrder {
      * 이번에 직원이 수정했다(#1093). 영속 계층이 상품 줄을 지우고 다시 넣고, 고객 연결을 null 포함 그대로 반영하는 표시 — 저장하지 않는다
      */
     private boolean revised;
+    /** 이번에 직원이 고객 연결을 해제했다(#1144). 영속 계층이 고객 null 을 반영하는 표시 — 저장하지 않는다 */
+    private boolean customerUnlinked;
     /** 이번에 상품 줄을 바꿨다(직원 발주 확정 #1107 — 줄마다 온우림 상품 매핑). 영속 계층이 줄을 다시 넣는 표시 — 저장하지 않는다 */
     private boolean itemsReplaced;
     /** 지금 연결된 온우림 주문의 참조번호(externalRef). null 이면 주문번호(처음 발주). 온우림 취소 후 다시 발주하면 주문번호-2… (#1109) */
@@ -149,6 +154,13 @@ public class ShopOrder {
         if (orderStatus != expected) {
             throw new ShopBusinessException(ShopErrorCode.ORDER_STATUS_CHANGE_NOT_ALLOWED);
         }
+    }
+
+    /** 직원이 고객 연결을 해제한다(#1144). 다른 변경이 없어도 저장 때 고객 null 이 반영된다 */
+    public ShopOrder unlinkCustomer() {
+        this.customerId = null;
+        this.customerUnlinked = true;
+        return this;
     }
 
     /** 주문을 고객에 연결한다(접수 때, 영속 계층 복원 때). */
@@ -316,8 +328,9 @@ public class ShopOrder {
      */
     public static ShopOrder receive(Long brandId, Long companyId, String orderNo, ShopOrderDetails details,
                                     List<ShopOrderItem> items, ShopOrderIntake intake, LocalDateTime now) {
-        ShopOrderDetails normalized = normalizeReceived(details, now);
-        ShopOrderIntake checkedIntake = normalizeIntake(intake);
+        ShopOrderIntake checked = normalizeIntake(intake, null);
+        ShopOrderDetails normalized = normalizeReceived(applyTimeType(details, checked.timeType()), now);
+        ShopOrderIntake checkedIntake = withEventAt(checked, eventAtFor(checked.timeType(), normalized.deliveryAt(), null));
         validateReceivedItems(items);
         long total = items.stream().mapToLong(ShopOrderItem::getLineAmount).sum() + checkedIntake.adjustmentAmount();
         if (total < 0) {
@@ -357,13 +370,19 @@ public class ShopOrder {
             throw new ShopBusinessException(ShopErrorCode.ORDER_REVISE_NOT_ALLOWED);
         }
         LocalDateTime keepDeliveryAt = details.deliveryAt();
-        ShopOrderDetails d = normalizeReceived(newDetails, now, keepDeliveryAt);
-        ShopOrderIntake in = normalizeIntake(new ShopOrderIntake(
+        ShopOrderIntake checked = normalizeIntake(new ShopOrderIntake(
             newIntake == null ? null : newIntake.channel(), intake.receivedByAdminId(), intake.receivedByName(),
-            newIntake == null ? null : newIntake.eventAt(), newIntake == null ? null : newIntake.cardMessage(),
+            intake.eventAt(), newIntake == null ? null : newIntake.cardMessage(),
             newIntake == null ? null : newIntake.vendorMemo(), newIntake == null ? null : newIntake.internalMemo(),
             newIntake == null ? null : newIntake.paymentTerms(), newIntake == null ? 0 : newIntake.adjustmentAmount(),
-            newIntake == null ? null : newIntake.adjustmentReason(), intake.idempotencyKey()));
+            newIntake == null ? null : newIntake.adjustmentReason(), intake.idempotencyKey(),
+            newIntake == null ? null : newIntake.deliveryTimeType(), newIntake == null ? null : newIntake.deliveryTimeCustom(),
+            newIntake == null ? null : newIntake.cashReceiptType(), newIntake == null ? null : newIntake.cashReceiptNumber()),
+            intake.paymentTerms());
+        ShopOrderDetails d = normalizeReceived(applyTimeType(newDetails, checked.timeType()), now, keepDeliveryAt);
+        // 예식·행사면 그 시각이 행사 시각. 아니면 예전 결혼식 '예식 일시' 칸 값(#1152 이전)만 그대로 둔다
+        LocalDateTime legacyEventAt = intake.timeType().isEventStart() ? null : intake.eventAt();
+        ShopOrderIntake in = withEventAt(checked, eventAtFor(checked.timeType(), d.deliveryAt(), legacyEventAt));
         validateReceivedItems(newItems);
         long total = newItems.stream().mapToLong(ShopOrderItem::getLineAmount).sum() + in.adjustmentAmount();
         if (total < 0) {
@@ -406,11 +425,12 @@ public class ShopOrder {
         ShopOrderIntake i = intake;
         intake = new ShopOrderIntake(i.channel(), i.receivedByAdminId(), i.receivedByName(), i.eventAt(), card,
             i.vendorMemo(), i.internalMemo(), i.paymentTerms(), i.adjustmentAmount(), i.adjustmentReason(),
-            i.idempotencyKey());
+            i.idempotencyKey(), i.deliveryTimeType(), i.deliveryTimeCustom(), i.cashReceiptType(), i.cashReceiptNumber());
         return changes;
     }
 
     public boolean isRevised() { return revised; }
+    public boolean isCustomerUnlinked() { return customerUnlinked; }
 
     /** 상품 줄을 다시 저장해야 하나(직원 수정 또는 발주 확정 때 온우림 상품 매핑) */
     public boolean isItemsReplaced() { return revised || itemsReplaced; }
@@ -581,15 +601,68 @@ public class ShopOrder {
             optional(d.sigungu(), SIGUNGU_MAX, INTAKE), eventKind, optional(d.memo(), MEMO_MAX, INTAKE));
     }
 
-    private static ShopOrderIntake normalizeIntake(ShopOrderIntake i) {
+    /** current: 수정 전 결제조건(접수면 null). 이전 결제조건(즉시결제·기타)은 그 값 그대로일 때만 받는다(#1138) */
+    private static ShopOrderIntake normalizeIntake(ShopOrderIntake i, PaymentTerms current) {
         if (i == null || i.channel() == null || i.channel() == OrderChannel.AI_FLOWER
             || Math.abs(i.adjustmentAmount()) > AMOUNT_MAX) {
             throw new ShopBusinessException(INTAKE);
         }
+        PaymentTerms terms = i.paymentTerms();
+        if (terms != null && !terms.selectable() && terms != current) {
+            throw new ShopBusinessException(INTAKE);
+        }
+        DeliveryTimeType timeType = DeliveryTimeType.orDefault(i.deliveryTimeType());
+        String timeCustom = timeType == DeliveryTimeType.CUSTOM ? required(i.deliveryTimeCustom(), TIME_CUSTOM_MAX, INTAKE) : null;
+        com.greenlink.shopcore.domain.customer.model.CashReceiptType receiptType = null;
+        String receiptNumber = null;
+        if (terms == PaymentTerms.CASH_RECEIPT) {
+            receiptType = i.cashReceiptType();
+            String digits = normalizePhone(i.cashReceiptNumber());
+            if (!digits.isEmpty()) {
+                // 번호는 구분이 있어야 하고, 소득공제는 휴대폰·지출증빙은 사업자번호(고객관리와 같은 규칙, #1138)
+                Pattern rule = receiptType == com.greenlink.shopcore.domain.customer.model.CashReceiptType.INCOME_DEDUCTION
+                    ? RECEIPT_MOBILE : RECEIPT_BIZ_NO;
+                if (receiptType == null || !rule.matcher(digits).matches()) {
+                    throw new ShopBusinessException(INTAKE);
+                }
+                receiptNumber = digits;
+            }
+        }
         return new ShopOrderIntake(i.channel(), i.receivedByAdminId(), optional(i.receivedByName(), NAME_MAX, INTAKE),
             i.eventAt(), optional(i.cardMessage(), CARD_MAX, INTAKE), optional(i.vendorMemo(), VENDOR_MEMO_MAX, INTAKE),
             optional(i.internalMemo(), INTERNAL_MEMO_MAX, INTAKE), i.paymentTerms(), i.adjustmentAmount(),
-            optional(i.adjustmentReason(), ADJUSTMENT_REASON_MAX, INTAKE), optional(i.idempotencyKey(), IDEMPOTENCY_KEY_MAX, INTAKE));
+            optional(i.adjustmentReason(), ADJUSTMENT_REASON_MAX, INTAKE), optional(i.idempotencyKey(), IDEMPOTENCY_KEY_MAX, INTAKE),
+            timeType, timeCustom, receiptType, receiptNumber);
+    }
+
+    /**
+     * 배송시간 형식 적용(#1152, 온우림 기준). 시각 없는 형식(3시간이내·직접입력)은 배송일 00:00 으로 저장한다(정렬·날짜 검사용).
+     * 결혼식은 온우림에 사진 예약 문자 시각이 필수라 시각 있는 형식(까지·예식·행사)만 받는다.
+     */
+    private static ShopOrderDetails applyTimeType(ShopOrderDetails d, DeliveryTimeType type) {
+        if (d == null || type.hasTime()) {
+            return d;
+        }
+        if (d.eventKind() != null && "WEDDING".equals(d.eventKind().trim())) {
+            throw new ShopBusinessException(ShopErrorCode.ORDER_INTAKE_WEDDING_TIME_REQUIRED);
+        }
+        if (d.deliveryAt() == null) {
+            return d;
+        }
+        return new ShopOrderDetails(d.ordererName(), d.ordererPhone(), d.receiverName(), d.receiverPhone(),
+            d.deliveryAddress(), d.deliveryAddressDetail(), d.deliveryAt().toLocalDate().atStartOfDay(), d.ribbonLeft(),
+            d.ribbonRight(), d.placeName(), d.sido(), d.sigungu(), d.eventKind(), d.memo());
+    }
+
+    /** 예식·행사면 입력 시각이 행사 시작 시각(요청서: 행사 시각을 따로 보존). 아니면 legacy(이전 '예식 일시' 칸 값) */
+    private static LocalDateTime eventAtFor(DeliveryTimeType type, LocalDateTime deliveryAt, LocalDateTime legacy) {
+        return type.isEventStart() ? deliveryAt : legacy;
+    }
+
+    private static ShopOrderIntake withEventAt(ShopOrderIntake i, LocalDateTime eventAt) {
+        return new ShopOrderIntake(i.channel(), i.receivedByAdminId(), i.receivedByName(), eventAt, i.cardMessage(),
+            i.vendorMemo(), i.internalMemo(), i.paymentTerms(), i.adjustmentAmount(), i.adjustmentReason(),
+            i.idempotencyKey(), i.deliveryTimeType(), i.deliveryTimeCustom(), i.cashReceiptType(), i.cashReceiptNumber());
     }
 
     /**

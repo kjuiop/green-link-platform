@@ -55,6 +55,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 @ExtendWith(MockitoExtension.class)
 class ShopOrderIntakeServiceTest {
@@ -79,7 +80,7 @@ class ShopOrderIntakeServiceTest {
     void setUp() {
         Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
         ShopOrderIntakeWriter writer = new ShopOrderIntakeWriter(orderRepository, saleSettingRepository,
-            customerRepository, customerRegistry, orderNoGenerator, audit, ownProductRepository, org.mockito.Mockito.mock(com.greenlink.shopcore.application.ledger.service.ShopLedgerRecorder.class));
+            customerRepository, orderNoGenerator, audit, ownProductRepository, org.mockito.Mockito.mock(com.greenlink.shopcore.application.ledger.service.ShopLedgerRecorder.class));
         service = new ShopOrderIntakeService(brandAccess, brandRepository, orderRepository, identityVerifier, writer, clock);
     }
 
@@ -135,39 +136,32 @@ class ShopOrderIntakeServiceTest {
     }
 
     @Test
-    void 유선번호도_직원이_등록해_둔_같은_번호_고객이_있으면_연결하고_최근_주문만_갱신한다() {
+    void 고객을_안_고르면_휴대폰이든_유선이든_번호로_찾지_않고_고객_없이_접수한다() {
+        // 주문자 번호는 추천용일 뿐, 주문을 고객에 자동으로 붙이지 않는다(#1144)
         readyToSave();
-        ShopCustomer registered = ShopCustomer.restore(77L, 1L, 7L, "025551234", "한빛건설(주)",
-            com.greenlink.shopcore.domain.customer.model.ShopCustomerType.GUEST, null, null, null, null, NOW, null);
-        given(customerRepository.findByBrandIdAndPhone(1L, "025551234")).willReturn(Optional.of(registered));
-        given(customerRepository.save(registered)).willReturn(registered);
 
-        ShopOrder o = service.receive(PARTNER, 1L, command(null, "02-555-1234", directLine()), null).order();
+        ShopOrder mobile = service.receive(PARTNER, 1L, command(null, "010-1234-5678", directLine()), null).order();
+        ShopOrder landline = service.receive(PARTNER, 1L, command(null, "02-555-1234", directLine()), null).order();
 
-        assertThat(o.getCustomerId()).isEqualTo(77L);
-        assertThat(registered.getLastOrderAt()).isEqualTo(NOW);
-        verify(customerRegistry, never()).recordOrder(anyLong(), anyLong(), anyString(), anyString(), any());
-    }
-
-    @Test
-    void 유선번호인데_등록된_고객이_없으면_고객_없이_접수한다() {
-        readyToSave();
-        given(customerRepository.findByBrandIdAndPhone(1L, "025551234")).willReturn(Optional.empty());
-
-        ShopOrder o = service.receive(PARTNER, 1L, command(null, "02-555-1234", directLine()), null).order();
-
-        assertThat(o.getCustomerId()).isNull();
+        assertThat(mobile.getCustomerId()).isNull();
+        assertThat(landline.getCustomerId()).isNull();
+        verify(customerRepository, never()).findByBrandIdAndPhone(anyLong(), anyString());
         verify(customerRepository, never()).save(any());
+        verifyNoInteractions(customerRegistry);
     }
 
     @Test
-    void 휴대폰이면_고객을_찾거나_비회원으로_만들어_연결한다() {
+    void 고른_고객은_주문자_번호가_달라도_그_고객으로_접수한다() {
         readyToSave();
-        given(customerRegistry.recordOrder(1L, 7L, "01012345678", "한빛건설", NOW)).willReturn(55L);
+        ShopCustomer c = ShopCustomer.restore(55L, 1L, 7L, "025551234", "한빛건설", null, null, null, null, null, NOW, null);
+        given(customerRepository.findByIdAndBrandId(55L, 1L)).willReturn(Optional.of(c));
+        given(customerRepository.save(c)).willReturn(c);
 
-        ShopOrder o = service.receive(PARTNER, 1L, command(null, "010-1234-5678", directLine()), null).order();
+        ShopOrder o = service.receive(PARTNER, 1L, command(55L, "010-2222-3333", directLine()), null).order();
 
         assertThat(o.getCustomerId()).isEqualTo(55L);
+        assertThat(c.getLastOrderAt()).isEqualTo(NOW);
+        verifyNoInteractions(customerRegistry);
     }
 
     @Test

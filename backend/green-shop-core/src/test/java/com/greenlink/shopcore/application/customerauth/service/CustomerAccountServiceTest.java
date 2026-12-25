@@ -62,6 +62,7 @@ class CustomerAccountServiceTest {
     @Mock PhoneVerificationUseCase phoneVerification;
     @Mock ShopOrderRepository orderRepository;
     @Mock ShopPointLedger pointLedger;
+    @Mock com.greenlink.shopcore.domain.customer.port.ShopCustomerContactRepository contactRepository;
 
     CustomerAccountService service;
     ShopCustomer member;
@@ -70,7 +71,8 @@ class CustomerAccountServiceTest {
     void setUp() {
         Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
         service = new CustomerAccountService(new CustomerTokenResolver(brandRepository, customerRepository, clock),
-            customerRepository, passwordHasher, tokenIssuer, rateLimiter, phoneVerification, orderRepository, pointLedger, clock);
+            customerRepository, passwordHasher, tokenIssuer, rateLimiter, phoneVerification, orderRepository, pointLedger, clock,
+            contactRepository);
         given(brandRepository.findBySlug("ai-flower")).willReturn(Optional.of(ShopBrand.of(1L, 7L, "AI flower", "ai-flower", null)));
         given(rateLimiter.tryAcquire(any(), any())).willReturn(true);
         given(passwordHasher.matches("abcd1234", "hash")).willReturn(true);
@@ -277,6 +279,7 @@ class CustomerAccountServiceTest {
         order.verify(orderRepository).moveToCustomer(1L, 40L, 30L);
         order.verify(customerRepository).deleteGuest(guest);
         verify(pointLedger).mergeGuest(1L, 40L, 30L);
+        verify(contactRepository).moveToCustomer(1L, 40L, 30L);
         order.verify(customerRepository).savePhone(member);
         assertThat(member.getPhone()).isEqualTo(NEW_PHONE);
         assertThat(member.getMemo()).isEqualTo("전화 선호");

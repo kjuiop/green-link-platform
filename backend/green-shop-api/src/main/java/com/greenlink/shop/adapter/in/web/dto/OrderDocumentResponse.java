@@ -12,7 +12,8 @@ import java.util.List;
 public record OrderDocumentResponse(Supplier supplier, Buyer buyer, String orderNo, LocalDate issuedOn,
                                     LocalDateTime deliveryAt, String placeName, String receiverName, List<Item> items,
                                     long adjustmentAmount, String adjustmentReason, long saleTotal,
-                                    List<Payment> payments, long paidTotal) {
+                                    List<Payment> payments, long paidTotal, String deliveryTimeType,
+                                    String deliveryTimeCustom) {
 
     public record Supplier(String brandName, String businessName, String ownerName, String bizNo, String address,
                            String phone) {}
@@ -37,6 +38,6 @@ public record OrderDocumentResponse(Supplier supplier, Buyer buyer, String order
                 .toList(),
             v.adjustmentAmount(), v.adjustmentReason(), v.saleTotal(),
             v.payments().stream().map(x -> new Payment(x.receivedOn(), x.method().name(), x.amount())).toList(),
-            v.paidTotal());
+            v.paidTotal(), v.deliveryTimeType() == null ? null : v.deliveryTimeType().name(), v.deliveryTimeCustom());
     }
 }

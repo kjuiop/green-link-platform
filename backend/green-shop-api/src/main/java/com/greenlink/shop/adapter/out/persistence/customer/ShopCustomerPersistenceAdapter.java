@@ -3,7 +3,6 @@ package com.greenlink.shop.adapter.out.persistence.customer;
 import com.greenlink.shopcore.domain.customer.model.ShopCustomer;
 import com.greenlink.shopcore.domain.customer.model.ShopCustomerPage;
 import com.greenlink.shopcore.domain.customer.model.ShopCustomerSegment;
-import com.greenlink.shopcore.domain.customer.model.ShopCustomerType;
 import com.greenlink.shopcore.domain.customer.port.ShopCustomerRepository;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.Page;
@@ -131,14 +130,11 @@ class ShopCustomerPersistenceAdapter implements ShopCustomerRepository {
 
     @Override
     @Transactional(readOnly = true)
-    public ShopCustomerPage search(Long brandId, String keyword, ShopCustomerType type, ShopCustomerSegment segment,
+    public ShopCustomerPage search(Long brandId, String keyword, ShopCustomerSegment segment,
                                    int page, int size) {
         Specification<ShopCustomerJpaEntity> spec = (root, query, cb) -> {
             List<Predicate> where = new ArrayList<>();
             where.add(cb.equal(root.get("brandId"), brandId));
-            if (type != null) {
-                where.add(cb.equal(root.get("type"), type));
-            }
             if (segment != null) {
                 where.add(cb.equal(root.get("segment"), segment));
             }
