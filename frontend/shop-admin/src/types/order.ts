@@ -356,6 +356,8 @@ export interface ReceiveOrderBody {
 /** 주문 팝업에서 고른 고객의 거래 정보(#1097). recentPrices 는 참고값 — 단가를 자동으로 바꾸지 않는다 */
 export interface IntakeCustomerContext {
   customerId: number
+  /** 고객 이름(거래처명). 복사·수정으로 열면 주문자 이름과 다를 수 있다(#1144) */
+  customerName: string
   segment: 'PERSONAL' | 'BUSINESS' | 'FLORIST'
   companyName: string | null
   paymentTerms: PaymentTerms | null
@@ -381,15 +383,15 @@ export interface IntakeCustomerContext {
     orderedAt: string
     orderNo: string
   }[]
-  /** 주문자 추천(#1142): 등록 연락처 먼저, 그다음 지난 주문 주문자(최근 순, 번호 중복 제거). 최대 20개 */
+  /** 주문자 추천(#1142·#1144): 대표번호, 등록 연락처, 지난 주문 주문자(최근 순, 번호 중복 제거). 최대 20개 */
   senders: SenderSuggestion[]
 }
 
-/** 주문자 추천 한 줄. phone 은 숫자만. CONTACT: 고객 상세에 등록한 연락처, ORDER: 지난 주문 */
+/** 주문자 추천 한 줄. phone 은 숫자만. PRIMARY: 고객 대표번호, CONTACT: 고객 상세에 등록한 연락처, ORDER: 지난 주문 */
 export interface SenderSuggestion {
   name: string
   phone: string
-  source: 'CONTACT' | 'ORDER'
+  source: 'PRIMARY' | 'CONTACT' | 'ORDER'
 }
 
 export interface IntakeCustomer {

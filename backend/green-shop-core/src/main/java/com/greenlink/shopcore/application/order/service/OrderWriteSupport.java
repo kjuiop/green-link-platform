@@ -1,8 +1,6 @@
 package com.greenlink.shopcore.application.order.service;
 
-import com.greenlink.shopcore.application.customer.service.ShopCustomerRegistry;
 import com.greenlink.shopcore.application.order.dto.ReceiveOrderCommand;
-import com.greenlink.shopcore.domain.brand.model.ShopBrand;
 import com.greenlink.shopcore.domain.customer.model.ShopCustomer;
 import com.greenlink.shopcore.domain.customer.port.ShopCustomerRepository;
 import com.greenlink.shopcore.domain.order.model.ShopOrder;
@@ -13,39 +11,29 @@ import com.greenlink.shopcore.domain.salesetting.model.BrandSaleSetting;
 import com.greenlink.shopcore.domain.salesetting.port.BrandSaleSettingRepository;
 import com.greenlink.shopcore.global.exception.ShopBusinessException;
 import com.greenlink.shopcore.global.exception.ShopErrorCode;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.dao.DataIntegrityViolationException;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * 직원 접수·수정(#1093)이 같이 쓰는 상품 줄 만들기·고객 연결. 빈이 아니라 각 writer 가 들고 있다 —
+ * 직원 접수·수정(#1093)이 같이 쓰는 상품 줄 만들기·고른 고객 갱신. 번호로 고객을 찾아 붙이지 않는다(#1144). 빈이 아니라 각 writer 가 들고 있다 —
  * 호출한 writer 의 트랜잭션 안에서 돈다(여기에는 트랜잭션을 두지 않는다).
  */
 final class OrderWriteSupport {
 
-    private static final Logger log = LoggerFactory.getLogger(OrderWriteSupport.class);
-    /** 고객(비회원) 자동 등록은 휴대폰 번호일 때만 — 고객은 휴대폰으로 찾는다 */
-    private static final Pattern MOBILE = Pattern.compile("^01[016789]\\d{7,8}$");
-
     private final BrandSaleSettingRepository saleSettingRepository;
     private final ShopCustomerRepository customerRepository;
-    private final ShopCustomerRegistry customerRegistry;
     private final OwnProductRepository ownProductRepository;
 
     OrderWriteSupport(BrandSaleSettingRepository saleSettingRepository, ShopCustomerRepository customerRepository,
-                      ShopCustomerRegistry customerRegistry, OwnProductRepository ownProductRepository) {
+                      OwnProductRepository ownProductRepository) {
         this.saleSettingRepository = saleSettingRepository;
         this.ownProductRepository = ownProductRepository;
         this.customerRepository = customerRepository;
-        this.customerRegistry = customerRegistry;
     }
 
     /**
@@ -116,30 +104,6 @@ final class OrderWriteSupport {
     Long touch(ShopCustomer customer, LocalDateTime now) {
         customer.recordOrder(null, now);
         return customerRepository.save(customer).getId();
-    }
-
-    /**
-     * 고객을 안 골랐으면 휴대폰 번호로 찾거나 비회원으로 만든다.
-     * 유선 번호는 직원이 등록해 둔 같은 번호 고객이 있을 때만 연결하고(#1095), 없으면 고객 없이.
-     */
-    Long recordCustomer(ShopBrand brand, ShopOrder order, LocalDateTime now) {
-        String phone = order.getDetails().ordererPhone();
-        if (!MOBILE.matcher(phone).matches()) {
-            return customerRepository.findByBrandIdAndPhone(brand.getId(), phone)
-                .map(found -> touch(found, now))
-                .orElse(null);
-        }
-        String name = order.getDetails().ordererName();
-        try {
-            return customerRegistry.recordOrder(brand.getId(), brand.getCompanyId(), phone, name, now);
-        } catch (DataIntegrityViolationException first) {
-            try {
-                return customerRegistry.recordOrder(brand.getId(), brand.getCompanyId(), phone, name, now);
-            } catch (RuntimeException e) {
-                log.warn("접수 주문 고객 연결 실패, 고객 없이 저장합니다: brandId={}, {}", brand.getId(), e.getMessage());
-                return null;
-            }
-        }
     }
 
 }

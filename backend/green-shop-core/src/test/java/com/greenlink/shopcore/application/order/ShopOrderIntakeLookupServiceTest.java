@@ -144,6 +144,7 @@ class ShopOrderIntakeLookupServiceTest {
 
         var ctx = service.customerContext(BRAND_ADMIN, 1L, 5L);
 
+        assertThat(ctx.customerName()).isEqualTo("한빛건설");
         assertThat(ctx.segment()).isEqualTo("BUSINESS");
         assertThat(ctx.companyName()).isEqualTo("한빛건설(주)");
         assertThat(ctx.paymentTerms()).isEqualTo(com.greenlink.shopcore.domain.order.model.PaymentTerms.MONTHLY);
@@ -170,15 +171,13 @@ class ShopOrderIntakeLookupServiceTest {
         given(orderRepository.findRecentByCustomer(1L, 5L, 50)).willReturn(List.of(o1, o2));
         var suggestion = new com.greenlink.shopcore.domain.customer.model.SenderSuggestion("김대리", "01011112222",
             com.greenlink.shopcore.domain.customer.model.SenderSuggestion.Source.ORDER);
-        given(senderQuery.forCustomer(org.mockito.ArgumentMatchers.eq(1L), org.mockito.ArgumentMatchers.eq(5L),
-            any(List.class))).willReturn(List.of(suggestion));
+        given(senderQuery.forCustomer(org.mockito.ArgumentMatchers.eq(c), any(List.class))).willReturn(List.of(suggestion));
 
         var ctx = service.customerContext(BRAND_ADMIN, 1L, 5L);
 
         assertThat(ctx.senders()).containsExactly(suggestion);
         var captor = org.mockito.ArgumentCaptor.forClass(List.class);
-        verify(senderQuery).forCustomer(org.mockito.ArgumentMatchers.eq(1L), org.mockito.ArgumentMatchers.eq(5L),
-            captor.capture());
+        verify(senderQuery).forCustomer(org.mockito.ArgumentMatchers.eq(c), captor.capture());
         assertThat((List<com.greenlink.shopcore.domain.order.model.OrdererRecord>) captor.getValue())
             .extracting(r -> r.name() + ":" + r.phone()).containsExactly("김대리:01011112222", "박과장:01033334444");
         // 주문을 다시 읽지 않는다

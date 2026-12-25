@@ -20,6 +20,7 @@ import {
   type EventKind,
   type IntakeCustomer,
   type IntakeCustomerContext,
+  type SenderSuggestion,
   type IntakeOwnProduct,
   type IntakeProduct,
   type OrderChannel,
@@ -29,6 +30,9 @@ import {
 
 const won = (n: number) => `${n.toLocaleString('ko-KR')}원`
 // 화원(FLORIST)은 #1138 에서 없어졌다 — 1138 SQL 전 남은 값은 기업으로 보여 준다
+/** 주문자 추천 출처 표시(#1142·#1144) */
+const SENDER_SOURCE_SUFFIX: Record<SenderSuggestion['source'], string> = { PRIMARY: ' · 대표', CONTACT: ' · 연락처', ORDER: '' }
+
 const SEGMENT_LABEL: Record<IntakeCustomerContext['segment'], string> = { PERSONAL: '개인', BUSINESS: '기업', FLORIST: '기업' }
 
 /** 직원이 고를 수 있는 접수 경로(AI flower 는 고객이 직접 주문) */
@@ -306,7 +310,8 @@ export function NewOrderDialog({
     setEventKind(src.eventKind ?? 'OTHER')
     if (src.customerId != null) {
       // 수정은 결제조건을 그대로 둔다. 복사는 결제조건을 안 가져오니 고객 기본값으로 채운다
-      linkCustomer({ id: src.customerId, name: src.ordererName, phone: digits(src.ordererPhone), type: 'GUEST', lastOrderAt: null, segment: 'PERSONAL', companyName: null }, !full)
+      // 이름은 거래 정보(고객 이름)를 불러와서 보여 준다 — 주문자 이름은 공용 계정 직원일 수 있다(#1144)
+      linkCustomer({ id: src.customerId, name: '', phone: digits(src.ordererPhone), type: 'GUEST', lastOrderAt: null, segment: 'PERSONAL', companyName: null }, !full)
     }
     setOrdererName(src.ordererName)
     setOrdererPhone(formatPhone(src.ordererPhone))
@@ -412,6 +417,14 @@ export function NewOrderDialog({
     setCustomerResults(null)
   }
 
+  /**
+   * 연결된 고객 이름. 검색으로 고른 고객은 그 이름, 복사·수정으로 연 주문은 주문자 이름이 직원일 수 있어
+   * 거래 정보의 고객 이름을 쓰고 불러오기 전엔 '고객'(#1144)
+   */
+  const customerLabel = context && customer && context.customerId === customer.id
+    ? context.customerName
+    : customer?.name || '고객'
+
   /** 주문자 추천(#1142)에서 고르면 주문자 칸을 채운다. 같은 고객(회사 공용 계정)의 직원이라 고객 연결은 그대로 둔다 */
   function pickSender(phone: string) {
     const picked = context?.senders.find((s) => s.phone === phone)
@@ -423,8 +436,7 @@ export function NewOrderDialog({
   function changeOrdererPhone(v: string) {
     const next = formatPhoneInput(v)
     setOrdererPhone(next)
-    // 고른 고객과 다른 번호면 고객 연결을 끊는다(다른 사람 주문으로 묶이지 않게)
-    if (customer && digits(next) !== digits(customer.phone)) linkCustomer(null)
+    // 번호를 바꿔도 고른 고객은 그대로(#1144) — 공용 계정은 주문마다 주문자 번호가 다르다. 다른 고객은 다시 골라야 바뀐다
   }
 
   function addProduct(p: IntakeProduct) {
@@ -606,7 +618,14 @@ export function NewOrderDialog({
                 </div>
               </Section>
 
-              <Section title="고객" hint={customer ? `${customer.name} 고객에 연결됨` : '찾아서 고르거나 바로 입력'}>
+              <Section title="고객" hint={customer ? `${customerLabel} 고객에 연결됨` : '찾아서 골라야 고객에 연결돼요'}>
+                {customer && (
+                  <div className="flex justify-end">
+                    <button type="button" className="text-xs text-gray-500 hover:text-red-600 hover:underline" onClick={() => linkCustomer(null)}>
+                      고객 연결 해제
+                    </button>
+                  </div>
+                )}
                 <div className="relative">
                   <Input
                     aria-label="고객 검색"
@@ -691,7 +710,7 @@ export function NewOrderDialog({
                       <option value="">직접 입력</option>
                       {context.senders.map((s) => (
                         <option key={s.phone} value={s.phone}>
-                          {s.name} {formatPhone(s.phone)}{s.source === 'CONTACT' ? ' · 연락처' : ''}
+                          {s.name} {formatPhone(s.phone)}{SENDER_SOURCE_SUFFIX[s.source]}
                         </option>
                       ))}
                     </select>
@@ -993,6 +1012,9 @@ export function NewOrderDialog({
                     </Chip>
                   ))}
                 </div>
+                {!customer && (paymentTerms === 'MONTHLY' || paymentTerms === 'TAX_INVOICE') && (
+                  <p className="text-xs text-amber-700">고객을 고르지 않으면 고객 장부·미수에 잡히지 않아요. 위 고객 검색에서 거래처를 골라 주세요.</p>
+                )}
               </Section>
             </div>
 

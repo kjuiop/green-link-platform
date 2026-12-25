@@ -121,9 +121,9 @@ public class ShopOrderIntakeLookupService implements ShopOrderIntakeLookupUseCas
         List<OrdererRecord> orderers = orders.stream()
             .map(o -> new OrdererRecord(o.getDetails().ordererName(), o.getDetails().ordererPhone(), o.getCreatedAt()))
             .toList();
-        return new IntakeCustomerContext(c.getId(), c.getProfile().segment().name(), c.getProfile().companyName(),
+        return new IntakeCustomerContext(c.getId(), c.getName(), c.getProfile().segment().name(), c.getProfile().companyName(),
             c.getProfile().paymentTerms(), c.getMemo(), recent, RecentPrices.of(orders),
-            senderQuery.forCustomer(brandId, customerId, orderers));
+            senderQuery.forCustomer(c, orderers));
     }
 
     private static String itemSummary(ShopOrder o) {

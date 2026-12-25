@@ -328,7 +328,7 @@ function CustomersView() {
                 </Button>
               </div>
               <p className="text-xs text-gray-400">
-                주문서의 보내는 분 휴대폰으로 고객을 묶어요. 유선 번호 거래처는 [고객 등록]으로 먼저 등록하면 그 번호 주문이 연결돼요.
+                쇼핑몰 주문은 로그인 계정으로, 비회원은 보내는 분 휴대폰으로 고객에 묶여요. 전화 주문은 접수할 때 고객을 골라야 연결돼요.
               </p>
             </CardContent>
           </Card>

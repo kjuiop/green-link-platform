@@ -3,7 +3,6 @@ package com.greenlink.shopcore.application.order.service;
 import com.greenlink.shopcore.application.ledger.service.ShopLedgerRecorder;
 import com.greenlink.shopcore.application.audit.dto.AuditEntry;
 import com.greenlink.shopcore.application.audit.service.AuditRecorder;
-import com.greenlink.shopcore.application.customer.service.ShopCustomerRegistry;
 import com.greenlink.shopcore.application.order.dto.DuplicateCandidate;
 import com.greenlink.shopcore.application.order.dto.ReceiveOrderCommand;
 import com.greenlink.shopcore.application.order.exception.DuplicateOrderSuspectedException;
@@ -39,7 +38,6 @@ public class ShopOrderIntakeWriter {
     private final ShopOrderRepository orderRepository;
     private final BrandSaleSettingRepository saleSettingRepository;
     private final ShopCustomerRepository customerRepository;
-    private final ShopCustomerRegistry customerRegistry;
     private final OrderNoGenerator orderNoGenerator;
     private final AuditRecorder audit;
     private final OrderWriteSupport support;
@@ -47,19 +45,16 @@ public class ShopOrderIntakeWriter {
     private final ShopLedgerRecorder ledger;
 
     public ShopOrderIntakeWriter(ShopOrderRepository orderRepository, BrandSaleSettingRepository saleSettingRepository,
-                                 ShopCustomerRepository customerRepository, ShopCustomerRegistry customerRegistry,
-                                 OrderNoGenerator orderNoGenerator, AuditRecorder audit,
+                                 ShopCustomerRepository customerRepository, OrderNoGenerator orderNoGenerator, AuditRecorder audit,
                                  OwnProductRepository ownProductRepository,
             ShopLedgerRecorder ledger) {
         this.ledger = ledger;
         this.orderRepository = orderRepository;
         this.saleSettingRepository = saleSettingRepository;
         this.customerRepository = customerRepository;
-        this.customerRegistry = customerRegistry;
         this.orderNoGenerator = orderNoGenerator;
         this.audit = audit;
-        this.support = new OrderWriteSupport(saleSettingRepository, customerRepository, customerRegistry,
-            ownProductRepository);
+        this.support = new OrderWriteSupport(saleSettingRepository, customerRepository, ownProductRepository);
     }
 
     @Transactional
@@ -74,7 +69,8 @@ public class ShopOrderIntakeWriter {
         if (!similar.isEmpty() && !command.duplicateAcknowledged()) {
             throw new DuplicateOrderSuspectedException(similar);
         }
-        order.withCustomer(chosen != null ? support.touch(chosen, now) : support.recordCustomer(brand, order, now));
+        // 고객은 직원이 고른 고객뿐 — 주문자 번호로 찾거나 새로 만들지 않는다(#1144)
+        order.withCustomer(chosen != null ? support.touch(chosen, now) : null);
         ShopOrder saved = orderRepository.save(order);
         ledger.sync(saved);
         audit.record(AuditEntry.of(AuditAction.ORDER_CREATE, null, brand.getId(), "ORDER", saved.getId(),
