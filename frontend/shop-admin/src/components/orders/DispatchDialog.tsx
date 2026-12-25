@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { dispatchOrder, fetchDispatchOptions } from '@/lib/api/orderApi'
 import {
   DUPLICATE_FIELD_LABEL,
+  formatDelivery,
   ONURIM_PROGRESS_LABEL,
   type AdminOrderDetail,
   type AdminOrderItem,
@@ -15,7 +16,6 @@ import {
 } from '@/types/order'
 
 const won = (n: number) => `${n.toLocaleString('ko-KR')}원`
-const when = (iso: string) => new Date(iso).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 
 /** 수주사를 바꾸면 줄마다 미리 고를 상품: 지금 연결된 온우림 상품 → 같은 이름 상품 → 없음 */
 function prefill(items: AdminOrderItem[], vendor: DispatchVendor | undefined): Record<number, number | ''> {
@@ -142,7 +142,7 @@ export function DispatchDialog({ brandId, order, onDone, redispatch = false }: {
                         <b>{l.orderNo}</b> · 온우림 {l.onurimOrderNumber ?? '-'} · {l.vendorName ?? '수주사 미확인'} ·{' '}
                         {l.progressStatus ? (ONURIM_PROGRESS_LABEL[l.progressStatus]?.label ?? l.progressStatus) : '확인 전'}
                         <br />
-                        {when(l.deliveryAt)} · {l.receiverName ?? '-'} · {l.placeName ?? '-'} · {l.itemSummary}
+                        {formatDelivery(l.deliveryAt, l.deliveryTimeType, l.deliveryTimeCustom)} · {l.receiverName ?? '-'} · {l.placeName ?? '-'} · {l.itemSummary}
                         <span className="ml-1 text-red-600">
                           (같음: {l.matched.map((m) => DUPLICATE_FIELD_LABEL[m as DuplicateField] ?? m).join(', ')})
                         </span>
