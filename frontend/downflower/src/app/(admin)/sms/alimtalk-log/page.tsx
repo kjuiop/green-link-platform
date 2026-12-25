@@ -7,7 +7,7 @@ import { fetchOrders } from '@/lib/api/orderApi'
 import { fetchSmsMessages, SmsMessage } from '@/lib/api/smsApi'
 import { Order } from '@/types/order'
 import { Search } from 'lucide-react'
-import { openOrderWindow, formatPhone } from '@/lib/utils'
+import { openOrderWindow, formatPhone, formatSentAt } from '@/lib/utils'
 
 const PAGE_SIZE = 20
 
@@ -156,7 +156,7 @@ export default function AlimtalkLogPage() {
                       <span className="font-mono text-xs text-gray-400">{sms.type === 'PHONE_VERIFICATION' ? '본인인증' : `주문 #${sms.orderId}`}</span>
                     )}
                   </TableCell>
-                  <TableCell className="text-sm">{sms.sentAt}</TableCell>
+                  <TableCell className="text-sm">{formatSentAt(sms.sentAt)}</TableCell>
                   <TableCell className="text-sm">{order?.vendorName ?? '-'}</TableCell>
                   <TableCell className="text-sm">{order?.productName ?? '-'}</TableCell>
                   <TableCell className="font-mono text-sm">{formatPhone(sms.receiver)}</TableCell>
@@ -240,7 +240,7 @@ export default function AlimtalkLogPage() {
                 </div>
               </div>
               <div className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-gray-400">
-                <span>{sms.sentAt}</span>
+                <span>{formatSentAt(sms.sentAt)}</span>
                 <span>{formatPhone(sms.receiver)}</span>
                 {sms.templateCode && <span>{sms.templateCode}</span>}
               </div>

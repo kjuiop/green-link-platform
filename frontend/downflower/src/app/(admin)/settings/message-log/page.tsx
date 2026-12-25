@@ -8,7 +8,7 @@ import { fetchSettingsSmsMessages, isResendable, resendMessage, SmsMessage } fro
 import { Order } from '@/types/order'
 import { SmsMessageDetailDialog } from '@/components/sms/SmsMessageDetailDialog'
 import { Search, RefreshCw } from 'lucide-react'
-import { openOrderWindow } from '@/lib/utils'
+import { openOrderWindow, formatSentAt } from '@/lib/utils'
 import { authHeaders, fetchWithAuth } from '@/lib/api/fetchWithAuth'
 
 const PAGE_SIZE = 20
@@ -198,7 +198,7 @@ export default function MessagesPage() {
                       <span className="font-mono text-xs text-gray-400">{sms.type === 'PHONE_VERIFICATION' ? '본인인증' : `주문 #${sms.orderId}`}</span>
                     )}
                   </TableCell>
-                  <TableCell className="text-sm">{sms.sentAt}</TableCell>
+                  <TableCell className="text-sm">{formatSentAt(sms.sentAt)}</TableCell>
                   <TableCell className="text-sm">{order?.vendorName ?? '-'}</TableCell>
                   <TableCell className="text-sm">{order?.productName ?? '-'}</TableCell>
                   <TableCell className="text-sm">{order?.ordererName ?? '-'}</TableCell>
@@ -287,7 +287,7 @@ export default function MessagesPage() {
                 )}
               </div>
               <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-xs text-gray-400">
-                <span>발송 {sms.sentAt} · {sms.receiver}</span>
+                <span>발송 {formatSentAt(sms.sentAt)} · {sms.receiver}</span>
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
