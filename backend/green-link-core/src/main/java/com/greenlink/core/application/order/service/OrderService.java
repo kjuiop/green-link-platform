@@ -40,6 +40,7 @@ import com.greenlink.core.domain.receipt.port.ReceiptConfirmationRepository;
 import com.greenlink.core.domain.referencephoto.port.ReferencePhotoRepository;
 import com.greenlink.core.domain.receipt.model.ReceiptConfirmation;
 import com.greenlink.core.domain.sms.model.SmsMessage;
+import com.greenlink.core.domain.sms.model.SmsMessageType;
 import com.greenlink.core.domain.sms.model.SmsStatus;
 import com.greenlink.core.domain.sms.port.SmsMessageRepository;
 import com.greenlink.core.global.exception.BusinessException;
@@ -283,7 +284,24 @@ public class OrderService implements CreateOrderUseCase, GetOrderUseCase,
 
     private record OrderingInfo(String name, String phone) {}
 
-    private record MessageInfo(String status, String sentAt) {}
+    record MessageInfo(String status, String sentAt) {}
+
+    /**
+     * 주문의 문자 상태(#1162) — 고객에게 배송완료 문자(DELIVERY: 사진 문자·알림톡)가 갔는지만 본다.
+     * 수주사 신규 발주 알림(ORDER_NOTIFY)은 세지 않는다. 없으면 NONE, 성공이 하나라도 있으면 SENT(첫 성공 시각), 실패만 있으면 FAIL.
+     */
+    static MessageInfo messageInfoOf(List<SmsMessage> msgs) {
+        List<SmsMessage> delivery = msgs.stream().filter(m -> m.getType() == SmsMessageType.DELIVERY).toList();
+        if (delivery.isEmpty()) {
+            return new MessageInfo("NONE", null);
+        }
+        List<SmsMessage> success = delivery.stream().filter(m -> m.getStatus() == SmsStatus.SUCCESS).toList();
+        if (success.isEmpty()) {
+            return new MessageInfo("FAIL", null);
+        }
+        String sentAt = success.stream().map(SmsMessage::getSentAt).filter(Objects::nonNull).findFirst().orElse(null);
+        return new MessageInfo("SENT", sentAt);
+    }
 
     private Map<Long, VendorInfo> buildVendorInfoMap() {
         List<Admin> adminsWithCompany = adminRepository.findAllVendors();
@@ -462,20 +480,7 @@ public class OrderService implements CreateOrderUseCase, GetOrderUseCase,
                 .collect(Collectors.groupingBy(SmsMessage::getOrderId));
         Map<Long, MessageInfo> result = new HashMap<>();
         for (Long id : orderIds) {
-            List<SmsMessage> msgs = byOrder.getOrDefault(id, List.of());
-            if (msgs.isEmpty()) {
-                result.put(id, new MessageInfo("NONE", null));
-            } else if (msgs.stream().anyMatch(m -> m.getStatus() == SmsStatus.SUCCESS)) {
-                String sentAt = msgs.stream()
-                        .filter(m -> m.getStatus() == SmsStatus.SUCCESS)
-                        .map(SmsMessage::getSentAt)
-                        .filter(Objects::nonNull)
-                        .findFirst()
-                        .orElse(null);
-                result.put(id, new MessageInfo("SENT", sentAt));
-            } else {
-                result.put(id, new MessageInfo("FAIL", null));
-            }
+            result.put(id, messageInfoOf(byOrder.getOrDefault(id, List.of())));
         }
         return result;
     }
@@ -803,22 +808,9 @@ public class OrderService implements CreateOrderUseCase, GetOrderUseCase,
     }
 
     private OrderResult toResult(Order order) {
-        List<SmsMessage> msgs = smsMessageRepository.findAllByOrderId(order.getId());
-        String messageStatus;
-        String messageSentAt = null;
-        if (msgs.isEmpty()) {
-            messageStatus = "NONE";
-        } else if (msgs.stream().anyMatch(m -> m.getStatus() == SmsStatus.SUCCESS)) {
-            messageStatus = "SENT";
-            messageSentAt = msgs.stream()
-                    .filter(m -> m.getStatus() == SmsStatus.SUCCESS)
-                    .map(SmsMessage::getSentAt)
-                    .filter(Objects::nonNull)
-                    .findFirst()
-                    .orElse(null);
-        } else {
-            messageStatus = "FAIL";
-        }
+        MessageInfo message = messageInfoOf(smsMessageRepository.findAllByOrderId(order.getId()));
+        String messageStatus = message.status();
+        String messageSentAt = message.sentAt();
         int refCount = referencePhotoRepository.countByOrderIds(List.of(order.getId()))
                 .getOrDefault(order.getId(), 0L).intValue();
         ReceiptConfirmation receipt = receiptConfirmationRepository.findByOrderId(order.getId()).orElse(null);

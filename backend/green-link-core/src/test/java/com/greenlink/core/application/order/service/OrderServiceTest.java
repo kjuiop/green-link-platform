@@ -754,6 +754,22 @@ class OrderServiceTest {
     }
 
     @Test
+    void getOrder_messageStatus_ignoresVendorNotification() {
+        // #1162 수주완료 주문에 수주사 알림만 성공해 있으면 문자 상태는 NONE
+        given(orderRepository.findById(1L)).willReturn(Optional.of(orderingOrder(1L, OrderStatus.ACCEPTED)));
+        stubToResultReads();
+        com.greenlink.core.domain.sms.model.SmsMessage notify =
+                com.greenlink.core.domain.sms.model.SmsMessage.createNotification(1L, "01011112222", "신규 발주");
+        notify.markSuccess("n-1", "2026-12-24 09:00:00");
+        given(smsMessageRepository.findAllByOrderId(1L)).willReturn(List.of(notify));
+
+        OrderResult result = service.getOrder(1L, false);
+
+        assertThat(result.messageStatus()).isEqualTo("NONE");
+        assertThat(result.messageSentAt()).isNull();
+    }
+
+    @Test
     void getOrder_normalOrder_isVisibleToEveryone() {
         given(orderRepository.findById(1L)).willReturn(Optional.of(orderingOrder(1L, OrderStatus.PENDING)));
         stubToResultReads();
