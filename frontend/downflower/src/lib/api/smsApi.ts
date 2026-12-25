@@ -5,6 +5,8 @@ export type SmsMessage = {
   id: number
   orderId: number | null
   receiver: string
+  message: string | null
+  imageUrl: string | null
   type?: 'DELIVERY' | 'ORDER_NOTIFY' | 'PHONE_VERIFICATION'
   status: 'SUCCESS' | 'FAIL'
   failReason: string | null

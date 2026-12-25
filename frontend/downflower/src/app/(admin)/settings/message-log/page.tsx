@@ -6,6 +6,7 @@ import { Pagination } from '@/components/ui/Pagination'
 import { fetchOrders } from '@/lib/api/orderApi'
 import { fetchSettingsSmsMessages, isResendable, resendMessage, SmsMessage } from '@/lib/api/smsApi'
 import { Order } from '@/types/order'
+import { SmsMessageDetailDialog } from '@/components/sms/SmsMessageDetailDialog'
 import { Search, RefreshCw } from 'lucide-react'
 import { openOrderWindow } from '@/lib/utils'
 import { authHeaders, fetchWithAuth } from '@/lib/api/fetchWithAuth'
@@ -28,6 +29,7 @@ type MessageRow = {
 }
 
 export default function MessagesPage() {
+  const [detail, setDetail] = useState<{ sms: SmsMessage; orderNumber?: string } | null>(null)
   const [rows, setRows] = useState<MessageRow[]>([])
   const [loading, setLoading] = useState(true)
   const [companies, setCompanies] = useState<Company[]>([])
@@ -167,19 +169,20 @@ export default function MessagesPage() {
               <TableHead>주문자</TableHead>
               <TableHead>수신번호</TableHead>
               <TableHead>발송상태</TableHead>
+              <TableHead>내용</TableHead>
               <TableHead>재발송</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {loading ? (
               <TableRow>
-                <TableCell colSpan={8} className="py-10 text-center text-sm text-gray-400">
+                <TableCell colSpan={9} className="py-10 text-center text-sm text-gray-400">
                   불러오는 중...
                 </TableCell>
               </TableRow>
             ) : paginatedRows.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={8} className="py-10 text-center text-sm text-gray-400">
+                <TableCell colSpan={9} className="py-10 text-center text-sm text-gray-400">
                   검색 결과가 없습니다.
                 </TableCell>
               </TableRow>
@@ -210,6 +213,15 @@ export default function MessagesPage() {
                         발송실패
                       </span>
                     )}
+                  </TableCell>
+                  <TableCell>
+                    <button
+                      type="button"
+                      onClick={() => setDetail({ sms, orderNumber: order?.orderNumber })}
+                      className="rounded-md border px-2 py-1 text-xs text-gray-600 hover:bg-gray-50"
+                    >
+                      보기
+                    </button>
                   </TableCell>
                   <TableCell>
                     {isResendable(sms) && (
@@ -276,16 +288,25 @@ export default function MessagesPage() {
               </div>
               <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-xs text-gray-400">
                 <span>발송 {sms.sentAt} · {sms.receiver}</span>
-                {isResendable(sms) && (
+                <div className="flex items-center gap-1.5">
                   <button
-                    onClick={() => handleResend(sms.id)}
-                    disabled={resendingIds.has(sms.id)}
-                    className="flex items-center gap-1 rounded-md border px-2 py-1 text-xs text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+                    type="button"
+                    onClick={() => setDetail({ sms, orderNumber: order?.orderNumber })}
+                    className="rounded-md border px-2 py-1 text-xs text-gray-600 hover:bg-gray-50"
                   >
-                    <RefreshCw className="h-3 w-3" />
-                    재발송
+                    내용 보기
                   </button>
-                )}
+                  {isResendable(sms) && (
+                    <button
+                      onClick={() => handleResend(sms.id)}
+                      disabled={resendingIds.has(sms.id)}
+                      className="flex items-center gap-1 rounded-md border px-2 py-1 text-xs text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+                    >
+                      <RefreshCw className="h-3 w-3" />
+                      재발송
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           ))
@@ -300,6 +321,7 @@ export default function MessagesPage() {
           />
         )}
       </div>
+      <SmsMessageDetailDialog sms={detail?.sms ?? null} orderNumber={detail?.orderNumber} onClose={() => setDetail(null)} />
     </div>
   )
 }
