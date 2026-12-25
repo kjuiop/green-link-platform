@@ -1156,7 +1156,7 @@ class ShopSecurityRulesTest {
         verifyNoInteractions(intakeLookupUseCase);
         var now = java.time.LocalDateTime.of(2026, 12, 10, 10, 0);
         when(intakeLookupUseCase.customerContext(any(), eq(1L), eq(5L))).thenReturn(
-            new com.greenlink.shopcore.application.order.dto.IntakeCustomerContext(5L, "BUSINESS", "한빛건설(주)",
+            new com.greenlink.shopcore.application.order.dto.IntakeCustomerContext(5L, "한빛건설", "BUSINESS", "한빛건설(주)",
                 com.greenlink.shopcore.domain.order.model.PaymentTerms.MONTHLY, "리본 확인",
                 List.of(new com.greenlink.shopcore.application.order.dto.IntakeCustomerContext.RecentOrder(9L,
                     "S-1", now, now.plusDays(1), "근조 3단", 85000L, "NOT_DISPATCHED", "RECEIVED")),
@@ -1167,6 +1167,7 @@ class ShopSecurityRulesTest {
 
         mvc.perform(get("/api/brands/1/orders/intake/customers/5").header("Authorization", brandAdmin()))
             .andExpect(status().isOk())
+            .andExpect(jsonPath("$.customerName").value("한빛건설"))
             .andExpect(jsonPath("$.senders[0].phone").value("01011112222"))
             .andExpect(jsonPath("$.senders[0].source").value("ORDER"))
             .andExpect(jsonPath("$.paymentTerms").value("MONTHLY"))

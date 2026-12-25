@@ -356,6 +356,8 @@ export interface ReceiveOrderBody {
 /** 주문 팝업에서 고른 고객의 거래 정보(#1097). recentPrices 는 참고값 — 단가를 자동으로 바꾸지 않는다 */
 export interface IntakeCustomerContext {
   customerId: number
+  /** 고객 이름(거래처명). 복사·수정으로 열면 주문자 이름과 다를 수 있다(#1144) */
+  customerName: string
   segment: 'PERSONAL' | 'BUSINESS' | 'FLORIST'
   companyName: string | null
   paymentTerms: PaymentTerms | null

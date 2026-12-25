@@ -144,6 +144,7 @@ class ShopOrderIntakeLookupServiceTest {
 
         var ctx = service.customerContext(BRAND_ADMIN, 1L, 5L);
 
+        assertThat(ctx.customerName()).isEqualTo("한빛건설");
         assertThat(ctx.segment()).isEqualTo("BUSINESS");
         assertThat(ctx.companyName()).isEqualTo("한빛건설(주)");
         assertThat(ctx.paymentTerms()).isEqualTo(com.greenlink.shopcore.domain.order.model.PaymentTerms.MONTHLY);
