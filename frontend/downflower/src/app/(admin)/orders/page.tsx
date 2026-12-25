@@ -19,6 +19,7 @@ import VendorInfoPopup from '@/components/vendor/VendorInfoPopup'
 import { fmtMinute } from '@/lib/utils/formatDateTime'
 import { highlightGrade } from '@/lib/utils/productName'
 import { orderTotalOf } from '@/lib/utils/orderAmount'
+import { useIsClient } from '@/hooks/use-is-client'
 
 type SearchField = '발주사명' | '수주사명' | '주문일' | '배송일' | '주문자' | '받는분' | '배달장소' | '보내는분' | '인수자' | '주문번호'
 type DeletedFilter = '정상' | '삭제' | '전체'
@@ -125,8 +126,9 @@ export default function OrdersPage() {
   const [completedAtFrom, setCompletedAtFrom] = useState('')
   const [completedAtTo, setCompletedAtTo] = useState('')
 
-  const isSuperAdmin = typeof window !== 'undefined' && sessionIsSuperAdmin()
-  const canSeeMsgTime = typeof window !== 'undefined' && canOrder()
+  const isClient = useIsClient()
+  const isSuperAdmin = isClient && sessionIsSuperAdmin()
+  const canSeeMsgTime = isClient && canOrder()
 
   const [msgTimeSortDir, setMsgTimeSortDir] = useState<'asc' | 'desc' | null>(null)
 
