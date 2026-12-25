@@ -1,6 +1,7 @@
 package com.greenlink.shopcore.application.order.service;
 
 import com.greenlink.shopcore.application.order.dto.OnurimOrderRequest;
+import com.greenlink.shopcore.domain.order.model.DeliveryTimeType;
 import com.greenlink.shopcore.domain.order.model.ShopOrder;
 import com.greenlink.shopcore.domain.order.model.ShopOrderDetails;
 import com.greenlink.shopcore.domain.order.model.ShopOrderIntake;
@@ -19,8 +20,10 @@ import java.util.Map;
  */
 final class OnurimOrderRequests {
 
-    /** 결혼식 배송 완료 사진은 예식(배송 일시) 30분 전에 예약 발송 — 온우림 규칙(결혼식은 예약 발송 필수), 사용자 결정. */
+    /** 결혼식 배송 완료 사진은 배송 일시 30분 전에 예약 발송 — 온우림 규칙(결혼식은 예약 발송 필수), 사용자 결정(#955). */
     static final Duration WEDDING_PHOTO_LEAD = Duration.ofMinutes(30);
+    /** 배송시간이 '예식'이면 예식 1시간 전 — 온우림 발주 화면이 예식을 고르면 자동으로 잡는 값과 같다(#1152) */
+    static final Duration CEREMONY_PHOTO_LEAD = Duration.ofHours(1);
     static final int VENDOR_MEMO_MAX = 500;
 
     private static final Map<String, String> EVENT_TYPE = Map.of("FUNERAL", "장례식", "WEDDING", "결혼식");
@@ -67,7 +70,10 @@ final class OnurimOrderRequests {
         LocalDateTime at = d.deliveryAt();
         String eventType = EVENT_TYPE.getOrDefault(d.eventKind(), "기타");
         boolean wedding = "결혼식".equals(eventType);
-        LocalDateTime photoAt = at.minus(WEDDING_PHOTO_LEAD);
+        DeliveryTimeType timeType = order.getIntake().timeType();
+        // 예식이면 결혼식이 아니어도 온우림 화면처럼 예약 발송(예식 1시간 전)
+        boolean scheduled = wedding || timeType == DeliveryTimeType.CEREMONY;
+        LocalDateTime photoAt = at.minus(timeType == DeliveryTimeType.CEREMONY ? CEREMONY_PHOTO_LEAD : WEDDING_PHOTO_LEAD);
         // 온우림은 예약 발송을 배송 날짜의 시·분으로만 받는다 — 자정을 넘기면 그날 00:00
         if (!photoAt.toLocalDate().equals(at.toLocalDate())) {
             photoAt = at.toLocalDate().atStartOfDay();
@@ -83,9 +89,10 @@ final class OnurimOrderRequests {
             RegionNames.fullSido(d.sido()),
             RegionNames.onurimSigungu(d.sido(), d.sigungu()),
             at.format(DATE),
-            "까지",
-            at.format(HOUR),
-            at.format(MINUTE),
+            timeType.onurimLabel(),
+            timeType.hasTime() ? at.format(HOUR) : "",
+            timeType.hasTime() ? at.format(MINUTE) : "",
+            timeType == DeliveryTimeType.CUSTOM ? order.getIntake().deliveryTimeCustom() : null,
             d.deliveryAddress(),
             d.deliveryAddressDetail(),
             eventType,
@@ -98,9 +105,9 @@ final class OnurimOrderRequests {
             hasReceiverPhone ? formatPhone(d.receiverPhone()) : "",
             true,
             hasReceiverPhone,
-            wedding ? "scheduled" : "immediate",
-            wedding ? photoAt.format(HOUR) : null,
-            wedding ? photoAt.format(MINUTE) : null,
+            scheduled ? "scheduled" : "immediate",
+            scheduled ? photoAt.format(HOUR) : null,
+            scheduled ? photoAt.format(MINUTE) : null,
             vendorMemo);
     }
 

@@ -8,13 +8,20 @@ import { ProductPhoto } from '@/components/products/ProductPhoto'
 import { ApiError } from '@/lib/api/client'
 import { fetchIntakeCustomerContext, fetchOrder, receiveOrder, reviseOrder, searchIntakeCustomers, searchIntakeOwnProducts, searchIntakeProducts } from '@/lib/api/orderApi'
 import { formatPhone, formatPhoneInput } from '@/lib/phone'
+import { CASH_RECEIPT_TYPE_LABEL, type CashReceiptType } from '@/types/customer'
 import {
   CUSTOMER_ORDER_STATUS_LABEL,
+  DELIVERY_TIME_CUSTOM_MAX,
+  DELIVERY_TIME_TYPE_LABEL,
+  DELIVERY_TIME_TYPES,
   DUPLICATE_FIELD_LABEL,
+  formatDelivery,
+  hasDeliveryTime,
   ORDER_CHANNEL_LABEL,
   PAYMENT_TERMS_LABEL,
   SELECTABLE_PAYMENT_TERMS,
   type AdminOrderDetail,
+  type DeliveryTimeType,
   type DuplicateCandidate,
   type DuplicateField,
   type EventKind,
@@ -63,7 +70,23 @@ interface Line {
   onurimPrice: number | null
 }
 
-type Field = 'ordererName' | 'ordererPhone' | 'receiverName' | 'deliveryDate' | 'place' | 'items' | 'receiverPhone'
+type Field = 'ordererName' | 'ordererPhone' | 'receiverName' | 'deliveryDate' | 'deliveryTime' | 'place' | 'items' | 'receiverPhone'
+  | 'cashReceipt'
+
+const CASH_RECEIPT_TYPES: CashReceiptType[] = ['INCOME_DEDUCTION', 'EXPENSE_PROOF']
+const RECEIPT_MOBILE_RE = /^01\d{8,9}$/
+
+function formatBizNo(v: string | null): string {
+  if (!v) return ''
+  const m = v.match(/^(\d{3})(\d{2})(\d{5})$/)
+  return m ? `${m[1]}-${m[2]}-${m[3]}` : v
+}
+
+/** 현금영수증 번호 표시 — 소득공제는 휴대폰, 지출증빙은 사업자번호 모양 */
+function formatReceiptNumber(type: CashReceiptType | null, v: string | null): string {
+  if (!v) return ''
+  return type === 'EXPENSE_PROOF' ? formatBizNo(v) : formatPhone(v)
+}
 
 function localDate(offsetDays: number): string {
   const d = new Date()
@@ -197,7 +220,9 @@ export function NewOrderDialog({
   const [deliveryDate, setDeliveryDate] = useState('')
   const [hour, setHour] = useState('10')
   const [minute, setMinute] = useState('00')
-  const [eventAt, setEventAt] = useState('')
+  /** 배송시간 형식(#1152, 온우림과 같은 5가지). 3시간이내·직접입력은 시·분 없이 배송일만 */
+  const [timeType, setTimeType] = useState<DeliveryTimeType>('BY')
+  const [timeCustom, setTimeCustom] = useState('')
   const [placeName, setPlaceName] = useState('')
   const [address, setAddress] = useState('')
   const [addressDetail, setAddressDetail] = useState('')
@@ -215,8 +240,13 @@ export function NewOrderDialog({
   const [paymentTerms, setPaymentTerms] = useState<PaymentTerms | ''>('')
   /** 수정 중인 주문에 저장돼 있던 이전 결제조건(즉시결제·기타). 그대로 둘 수 있게 칩을 하나 더 보여 준다(#1138) */
   const [legacyTerms, setLegacyTerms] = useState<PaymentTerms | null>(null)
+  /** 결제조건이 현금영수증일 때(#1152) — 고객 기본값을 제안, 발급 연동 없음 */
+  const [cashReceiptType, setCashReceiptType] = useState<CashReceiptType | null>(null)
+  const [cashReceiptNumber, setCashReceiptNumber] = useState('')
 
   const event = EVENT_KINDS.find((e) => e.value === eventKind) ?? EVENT_KINDS[0]
+  /** 결혼식은 온우림에 사진 예약 문자 시각이 필수 — 시각 없는 형식은 못 고른다(#1152) */
+  const weddingNeedsTime = eventKind === 'WEDDING' && !hasDeliveryTime(timeType)
   const lineTotal = useMemo(
     () => lines.reduce((sum, l) => sum + (toNumber(l.unitPrice) ?? 0) * (toNumber(l.quantity) ?? 0), 0),
     [lines],
@@ -277,7 +307,8 @@ export function NewOrderDialog({
     setDeliveryDate('')
     setHour('10')
     setMinute('00')
-    setEventAt('')
+    setTimeType('BY')
+    setTimeCustom('')
     setPlaceName('')
     setAddress('')
     setAddressDetail('')
@@ -293,6 +324,8 @@ export function NewOrderDialog({
     setInternalMemo('')
     setPaymentTerms('')
     setLegacyTerms(null)
+    setCashReceiptType(null)
+    setCashReceiptNumber('')
   }
 
   function openDialog() {
@@ -340,7 +373,10 @@ export function NewOrderDialog({
       setDeliveryDate(src.deliveryAt.slice(0, 10))
       setHour(src.deliveryAt.slice(11, 13))
       setMinute(src.deliveryAt.slice(14, 16))
-      setEventAt(src.intake.eventAt ? src.intake.eventAt.slice(0, 16) : '')
+      setTimeType(src.intake.deliveryTimeType ?? 'BY')
+      setTimeCustom(src.intake.deliveryTimeCustom ?? '')
+      setCashReceiptType(src.intake.cashReceiptType)
+      setCashReceiptNumber(formatReceiptNumber(src.intake.cashReceiptType, src.intake.cashReceiptNumber))
       setMemo(src.memo ?? '')
       setVendorMemo(src.intake.vendorMemo ?? '')
       setInternalMemo(src.intake.internalMemo ?? '')
@@ -376,6 +412,14 @@ export function NewOrderDialog({
     setOpen(false)
   }
 
+  /** 현금영수증 구분·번호가 비어 있을 때만 고객 기본값으로 채운다 */
+  function fillCashReceipt(ctx: IntakeCustomerContext | null) {
+    if (!ctx?.cashReceiptType) return
+    const type = ctx.cashReceiptType
+    setCashReceiptType((cur) => cur ?? type)
+    setCashReceiptNumber((cur) => cur || formatReceiptNumber(type, ctx.cashReceiptNumber))
+  }
+
   /**
    * 고객 연결을 바꾸고 그 고객의 거래 정보를 불러온다. fillTerms: 결제조건이 비어 있으면 고객 기본값으로.
    * 핸들러에서만 부른다(이펙트 안 setState 금지).
@@ -392,8 +436,27 @@ export function NewOrderDialog({
         setContext(ctx)
         const terms = ctx.paymentTerms
         if (fillTerms && terms && SELECTABLE_PAYMENT_TERMS.includes(terms)) setPaymentTerms((cur) => cur || terms)
+        if (fillTerms && ctx.cashReceiptType) fillCashReceipt(ctx)
       })
       .catch(() => { /* 참고 정보라 못 불러와도 접수는 계속 */ })
+  }
+
+  function choosePaymentTerms(p: PaymentTerms) {
+    const next = paymentTerms === p ? '' : p
+    setPaymentTerms(next)
+    if (next === 'CASH_RECEIPT') fillCashReceipt(context)
+  }
+
+  /** 현금영수증 구분을 바꾸면 번호를 비운다 */
+  function chooseCashReceipt(t: CashReceiptType) {
+    if (cashReceiptType === t) return
+    setCashReceiptType(t)
+    setCashReceiptNumber('')
+  }
+
+  /** 저장할 배송 일시 — 시각 없는 형식은 그날 00:00(서버와 같음) */
+  function deliveryAtValue(): string {
+    return hasDeliveryTime(timeType) ? `${deliveryDate}T${hour}:${minute}` : `${deliveryDate}T00:00`
   }
 
   /** 상품 줄과 같은 묶음의 최근 판매가(판매 상품은 판매설정, 자체 상품은 상품 id, 직접 입력은 이름+규격) */
@@ -480,7 +543,7 @@ export function NewOrderDialog({
 
   /** 수정 중이고 배송 일시를 원래 값 그대로 뒀는지 — 서버도 이때는 지난 날짜를 허용한다(#1093) */
   function isDeliveryKept() {
-    return editing !== null && `${deliveryDate}T${hour}:${minute}` === editing.deliveryAt
+    return editing !== null && deliveryAtValue() === editing.deliveryAt
   }
 
   function validate(): Set<Field> {
@@ -492,6 +555,14 @@ export function NewOrderDialog({
     if (rp && (rp.length < 8 || rp.length > 11)) bad.add('receiverPhone')
     if (!receiverName.trim()) bad.add('receiverName')
     if (!deliveryDate || (deliveryDate < localDate(0) && !isDeliveryKept())) bad.add('deliveryDate')
+    if (timeType === 'CUSTOM' && (!timeCustom.trim() || timeCustom.trim().length > DELIVERY_TIME_CUSTOM_MAX)) bad.add('deliveryTime')
+    if (weddingNeedsTime) bad.add('deliveryTime')
+    if (paymentTerms === 'CASH_RECEIPT') {
+      const n = digits(cashReceiptNumber)
+      if (n && (!cashReceiptType || !(cashReceiptType === 'INCOME_DEDUCTION' ? RECEIPT_MOBILE_RE : /^\d{10}$/).test(n))) {
+        bad.add('cashReceipt')
+      }
+    }
     if (!placeName.trim() && !address.trim()) bad.add('place')
     const itemsOk =
       lines.length > 0 &&
@@ -523,7 +594,7 @@ export function NewOrderDialog({
     }
     // 수정에서 배송일을 그대로 두면 지난 시각이어도 묻지 않는다
     const keptDelivery = isDeliveryKept()
-    if (!acknowledged && !keptDelivery && isPastToday(deliveryDate, hour, minute)
+    if (!acknowledged && !keptDelivery && hasDeliveryTime(timeType) && isPastToday(deliveryDate, hour, minute)
       && !window.confirm(`지난 시각(${hour}:${minute})이에요. 그대로 저장할까요?`)) return
     const body: ReceiveOrderBody = {
       channel,
@@ -531,8 +602,9 @@ export function NewOrderDialog({
       ordererName: ordererName.trim(),
       ordererPhone: digits(ordererPhone),
       eventKind,
-      eventAt: eventKind === 'WEDDING' && eventAt ? `${eventAt}:00` : null,
-      deliveryAt: `${deliveryDate}T${hour}:${minute}:00`,
+      deliveryAt: `${deliveryAtValue()}:00`,
+      deliveryTimeType: timeType,
+      deliveryTimeCustom: timeType === 'CUSTOM' ? timeCustom.trim() : null,
       placeName: placeName.trim() || null,
       deliveryAddress: address.trim() || null,
       deliveryAddressDetail: addressDetail.trim() || null,
@@ -547,6 +619,8 @@ export function NewOrderDialog({
       vendorMemo: vendorMemo.trim() || null,
       internalMemo: internalMemo.trim() || null,
       paymentTerms: paymentTerms || null,
+      cashReceiptType: paymentTerms === 'CASH_RECEIPT' ? cashReceiptType : null,
+      cashReceiptNumber: paymentTerms === 'CASH_RECEIPT' ? digits(cashReceiptNumber) || null : null,
       adjustmentAmount,
       adjustmentReason: adjustmentAmount !== 0 ? adjustmentReason.trim() || null : null,
       items: lines.map((l) => ({
@@ -912,21 +986,45 @@ export function NewOrderDialog({
                   <Button size="sm" variant="outline" onClick={pickToday}>오늘</Button>
                   <Button size="sm" variant="outline" onClick={() => setDeliveryDate(localDate(1))}>내일</Button>
                   <FieldLabel label="시각">
-                    <span className="flex items-center gap-1">
-                      <select aria-label="배송 시" className={SELECT_CLASS} value={hour} onChange={(e) => setHour(e.target.value)}>
-                        {HOURS.map((h) => <option key={h} value={h}>{h}시</option>)}
-                      </select>
-                      <select aria-label="배송 분" className={SELECT_CLASS} value={minute} onChange={(e) => setMinute(e.target.value)}>
-                        {MINUTES.map((m) => <option key={m} value={m}>{m}분</option>)}
+                    <span className="flex flex-wrap items-center gap-1">
+                      {hasDeliveryTime(timeType) && (
+                        <>
+                          <select aria-label="배송 시" className={SELECT_CLASS} value={hour} onChange={(e) => setHour(e.target.value)}>
+                            {HOURS.map((h) => <option key={h} value={h}>{h}시</option>)}
+                          </select>
+                          <select aria-label="배송 분" className={SELECT_CLASS} value={minute} onChange={(e) => setMinute(e.target.value)}>
+                            {MINUTES.map((m) => <option key={m} value={m}>{m}분</option>)}
+                          </select>
+                        </>
+                      )}
+                      <select
+                        aria-label="배송시간 형식"
+                        className={`${SELECT_CLASS} ${weddingNeedsTime ? 'border-red-400' : ''}`}
+                        value={timeType}
+                        onChange={(e) => setTimeType(e.target.value as DeliveryTimeType)}
+                      >
+                        {DELIVERY_TIME_TYPES.map((t) => <option key={t} value={t}>{DELIVERY_TIME_TYPE_LABEL[t]}</option>)}
                       </select>
                     </span>
                   </FieldLabel>
                 </div>
-                {eventKind === 'WEDDING' && (
-                  <FieldLabel label="예식 일시">
-                    <Input aria-label="예식 일시" type="datetime-local" className="w-56" value={eventAt} onChange={(e) => setEventAt(e.target.value)} />
-                  </FieldLabel>
+                {timeType === 'CUSTOM' && (
+                  <Input
+                    aria-label="배송시간 직접입력"
+                    className={bad('deliveryTime')}
+                    placeholder="예: 오후 3시 전 도착"
+                    maxLength={DELIVERY_TIME_CUSTOM_MAX}
+                    value={timeCustom}
+                    onChange={(e) => setTimeCustom(e.target.value)}
+                  />
                 )}
+                {weddingNeedsTime ? (
+                  <p className="text-xs text-red-600">결혼식은 사진 예약 문자 시각이 필요해요. 까지·예식·행사 중에 골라 주세요.</p>
+                ) : timeType === 'CEREMONY' ? (
+                  <p className="text-xs text-gray-500">예식 시작 시각이에요. 온우림이 예식 1시간 전에 배송 사진 문자를 보내요.</p>
+                ) : timeType === 'WITHIN_3H' ? (
+                  <p className="text-xs text-gray-500">수주사가 수주를 승인한 뒤 3시간 이내 배송이에요(온우림 기준).</p>
+                ) : null}
                 <div className="grid gap-2 sm:grid-cols-2">
                   <FieldLabel label="장소명" required>
                     <Input
@@ -1005,11 +1103,34 @@ export function NewOrderDialog({
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {(legacyTerms ? [...SELECTABLE_PAYMENT_TERMS, legacyTerms] : SELECTABLE_PAYMENT_TERMS).map((p) => (
-                    <Chip key={p} active={paymentTerms === p} onClick={() => setPaymentTerms(paymentTerms === p ? '' : p)}>
+                    <Chip key={p} active={paymentTerms === p} onClick={() => choosePaymentTerms(p)}>
                       {PAYMENT_TERMS_LABEL[p]}
                     </Chip>
                   ))}
                 </div>
+                {paymentTerms === 'CASH_RECEIPT' && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex gap-1.5" role="radiogroup" aria-label="현금영수증 구분">
+                      {CASH_RECEIPT_TYPES.map((t) => (
+                        <Chip key={t} active={cashReceiptType === t} onClick={() => chooseCashReceipt(t)}>
+                          {CASH_RECEIPT_TYPE_LABEL[t]}
+                        </Chip>
+                      ))}
+                    </div>
+                    {cashReceiptType && (
+                      <Input
+                        aria-label="현금영수증 번호"
+                        inputMode="numeric"
+                        className={`w-44 ${bad('cashReceipt')}`}
+                        placeholder={cashReceiptType === 'INCOME_DEDUCTION' ? '휴대폰 010-0000-0000' : '사업자번호 000-00-00000'}
+                        value={cashReceiptNumber}
+                        onChange={(e) => setCashReceiptNumber(cashReceiptType === 'INCOME_DEDUCTION'
+                          ? formatPhoneInput(e.target.value) : e.target.value)}
+                      />
+                    )}
+                    <span className="text-xs text-gray-400">발급은 아직 자동으로 되지 않아요.</span>
+                  </div>
+                )}
                 {!customer && (paymentTerms === 'MONTHLY' || paymentTerms === 'TAX_INVOICE') && (
                   <p className="text-xs text-amber-700">고객을 고르지 않으면 고객 장부·미수에 잡히지 않아요. 위 고객 검색에서 거래처를 골라 주세요.</p>
                 )}
@@ -1030,7 +1151,7 @@ export function NewOrderDialog({
                 receiverName: receiverName.trim(),
                 receiverPhone,
                 place: [placeName.trim(), address.trim()].filter(Boolean).join(' · '),
-                deliveryAt: deliveryDate ? `${deliveryDate} ${hour}:${minute}` : '',
+                deliveryAt: deliveryDate ? formatDelivery(deliveryAtValue(), timeType, timeCustom.trim()) : '',
                 items: lines.map((l) => l.name.trim()).filter(Boolean).join(', '),
                 ribbonRight: ribbonRight.trim(),
                 total,

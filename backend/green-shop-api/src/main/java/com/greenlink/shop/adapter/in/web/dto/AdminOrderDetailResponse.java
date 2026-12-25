@@ -25,11 +25,13 @@ public record AdminOrderDetailResponse(Long id, String orderNo, String status, l
     /** 접수 정보(#1079). AI flower 주문은 channel=AI_FLOWER 외 대부분 null. internalMemo 는 shop 관리자에게만 */
     public record Intake(String channel, String receivedByName, LocalDateTime eventAt, String cardMessage,
                          String vendorMemo, String internalMemo, String paymentTerms, long adjustmentAmount,
-                         String adjustmentReason) {
+                         String adjustmentReason, String deliveryTimeType, String deliveryTimeCustom,
+                         String cashReceiptType, String cashReceiptNumber) {
         static Intake from(com.greenlink.shopcore.domain.order.model.ShopOrderIntake i) {
             return new Intake(i.channel().name(), i.receivedByName(), i.eventAt(), i.cardMessage(), i.vendorMemo(),
                 i.internalMemo(), i.paymentTerms() == null ? null : i.paymentTerms().name(), i.adjustmentAmount(),
-                i.adjustmentReason());
+                i.adjustmentReason(), i.timeType().name(), i.deliveryTimeCustom(),
+                i.cashReceiptType() == null ? null : i.cashReceiptType().name(), i.cashReceiptNumber());
         }
     }
 

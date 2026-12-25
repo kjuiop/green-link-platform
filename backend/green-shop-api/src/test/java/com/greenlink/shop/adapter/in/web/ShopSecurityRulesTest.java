@@ -1163,7 +1163,8 @@ class ShopSecurityRulesTest {
                 List.of(new com.greenlink.shopcore.domain.order.model.RecentPrices.Price(11L, null, "근조 3단", null, 85000L,
                     now, "S-1")),
                 List.of(new com.greenlink.shopcore.domain.customer.model.SenderSuggestion("김대리", "01011112222",
-                    com.greenlink.shopcore.domain.customer.model.SenderSuggestion.Source.ORDER))));
+                    com.greenlink.shopcore.domain.customer.model.SenderSuggestion.Source.ORDER)),
+                com.greenlink.shopcore.domain.customer.model.CashReceiptType.EXPENSE_PROOF, "1234567890"));
 
         mvc.perform(get("/api/brands/1/orders/intake/customers/5").header("Authorization", brandAdmin()))
             .andExpect(status().isOk())
@@ -2561,7 +2562,7 @@ class ShopSecurityRulesTest {
             5000, "배송비", 75000,
             java.util.List.of(new com.greenlink.shopcore.application.document.dto.OrderDocumentView.Payment(
                 java.time.LocalDate.of(2026, 12, 10), com.greenlink.shopcore.domain.deposit.model.DepositMethod.TRANSFER, 50000)),
-            50000);
+            50000, com.greenlink.shopcore.domain.order.model.DeliveryTimeType.BY, null);
         when(documentUseCase.statement(any(), eq(1L), eq(5L))).thenReturn(view);
         when(documentUseCase.simpleReceipt(any(), eq(1L), eq(5L))).thenReturn(view);
 

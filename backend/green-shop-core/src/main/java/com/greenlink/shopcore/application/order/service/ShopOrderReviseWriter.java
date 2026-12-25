@@ -56,9 +56,10 @@ public class ShopOrderReviseWriter {
         }
         // 이미 있던 줄은 접수 때 스냅샷 유지(#1101), 자체 상품은 그 사이 중지됐어도 그대로 둘 수 있다(#1099)
         List<ShopOrderItem> items = support.buildItems(brandId, command.items(), order.getItems());
-        ShopOrderIntake edit = new ShopOrderIntake(command.channel(), null, null, command.eventAt(), command.cardMessage(),
+        ShopOrderIntake edit = new ShopOrderIntake(command.channel(), null, null, null, command.cardMessage(),
             command.vendorMemo(), command.internalMemo(), command.paymentTerms(), command.adjustmentAmount(),
-            command.adjustmentReason(), null);
+            command.adjustmentReason(), null, command.deliveryTimeType(), command.deliveryTimeCustom(),
+            command.cashReceiptType(), command.cashReceiptNumber());
         // 고객은 화면에서 고른 고객 그대로(#1144). 번호가 바뀌어도 번호로 다시 연결하지 않고, 연결 해제면 고객 없음
         Long customerBefore = order.getCustomerId();
         Long customerAfter = command.customerId();

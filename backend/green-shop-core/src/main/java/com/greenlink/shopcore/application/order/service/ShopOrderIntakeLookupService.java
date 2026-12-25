@@ -123,7 +123,7 @@ public class ShopOrderIntakeLookupService implements ShopOrderIntakeLookupUseCas
             .toList();
         return new IntakeCustomerContext(c.getId(), c.getName(), c.getProfile().segment().name(), c.getProfile().companyName(),
             c.getProfile().paymentTerms(), c.getMemo(), recent, RecentPrices.of(orders),
-            senderQuery.forCustomer(c, orderers));
+            senderQuery.forCustomer(c, orderers), c.getProfile().cashReceiptType(), c.getProfile().cashReceiptNumber());
     }
 
     private static String itemSummary(ShopOrder o) {

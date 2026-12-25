@@ -7,6 +7,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
+import { CASH_RECEIPT_TYPE_LABEL } from '@/types/customer'
 import {
   Table,
   TableBody,
@@ -42,6 +43,7 @@ import {
   type OrderSummary,
   type OrderTab,
   PAYMENT_TERMS_LABEL,
+  formatDelivery,
   ORDER_PROGRESS_OPTIONS,
   ORDER_STATUS_OPTIONS,
   parseOrderProgress,
@@ -643,7 +645,9 @@ function OrdersView() {
                   ) : (
                     detail.expiresAt && <InfoRow label="결제 만료">{dateTime(detail.expiresAt)}</InfoRow>
                   )}
-                  <InfoRow label="배송일시">{dateTime(detail.deliveryAt)}</InfoRow>
+                  <InfoRow label="배송일시">
+                    {formatDelivery(detail.deliveryAt, detail.intake.deliveryTimeType, detail.intake.deliveryTimeCustom)}
+                  </InfoRow>
                   <InfoRow label="주문자">{detail.ordererName} · {phone(detail.ordererPhone)}</InfoRow>
                   <InfoRow label="받는 분">
                     {detail.receiverName}
@@ -668,7 +672,10 @@ function OrdersView() {
                       {detail.intake.receivedByName ? ` · ${detail.intake.receivedByName}` : ''}
                     </InfoRow>
                   )}
-                  {detail.intake.eventAt && <InfoRow label="행사 일시">{dateTime(detail.intake.eventAt)}</InfoRow>}
+                  {/* 예식·행사는 배송 시각이 곧 행사 시각(#1152) — 따로 보이는 건 예전 '예식 일시' 칸 값만 */}
+                  {detail.intake.eventAt && detail.intake.deliveryTimeType !== 'CEREMONY' && detail.intake.deliveryTimeType !== 'EVENT' && (
+                    <InfoRow label="행사 일시">{dateTime(detail.intake.eventAt)}</InfoRow>
+                  )}
                   {detail.intake.cardMessage && <InfoRow label="카드 문구">{detail.intake.cardMessage}</InfoRow>}
                   {detail.intake.vendorMemo && <InfoRow label="수주사 메모">{detail.intake.vendorMemo}</InfoRow>}
                   {detail.intake.internalMemo && (
@@ -678,7 +685,16 @@ function OrdersView() {
                     </InfoRow>
                   )}
                   {detail.intake.paymentTerms && (
-                    <InfoRow label="결제조건">{PAYMENT_TERMS_LABEL[detail.intake.paymentTerms]}</InfoRow>
+                    <InfoRow label="결제조건">
+                      {PAYMENT_TERMS_LABEL[detail.intake.paymentTerms]}
+                      {detail.intake.paymentTerms === 'CASH_RECEIPT' && detail.intake.cashReceiptType && (
+                        <span className="ml-1 text-gray-500">
+                          · {CASH_RECEIPT_TYPE_LABEL[detail.intake.cashReceiptType]}
+                          {detail.intake.cashReceiptNumber && ` ${detail.intake.cashReceiptType === 'INCOME_DEDUCTION'
+                            ? phone(detail.intake.cashReceiptNumber) : detail.intake.cashReceiptNumber}`}
+                        </span>
+                      )}
+                    </InfoRow>
                   )}
                 </dl>
 
@@ -977,7 +993,7 @@ function OrdersView() {
                             {o.status === 'ORDERED' && <ProgressBadge status={o.onurimStatus} delayed={o.delayed} />}
                           </TableCell>
                           <TableCell className="whitespace-nowrap">{dateTime(o.createdAt)}</TableCell>
-                          <TableCell className="whitespace-nowrap">{dateTime(o.deliveryAt)}</TableCell>
+                          <TableCell className="whitespace-nowrap">{formatDelivery(o.deliveryAt, o.deliveryTimeType, o.deliveryTimeCustom)}</TableCell>
                           <TableCell className="whitespace-nowrap">
                             {o.ordererName}
                             {o.channel !== 'AI_FLOWER' && (

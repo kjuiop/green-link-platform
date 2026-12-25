@@ -97,7 +97,8 @@ public class ShopOrderDocumentService implements ShopOrderDocumentUseCase {
             order.getItems().stream().map(i -> new OrderDocumentView.Item(i.getName(), i.getSpec(), i.getQuantity(),
                 i.getUnitPrice(), i.getLineAmount())).toList(),
             order.getIntake().adjustmentAmount(), order.getIntake().adjustmentReason(),
-            ledgerRepository.totalsOf(orderId).sale(), payments, paid);
+            ledgerRepository.totalsOf(orderId).sale(), payments, paid, order.getIntake().timeType(),
+            order.getIntake().deliveryTimeCustom());
     }
 
     /** 연결된 고객(회사 정보 포함), 없으면 주문자 */

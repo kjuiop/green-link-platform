@@ -1,5 +1,7 @@
 package com.greenlink.shop.adapter.out.persistence.order;
 
+import com.greenlink.shopcore.domain.customer.model.CashReceiptType;
+import com.greenlink.shopcore.domain.order.model.DeliveryTimeType;
 import com.greenlink.shopcore.domain.order.model.ShopOrder;
 import com.greenlink.shopcore.domain.order.model.ShopOrderPayment;
 import com.greenlink.shopcore.domain.order.model.OnurimHandOff;
@@ -212,6 +214,21 @@ public class ShopOrderJpaEntity {
     @Column(name = "payment_terms", length = 20)
     private PaymentTerms paymentTerms;
 
+    /** 배송시간 형식(#1152). null = 까지(이전 주문·AI flower) */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "delivery_time_type", length = 20)
+    private DeliveryTimeType deliveryTimeType;
+
+    @Column(name = "delivery_time_custom", length = 100)
+    private String deliveryTimeCustom;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "cash_receipt_type", length = 20)
+    private CashReceiptType cashReceiptType;
+
+    @Column(name = "cash_receipt_number", length = 20)
+    private String cashReceiptNumber;
+
     @Column(name = "adjustment_amount", nullable = false, columnDefinition = "BIGINT NOT NULL DEFAULT 0")
     private long adjustmentAmount;
 
@@ -283,6 +300,10 @@ public class ShopOrderJpaEntity {
         this.vendorMemo = in.vendorMemo();
         this.internalMemo = in.internalMemo();
         this.paymentTerms = in.paymentTerms();
+        this.deliveryTimeType = in.deliveryTimeType();
+        this.deliveryTimeCustom = in.deliveryTimeCustom();
+        this.cashReceiptType = in.cashReceiptType();
+        this.cashReceiptNumber = in.cashReceiptNumber();
         this.adjustmentAmount = in.adjustmentAmount();
         this.adjustmentReason = in.adjustmentReason();
         this.idempotencyKey = in.idempotencyKey();
@@ -337,7 +358,8 @@ public class ShopOrderJpaEntity {
             .withOnurimRef(onurimRef)
             .withOnurimAmount(onurimAmount)
             .withIntake(new ShopOrderIntake(channel, receivedByAdminId, receivedByName, eventAt, cardMessage, vendorMemo,
-                internalMemo, paymentTerms, adjustmentAmount, adjustmentReason, idempotencyKey),
+                internalMemo, paymentTerms, adjustmentAmount, adjustmentReason, idempotencyKey, deliveryTimeType,
+                deliveryTimeCustom, cashReceiptType, cashReceiptNumber),
                 orderStatus, checkedAt, checkedByName)
             .withPayment(paymentKey == null ? null : new ShopOrderPayment(paymentProvider, paymentKey, paymentMethod,
                 paidAmount == null ? totalAmount : paidAmount, paymentApprovedAt));
