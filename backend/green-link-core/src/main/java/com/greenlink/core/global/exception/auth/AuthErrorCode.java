@@ -30,7 +30,8 @@ public enum AuthErrorCode implements ErrorCode {
     PASSWORD_SETUP_FAILED(400, "AUTH_024", "설정할 수 없습니다. 아이디·휴대폰 번호·설정 기간을 확인해주세요."),
     PASSWORD_SETUP_NOT_PENDING(409, "AUTH_025", "이미 비밀번호가 설정된 계정입니다."),
     SHOP_ONURIM_ACCESS_NOT_ALLOWED(400, "AUTH_026", "온우림 접근을 변경할 수 없는 계정입니다."),
-    SHOP_VERIFICATION_SMS_INVALID(400, "AUTH_027", "인증 문자 요청 값이 올바르지 않습니다.");
+    SHOP_VERIFICATION_SMS_INVALID(400, "AUTH_027", "인증 문자 요청 값이 올바르지 않습니다."),
+    SHOP_REVIEW_OPERATOR_FORBIDDEN(403, "AUTH_028", "온우림 슈퍼관리자만 처리할 수 있습니다.");
 
     private final int status;
     private final String code;

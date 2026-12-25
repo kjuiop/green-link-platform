@@ -5,7 +5,9 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
+import { OnurimApplicationReview } from '@/components/onurim/OnurimApplicationReview'
 import { applyOnurim, fetchOnurimApplication, fetchOnurimDocumentRequirement } from '@/lib/api/onurimApi'
+import { useSession } from '@/lib/useSession'
 import { compressImage } from '@/lib/imageCompress'
 import type { OnurimApplication, OnurimApplyDocuments, OnurimApplyForm, OnurimCompanyType, OnurimDocumentRequirement } from '@/types/onurim'
 
@@ -62,7 +64,13 @@ function Field({ label, required, children }: { label: string; required?: boolea
   )
 }
 
-export default function OnurimApplicationPage() {
+export default function OnurimPage() {
+  const { session } = useSession()
+  if (session?.role === 'SUPER_ADMIN') return <OnurimApplicationReview />
+  return <PartnerApplication />
+}
+
+function PartnerApplication() {
   const [application, setApplication] = useState<OnurimApplication | null | undefined>(undefined)
   const [loadError, setLoadError] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
