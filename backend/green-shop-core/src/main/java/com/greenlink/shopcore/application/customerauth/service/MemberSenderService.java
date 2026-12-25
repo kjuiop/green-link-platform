@@ -29,6 +29,6 @@ public class MemberSenderService implements MemberSenderUseCase {
     @Transactional(readOnly = true)
     public List<SenderSuggestion> mySenders(String slug, CustomerToken token) {
         ShopCustomer member = tokenResolver.resolve(slug, token);
-        return senderQuery.forCustomer(member.getBrandId(), member.getId());
+        return senderQuery.forCustomer(member);
     }
 }

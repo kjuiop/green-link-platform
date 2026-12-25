@@ -71,6 +71,24 @@ class SenderSuggestionsTest {
     }
 
     @Test
+    void 대표번호가_맨_앞이고_같은_번호는_연락처_지난_주문에서_뺀다() {
+        List<SenderSuggestion> out = SenderSuggestions.merge("한빛건설", "02-555-1234",
+            List.of(contact("대표번호", "025551234"), contact("김대리", "01011112222")),
+            List.of(order("한빛", "025551234", 1), order("박과장", "01033334444", 2)), 20);
+
+        assertThat(out).extracting(s -> s.name() + ":" + s.phone() + ":" + s.source()).containsExactly(
+            "한빛건설:025551234:PRIMARY", "김대리:01011112222:CONTACT", "박과장:01033334444:ORDER");
+    }
+
+    @Test
+    void 대표번호가_없으면_넣지_않는다() {
+        List<SenderSuggestion> out = SenderSuggestions.merge("카카오회원", null, List.of(),
+            List.of(order("김대리", "01011112222", 1)), 20);
+
+        assertThat(out).extracting(SenderSuggestion::source).containsExactly(SenderSuggestion.Source.ORDER);
+    }
+
+    @Test
     void 아무것도_없으면_빈_목록() {
         assertThat(SenderSuggestions.merge(List.of(), List.of(), 20)).isEmpty();
     }

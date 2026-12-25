@@ -34,11 +34,9 @@ class MemberSenderServiceTest {
     @Test
     void 토큰으로_확인한_본인_고객의_목록만_준다() {
         ShopCustomer member = org.mockito.Mockito.mock(ShopCustomer.class);
-        given(member.getBrandId()).willReturn(1L);
-        given(member.getId()).willReturn(5L);
         given(tokenResolver.resolve("shop", TOKEN)).willReturn(member);
         var s = new SenderSuggestion("김대리", "01011112222", SenderSuggestion.Source.ORDER);
-        given(senderQuery.forCustomer(1L, 5L)).willReturn(List.of(s));
+        given(senderQuery.forCustomer(member)).willReturn(List.of(s));
 
         assertThat(service.mySenders("shop", TOKEN)).containsExactly(s);
     }
