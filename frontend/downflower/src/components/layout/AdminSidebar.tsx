@@ -65,6 +65,8 @@ const ICON_MAP: Record<string, LucideIcon> = {
 }
 
 const CUSTOMER_ORDERS_URL = '/customer-orders/listing'
+// 쿠팡 주문함 대기 건수 주기 조회 — 서버 쿠팡 수집 주기(4분)보다 길게 (#1169)
+const COUPANG_PENDING_POLL_MS = 5 * 60 * 1000
 
 function isActive(pathname: string, url: string): boolean {
   if (url === '/orders') return (
@@ -279,8 +281,18 @@ export function AdminSidebar({ mobileOpen, onMobileClose }: AdminSidebarProps) {
     if (!hasCustomerOrderMenu) return
     const load = () => fetchCustomerOrderPendingCount(null, 'COUPANG').then(setCoupangPending).catch(() => {})
     load()
-    const timer = setInterval(load, 60000)
-    return () => clearInterval(timer)
+    // #1169 보이는 탭에서만 주기 조회 — 안 보는 탭·자리 비운 PC가 Vercel 함수를 계속 돌리지 않게
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') load()
+    }, COUPANG_PENDING_POLL_MS)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') load()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
   }, [hasCustomerOrderMenu, pathname])
 
   const handleToggle = (id: number) => setOpenId((prev) => (prev === id ? null : id))
