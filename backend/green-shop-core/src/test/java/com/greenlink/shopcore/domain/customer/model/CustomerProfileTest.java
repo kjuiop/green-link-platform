@@ -199,4 +199,18 @@ class CustomerProfileTest {
 
         assertThat(changes).containsExactly("사업장주소", "업태", "결제조건", "현금영수증");
     }
+
+    @Test
+    void 사업장주소와_업태_종목은_있는_값만_한_줄로_합친다() {
+        CustomerProfile both = full(PaymentTerms.TAX_INVOICE, null, null).normalize();
+        assertThat(both.fullBizAddress()).isEqualTo("서울 강남구 테헤란로 1 3층");
+        assertThat(both.bizTypeAndItem()).isEqualTo("도소매 / 화훼");
+
+        assertThat(CustomerProfile.EMPTY.fullBizAddress()).isNull();
+        assertThat(CustomerProfile.EMPTY.bizTypeAndItem()).isNull();
+        CustomerProfile partial = new CustomerProfile(null, null, null, null, null, null, null, null, "3층", null, "화훼",
+            null, null);
+        assertThat(partial.fullBizAddress()).isEqualTo("3층");
+        assertThat(partial.bizTypeAndItem()).isEqualTo("화훼");
+    }
 }

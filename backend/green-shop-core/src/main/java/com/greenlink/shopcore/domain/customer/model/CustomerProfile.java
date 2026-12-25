@@ -87,6 +87,22 @@ public record CustomerProfile(ShopCustomerSegment segment, String companyName, S
         }
     }
 
+    /** 사업장 주소 + 상세주소 한 줄(둘 다 없으면 null). 청구서 화면·엑셀이 같이 쓴다 */
+    public String fullBizAddress() {
+        if (bizAddress == null) {
+            return bizAddressDetail;
+        }
+        return bizAddressDetail == null ? bizAddress : bizAddress + " " + bizAddressDetail;
+    }
+
+    /** 업태 / 종목 한 줄(둘 다 없으면 null) */
+    public String bizTypeAndItem() {
+        if (bizType == null) {
+            return bizItem;
+        }
+        return bizItem == null ? bizType : bizType + " / " + bizItem;
+    }
+
     /** 바뀐 항목 이름(감사 로그용 — 값은 남기지 않는다) */
     List<String> changedLabels(CustomerProfile next) {
         List<String> out = new ArrayList<>();

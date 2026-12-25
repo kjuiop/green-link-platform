@@ -36,19 +36,12 @@ public record InvoiceResponse(String month, Supplier supplier, Customer customer
             new Customer(v.customer().id(), v.customer().name(), v.customer().phone(),
                 p == null ? null : p.companyName(), p == null ? null : p.contactName(), p == null ? null : p.bizNo(),
                 p == null ? null : p.email(), p == null || p.paymentTerms() == null ? null : p.paymentTerms().name(),
-                p == null ? null : address(p), p == null ? null : p.bizType(), p == null ? null : p.bizItem()),
+                p == null ? null : p.fullBizAddress(), p == null ? null : p.bizType(), p == null ? null : p.bizItem()),
             v.orders().stream().map(o -> new Order(o.orderId(), o.orderNo(), o.bookedOn(), o.deliveryAt(),
                 o.placeName(), o.receiverName(),
                 o.items().stream().map(i -> new Item(i.name(), i.spec(), i.quantity(), i.unitPrice(), i.lineAmount()))
                     .toList(),
                 o.adjustmentAmount(), o.adjustmentReason(), o.sale(), o.allocated(), o.outstanding())).toList(),
             v.saleTotal(), v.allocatedTotal(), v.outstandingTotal());
-    }
-
-    private static String address(CustomerProfile p) {
-        if (p.bizAddress() == null) {
-            return p.bizAddressDetail();
-        }
-        return p.bizAddressDetail() == null ? p.bizAddress() : p.bizAddress() + " " + p.bizAddressDetail();
     }
 }
