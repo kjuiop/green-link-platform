@@ -478,6 +478,11 @@ export function NewOrderDialog({
     setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)))
   }
 
+  /** 수정 중이고 배송 일시를 원래 값 그대로 뒀는지 — 서버도 이때는 지난 날짜를 허용한다(#1093) */
+  function isDeliveryKept() {
+    return editing !== null && `${deliveryDate}T${hour}:${minute}` === editing.deliveryAt
+  }
+
   function validate(): Set<Field> {
     const bad = new Set<Field>()
     if (!ordererName.trim()) bad.add('ordererName')
@@ -486,7 +491,7 @@ export function NewOrderDialog({
     const rp = digits(receiverPhone)
     if (rp && (rp.length < 8 || rp.length > 11)) bad.add('receiverPhone')
     if (!receiverName.trim()) bad.add('receiverName')
-    if (!deliveryDate || deliveryDate < localDate(0)) bad.add('deliveryDate')
+    if (!deliveryDate || (deliveryDate < localDate(0) && !isDeliveryKept())) bad.add('deliveryDate')
     if (!placeName.trim() && !address.trim()) bad.add('place')
     const itemsOk =
       lines.length > 0 &&
@@ -517,7 +522,7 @@ export function NewOrderDialog({
       return
     }
     // 수정에서 배송일을 그대로 두면 지난 시각이어도 묻지 않는다
-    const keptDelivery = editing !== null && `${deliveryDate}T${hour}:${minute}` === editing.deliveryAt
+    const keptDelivery = isDeliveryKept()
     if (!acknowledged && !keptDelivery && isPastToday(deliveryDate, hour, minute)
       && !window.confirm(`지난 시각(${hour}:${minute})이에요. 그대로 저장할까요?`)) return
     const body: ReceiveOrderBody = {
