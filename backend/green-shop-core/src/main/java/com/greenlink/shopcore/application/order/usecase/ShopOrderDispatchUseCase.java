@@ -32,10 +32,14 @@ public interface ShopOrderDispatchUseCase {
      */
     record DispatchOptions(List<String> missing, List<Vendor> vendors, boolean redispatch, List<LiveSimilar> liveSimilar) {
 
-        /** progressStatus: 온우림 진행(PENDING·ACCEPTED, 확인 전이면 null). matched: 비슷한 주문 일치 항목 이름 */
+        /**
+         * progressStatus: 온우림 진행(PENDING·ACCEPTED, 확인 전이면 null). matched: 비슷한 주문 일치 항목 이름.
+         * deliveryTimeType·deliveryTimeCustom(#1159): 배송시간 형식(DeliveryTimeType 이름)과 직접입력 문구 — 화면이 주문 목록과 같게 표시
+         */
         public record LiveSimilar(Long orderId, String orderNo, String onurimOrderNumber, String vendorName,
                                   String progressStatus, String receiverName, String placeName,
-                                  java.time.LocalDateTime deliveryAt, String itemSummary, List<String> matched) {}
+                                  java.time.LocalDateTime deliveryAt, String deliveryTimeType, String deliveryTimeCustom,
+                                  String itemSummary, List<String> matched) {}
 
         public record Vendor(Long companyId, String name, List<Product> products) {}
 

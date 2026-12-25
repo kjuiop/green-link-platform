@@ -15,6 +15,9 @@ import com.greenlink.core.application.onurimapplication.dto.OnurimApplicationRes
 import com.greenlink.core.application.onurimapplication.dto.OnurimDocumentRequirement;
 import com.greenlink.core.application.onurimapplication.usecase.ApplyOnurimUseCase;
 import com.greenlink.core.application.onurimapplication.usecase.ApplyOnurimWithDocumentsUseCase;
+import com.greenlink.core.application.onurimapplication.usecase.ShopOnurimReviewUseCase;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import com.greenlink.core.application.vendor.dto.SignupDocument;
 import com.greenlink.core.domain.admin.model.AdminRole;
 import com.greenlink.core.domain.company.model.CompanyType;
@@ -67,9 +70,10 @@ class InternalShopAuthControllerTest {
     private final ShopManagedAccountUseCase managedUseCase = mock(ShopManagedAccountUseCase.class);
     private final ApplyOnurimUseCase onurimUseCase = mock(ApplyOnurimUseCase.class);
     private final ApplyOnurimWithDocumentsUseCase onurimWithDocsUseCase = mock(ApplyOnurimWithDocumentsUseCase.class);
+    private final ShopOnurimReviewUseCase reviewUseCase = mock(ShopOnurimReviewUseCase.class);
 
     private MockMvc mvc(String secret) {
-        return MockMvcBuilders.standaloneSetup(new InternalShopAuthController(useCase, signupUseCase, accessUseCase, managedUseCase, onurimUseCase, onurimWithDocsUseCase, new InternalSecretVerifier(secret)))
+        return MockMvcBuilders.standaloneSetup(new InternalShopAuthController(useCase, signupUseCase, accessUseCase, managedUseCase, onurimUseCase, onurimWithDocsUseCase, reviewUseCase, new InternalSecretVerifier(secret)))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }
@@ -633,6 +637,79 @@ class InternalShopAuthControllerTest {
         mvc("s3cret").perform(get("/internal/shop-auth/onurim-applications/latest")
                         .param("companyId", "7").header("X-Internal-Secret", "wrong"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void 슈퍼관리자_신청_목록은_시크릿_검증후_operatorId_상태_페이지를_넘긴다() throws Exception {
+        when(reviewUseCase.list(eq(9L), eq(OnurimApplicationStatus.APPROVED), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(onurimResult())));
+
+        mvc("s3cret").perform(get("/internal/shop-auth/onurim-applications")
+                        .param("operatorId", "9").param("status", "APPROVED").param("size", "500")
+                        .header("X-Internal-Secret", "s3cret"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(50));
+        ArgumentCaptor<Pageable> page = ArgumentCaptor.forClass(Pageable.class);
+        verify(reviewUseCase).list(eq(9L), eq(OnurimApplicationStatus.APPROVED), page.capture());
+        assertThat(page.getValue().getPageSize()).isEqualTo(100);
+
+        mvc("s3cret").perform(get("/internal/shop-auth/onurim-applications")
+                        .param("operatorId", "9").header("X-Internal-Secret", "wrong"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void 슈퍼관리자_신청_상세() throws Exception {
+        when(reviewUseCase.get(9L, 50L)).thenReturn(onurimResult());
+        mvc("s3cret").perform(get("/internal/shop-auth/onurim-applications/50")
+                        .param("operatorId", "9").header("X-Internal-Secret", "s3cret"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.companyName").value("꽃집"));
+    }
+
+    @Test
+    void 슈퍼관리자_승인_반려는_operatorId_와_함께_넘긴다() throws Exception {
+        when(reviewUseCase.approve(9L, 50L, CompanyType.BOTH)).thenReturn(onurimResult());
+        mvc("s3cret").perform(post("/internal/shop-auth/onurim-applications/50/approve")
+                        .header("X-Internal-Secret", "s3cret")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"operatorId\":9,\"type\":\"BOTH\"}"))
+                .andExpect(status().isOk());
+        verify(reviewUseCase).approve(9L, 50L, CompanyType.BOTH);
+
+        when(reviewUseCase.reject(9L, 50L, "서류 불일치")).thenReturn(onurimResult());
+        mvc("s3cret").perform(post("/internal/shop-auth/onurim-applications/50/reject")
+                        .header("X-Internal-Secret", "s3cret")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"operatorId\":9,\"reason\":\"서류 불일치\"}"))
+                .andExpect(status().isOk());
+        verify(reviewUseCase).reject(9L, 50L, "서류 불일치");
+    }
+
+    @Test
+    void 슈퍼관리자_승인_반려_필수값_없으면_400_시크릿_틀리면_403() throws Exception {
+        mvc("s3cret").perform(post("/internal/shop-auth/onurim-applications/50/approve")
+                        .header("X-Internal-Secret", "s3cret")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"type\":\"BOTH\"}"))
+                .andExpect(status().isBadRequest());
+        mvc("s3cret").perform(post("/internal/shop-auth/onurim-applications/50/reject")
+                        .header("X-Internal-Secret", "s3cret")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"operatorId\":9,\"reason\":\" \"}"))
+                .andExpect(status().isBadRequest());
+        mvc("s3cret").perform(post("/internal/shop-auth/onurim-applications/50/approve")
+                        .header("X-Internal-Secret", "wrong")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"operatorId\":9,\"type\":\"BOTH\"}"))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(reviewUseCase);
+    }
+
+    @Test
+    void 슈퍼관리자가_아니면_서비스_예외_그대로_403() throws Exception {
+        when(reviewUseCase.approve(2L, 50L, CompanyType.BOTH))
+                .thenThrow(new BusinessException(AuthErrorCode.SHOP_REVIEW_OPERATOR_FORBIDDEN));
+        mvc("s3cret").perform(post("/internal/shop-auth/onurim-applications/50/approve")
+                        .header("X-Internal-Secret", "s3cret")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"operatorId\":2,\"type\":\"BOTH\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("AUTH_028"));
     }
 
     @Test

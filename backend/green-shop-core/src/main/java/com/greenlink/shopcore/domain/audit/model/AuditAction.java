@@ -49,7 +49,9 @@ public enum AuditAction {
     DEPOSIT_REFUND_CANCEL("입금 환불 취소"),
     DEPOSIT_CUSTOMER_ASSIGN("입금 고객 지정"),
     DEPOSIT_PREPAID_USE("선수금 사용"),
-    BRAND_BUSINESS_INFO_UPDATE("브랜드 사업체 정보 변경");
+    BRAND_BUSINESS_INFO_UPDATE("브랜드 사업체 정보 변경"),
+    ONURIM_APPLICATION_APPROVE("온우림 이용 신청 승인"),
+    ONURIM_APPLICATION_REJECT("온우림 이용 신청 반려");
 
     private final String label;
 

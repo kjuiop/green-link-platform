@@ -9,6 +9,8 @@ import com.greenlink.shopcore.application.auth.dto.SignupCommand;
 import com.greenlink.shopcore.application.auth.dto.VerifiedIdentity;
 import com.greenlink.shopcore.application.auth.port.IdentityRegistrar;
 import com.greenlink.shopcore.application.auth.port.IdentityVerifier;
+import com.greenlink.shopcore.application.onurim.dto.OnurimApplicationDetail;
+import com.greenlink.shopcore.application.onurim.dto.OnurimApplicationPage;
 import com.greenlink.shopcore.application.onurim.dto.OnurimApplicationStatus;
 import com.greenlink.shopcore.application.onurim.dto.OnurimApplicationView;
 import com.greenlink.shopcore.application.onurim.dto.OnurimApplyCommand;
@@ -326,6 +328,60 @@ public class OnurimIdentityVerifier implements IdentityVerifier, IdentityRegistr
         return body == null || body.id() == null ? Optional.empty() : Optional.of(body.toView());
     }
 
+    @Override
+    public OnurimApplicationPage listForReview(Long operatorId, OnurimApplicationStatus status, int page, int size) {
+        ReviewPageBody body = executeWith(() -> restClient.get()
+            .uri("/internal/shop-auth/onurim-applications?operatorId={operatorId}&status={status}&page={page}&size={size}",
+                operatorId, status.name(), page, size)
+            .header(SECRET_HEADER, secret)
+            .retrieve()
+            .body(ReviewPageBody.class), this::mapReviewError);
+        if (body == null) {
+            throw new ShopBusinessException(ShopErrorCode.AUTH_UPSTREAM_UNAVAILABLE);
+        }
+        List<OnurimApplicationDetail> content = body.content() == null ? List.of()
+            : body.content().stream().map(ReviewBody::toDetail).toList();
+        return new OnurimApplicationPage(content, body.page(), body.size(), body.totalElements(), body.totalPages());
+    }
+
+    @Override
+    public OnurimApplicationDetail getForReview(Long operatorId, Long id) {
+        return requireReview(executeWith(() -> restClient.get()
+            .uri("/internal/shop-auth/onurim-applications/{id}?operatorId={operatorId}", id, operatorId)
+            .header(SECRET_HEADER, secret)
+            .retrieve()
+            .body(ReviewBody.class), this::mapReviewError));
+    }
+
+    @Override
+    public OnurimApplicationDetail approve(Long operatorId, Long id, OnurimCompanyType type) {
+        return requireReview(executeWith(() -> restClient.post()
+            .uri("/internal/shop-auth/onurim-applications/{id}/approve", id)
+            .header(SECRET_HEADER, secret)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(new ApproveBody(operatorId, type))
+            .retrieve()
+            .body(ReviewBody.class), this::mapReviewError));
+    }
+
+    @Override
+    public OnurimApplicationDetail reject(Long operatorId, Long id, String reason) {
+        return requireReview(executeWith(() -> restClient.post()
+            .uri("/internal/shop-auth/onurim-applications/{id}/reject", id)
+            .header(SECRET_HEADER, secret)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(new RejectBody(operatorId, reason))
+            .retrieve()
+            .body(ReviewBody.class), this::mapReviewError));
+    }
+
+    private static OnurimApplicationDetail requireReview(ReviewBody body) {
+        if (body == null || body.id() == null) {
+            throw new ShopBusinessException(ShopErrorCode.AUTH_UPSTREAM_UNAVAILABLE);
+        }
+        return body.toDetail();
+    }
+
     private VerifiedIdentity call(java.util.function.Supplier<AccountBody> request) {
         AccountBody body = execute(request);
         if (body == null || body.adminId() == null) {
@@ -481,6 +537,28 @@ public class OnurimIdentityVerifier implements IdentityVerifier, IdentityRegistr
         return mapError(e);
     }
 
+    /** #1157 심사 호출 오류 — 온우림 코드(ONURIM_APP_*, AUTH_028)를 shop 코드로 */
+    private ShopBusinessException mapReviewError(RestClientResponseException e) {
+        int status = e.getStatusCode().value();
+        String body = e.getResponseBodyAsString();
+        if (status == 404 && body.contains("ONURIM_APP_001")) {
+            return new ShopBusinessException(ShopErrorCode.ONURIM_APPLICATION_NOT_FOUND);
+        }
+        if (status == 409 && body.contains("ONURIM_APP_004")) {
+            return new ShopBusinessException(ShopErrorCode.ONURIM_APPLICATION_NOT_PENDING);
+        }
+        if (status == 409 && body.contains("ONURIM_APP_002")) {
+            return new ShopBusinessException(ShopErrorCode.ONURIM_ALREADY_ENABLED);
+        }
+        if (status == 403 && body.contains("AUTH_028")) {
+            return new ShopBusinessException(ShopErrorCode.ACCESS_MANAGE_FORBIDDEN);
+        }
+        if (status == 400) {
+            return new ShopBusinessException(ShopErrorCode.ONURIM_REVIEW_INVALID);
+        }
+        return mapError(e);
+    }
+
     private ShopBusinessException mapError(RestClientResponseException e) {
         int status = e.getStatusCode().value();
         String body = e.getResponseBodyAsString();
@@ -527,6 +605,28 @@ public class OnurimIdentityVerifier implements IdentityVerifier, IdentityRegistr
                            LocalDateTime processedAt, LocalDateTime createdAt) {
         OnurimApplicationView toView() {
             return new OnurimApplicationView(id, status, desiredType, approvedType, rejectReason, processedAt, createdAt);
+        }
+    }
+
+    record ApproveBody(Long operatorId, OnurimCompanyType type) {}
+
+    record RejectBody(Long operatorId, String reason) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record ReviewPageBody(List<ReviewBody> content, int page, int size, long totalElements, int totalPages) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record ReviewBody(Long id, Long companyId, String companyName, String applicantName,
+                      OnurimCompanyType desiredType, OnurimApplicationStatus status, String companyPhone,
+                      String address, String detailAddress, String taxInvoiceEmail, String memo, String faxNumber,
+                      String bankName, String accountNumber, String accountHolder, List<OnurimRegion> regions,
+                      String businessRegUrl, String bankBookUrl, OnurimCompanyType approvedType, String rejectReason,
+                      LocalDateTime processedAt, LocalDateTime createdAt) {
+        OnurimApplicationDetail toDetail() {
+            return new OnurimApplicationDetail(id, companyId, companyName, applicantName, desiredType, status,
+                companyPhone, address, detailAddress, taxInvoiceEmail, memo, faxNumber, bankName, accountNumber,
+                accountHolder, regions == null ? List.of() : regions, businessRegUrl, bankBookUrl, approvedType,
+                rejectReason, processedAt, createdAt);
         }
     }
 

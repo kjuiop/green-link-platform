@@ -272,6 +272,9 @@ export interface LiveSimilarOrder {
   receiverName: string | null
   placeName: string | null
   deliveryAt: string
+  /** 배송시간 형식(#1159) — formatDelivery 로 주문 목록과 같게 표시 */
+  deliveryTimeType: DeliveryTimeType
+  deliveryTimeCustom: string | null
   itemSummary: string
   /** RECIPIENT·ORDERER_PHONE·PLACE·PRODUCT·RIBBON */
   matched: string[]
