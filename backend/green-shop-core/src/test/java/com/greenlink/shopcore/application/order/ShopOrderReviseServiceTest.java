@@ -363,11 +363,28 @@ class ShopOrderReviseServiceTest {
             withCustomer(command("010-1234-5678", "삼가 고인의 명복을 빕니다", 70000), null), 3L);
 
         assertThat(r.getCustomerId()).isNull();
+        // 다른 변경이 없어도 영속 계층이 고객 null 을 반영하도록 표시한다
+        assertThat(r.isCustomerUnlinked()).isTrue();
         ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
         verify(audit).record(entry.capture());
         assertThat(entry.getValue().summary()).endsWith("고객 연결 해제");
         verifyNoInteractions(customerRegistry);
         verify(customerRepository, never()).findByBrandIdAndPhone(anyLong(), anyString());
+    }
+
+    @Test
+    void 다른_건_그대로_두고_연결만_해제해도_고객_없음이_저장되게_표시한다() {
+        ShopOrder o = saved();
+        given(orderRepository.findByIdAndBrandId(5L, 1L)).willReturn(Optional.of(o));
+        given(orderRepository.save(o)).willReturn(o);
+
+        ShopOrder r = service.revise(ACTOR, 1L, 5L,
+            withCustomer(command("02-555-1234", "삼가 고인의 명복을 빕니다", 70000), null), 3L);
+
+        assertThat(r.isRevised()).isFalse();
+        assertThat(r.isCustomerUnlinked()).isTrue();
+        assertThat(r.getCustomerId()).isNull();
+        verify(orderRepository).save(o);
     }
 
     @Test
