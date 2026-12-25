@@ -83,7 +83,50 @@ export function getViewRole(): 'SUPER_ADMIN' | 'ORDERING' | 'VENDOR' | '' {
   return ''
 }
 
-/** 이전 버전 토큰으로 로그인된 세션(adminRole 없음)은 재로그인이 필요하다. */
+/** JWT 의 exp(초)가 지났는지. 형식을 읽을 수 없는 토큰도 만료로 본다. (#1177) */
+export function isTokenExpired(token: string, nowMs: number = Date.now()): boolean {
+  try {
+    const payload = token.split('.')[1]
+    if (!payload) return true
+    const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(payload.length / 4) * 4, '='))
+    const exp = JSON.parse(json).exp
+    if (typeof exp !== 'number') return true
+    return exp * 1000 <= nowMs
+  } catch {
+    return true
+  }
+}
+
+/**
+ * 로그인 상태인지. 토큰이 있고, 만료되지 않았고, 현재 버전 세션(adminRole 있음)이어야 한다.
+ * 이전 버전 토큰으로 로그인된 세션(adminRole 없음)은 재로그인이 필요하다.
+ */
 export function hasCurrentSession(): boolean {
-  return read('accessToken') !== null && read(ROLE_KEY) !== null
+  const token = read('accessToken')
+  return token !== null && read(ROLE_KEY) !== null && !isTokenExpired(token)
+}
+
+/** 로그인 정보를 모두 지운다. (로그아웃·만료) */
+export function clearAuth(): void {
+  localStorage.removeItem('accessToken')
+  clearSession()
+}
+
+/**
+ * 로그인 후 돌아갈 경로로 써도 되는 값인지. 같은 사이트 경로만 허용해 외부 주소로 보내는 데 악용되지 않게 한다. (#1177)
+ * '/' 로 시작해야 하고 '//'·'/\' (다른 호스트로 해석될 수 있음)와 로그인 화면 자신은 제외한다.
+ */
+export function safeRedirectPath(value: string | null | undefined): string | null {
+  if (!value || !value.startsWith('/')) return null
+  if (value.startsWith('//') || value.startsWith('/\\')) return null
+  if (value === '/login' || value.startsWith('/login?') || value.startsWith('/login/')) return null
+  return value
+}
+
+/** 로그인 정보를 지우고 로그인 화면으로 보낸다. 지금 경로를 redirect 로 넘겨 로그인 후 돌아오게 한다. */
+export function redirectToLogin(): void {
+  if (typeof window === 'undefined') return
+  clearAuth()
+  const current = safeRedirectPath(window.location.pathname + window.location.search)
+  window.location.replace(current ? `/login?redirect=${encodeURIComponent(current)}` : '/login')
 }

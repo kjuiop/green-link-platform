@@ -1,3 +1,5 @@
+import { AuthGuard } from '@/components/auth/AuthGuard'
+
 export default function PrintLayout({ children }: { children: React.ReactNode }) {
-  return <>{children}</>
+  return <AuthGuard>{children}</AuthGuard>
 }
