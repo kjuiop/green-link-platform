@@ -80,26 +80,38 @@ class AdminSecurityRulesTest {
         for (String a : auths) expect(path, a, status().isOk());
     }
 
+    /** 로그인했지만 권한이 없음 → 403 */
     private void denied(String path, String... auths) throws Exception {
         for (String a : auths) expect(path, a, status().isForbidden());
+    }
+
+    /** 로그인이 없거나 토큰이 만료·잘못됨 → 401 (#1177) */
+    private void unauthenticated(String path, String... auths) throws Exception {
+        for (String a : auths) expect(path, a, status().isUnauthorized());
+    }
+
+    private String signed(io.jsonwebtoken.JwtBuilder builder) {
+        return "Bearer " + builder
+            .signWith(Keys.hmacShaKeyFor("test-secret-test-secret-test-secret-0123".getBytes(StandardCharsets.UTF_8)))
+            .compact();
     }
 
     @Test
     void 수주업체_API는_VENDOR_capability가_필요하다() throws Exception {
         allowed("/api/vendor/orders", vendor(), both());
-        denied("/api/vendor/orders", null, ordering(), superAdmin(), brand());
+        denied("/api/vendor/orders", ordering(), superAdmin(), brand());
     }
 
     @Test
     void 발주업체_API는_ORDERING_capability가_필요하다() throws Exception {
         allowed("/api/ordering/anything", ordering(), both());
-        denied("/api/ordering/anything", null, vendor(), superAdmin(), brand());
+        denied("/api/ordering/anything", vendor(), superAdmin(), brand());
     }
 
     @Test
     void 관리자_API는_슈퍼관리자와_ORDERING만_접근한다() throws Exception {
         allowed("/api/admin/something", superAdmin(), ordering(), both());
-        denied("/api/admin/something", null, vendor(), brand());
+        denied("/api/admin/something", vendor(), brand());
     }
 
     @Test
@@ -122,7 +134,7 @@ class AdminSecurityRulesTest {
     void 고객주문관리는_슈퍼관리자와_발주사만_접근한다() throws Exception {
         allowed("/api/admin/customer-orders", superAdmin(), ordering(), both());
         allowed("/api/admin/customer-orders/5", superAdmin(), ordering(), both());
-        denied("/api/admin/customer-orders", null, vendor(), brand());
+        denied("/api/admin/customer-orders", vendor(), brand());
     }
 
     @Test
@@ -143,7 +155,6 @@ class AdminSecurityRulesTest {
     void 주문과_메뉴_조회는_로그인한_모든_관리자가_접근한다() throws Exception {
         allowed("/api/orders", superAdmin(), ordering(), vendor(), both());
         allowed("/api/menus/by-role", superAdmin(), ordering(), vendor(), both());
-        denied("/api/orders", (String) null);
     }
 
     @Test
@@ -154,8 +165,8 @@ class AdminSecurityRulesTest {
             .expiration(new Date(System.currentTimeMillis() + 60_000))
             .signWith(Keys.hmacShaKeyFor("test-secret-test-secret-test-secret-0123".getBytes(StandardCharsets.UTF_8)))
             .compact();
-        denied("/api/admin/something", legacy);
-        denied("/api/orders", legacy);
+        unauthenticated("/api/admin/something", legacy);
+        unauthenticated("/api/orders", legacy);
     }
 
     @Test
@@ -166,6 +177,35 @@ class AdminSecurityRulesTest {
             .expiration(new Date(System.currentTimeMillis() + 60_000))
             .signWith(Keys.hmacShaKeyFor("test-secret-test-secret-test-secret-0123".getBytes(StandardCharsets.UTF_8)))
             .compact();
-        denied("/api/orders", unknown);
+        unauthenticated("/api/orders", unknown);
+    }
+
+    @Test
+    void 로그인하지_않은_요청은_401이다() throws Exception {
+        for (String path : java.util.List.of("/api/orders", "/api/vendor/orders", "/api/ordering/anything",
+                "/api/admin/something", "/api/admin/customer-orders", "/api/menus/by-role", "/api/settlements")) {
+            unauthenticated(path, (String) null);
+        }
+    }
+
+    @Test
+    void 만료된_토큰은_401이다() throws Exception {
+        String expired = signed(Jwts.builder()
+            .subject("1")
+            .claim("role", AdminRole.SUPER_ADMIN.name())
+            .expiration(new Date(System.currentTimeMillis() - 1_000)));
+        unauthenticated("/api/orders", expired);
+        unauthenticated("/api/admin/something", expired);
+    }
+
+    @Test
+    void 형식이_잘못된_토큰은_401이다() throws Exception {
+        unauthenticated("/api/orders", "Bearer not-a-jwt", "Bearer ");
+    }
+
+    @Test
+    void 인증_없이_열린_경로는_로그인_없이_접근한다() throws Exception {
+        allowed("/api/auth/admin/login", (String) null);
+        allowed("/public/anything", (String) null);
     }
 }

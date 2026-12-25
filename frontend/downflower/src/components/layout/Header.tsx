@@ -1,6 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
+import { clearAuth } from '@/lib/session'
 import { User, LogOut, Settings, Menu } from 'lucide-react'
 import {
   DropdownMenu,
@@ -55,7 +56,7 @@ export function Header({ userName, onMenuOpen, accountHref = '/settings/account'
           <DropdownMenuSeparator />
           <DropdownMenuItem
             className="cursor-pointer text-red-500 focus:text-red-500"
-            onClick={() => router.push('/login')}
+            onClick={() => { clearAuth(); router.replace('/login') }}
           >
             <LogOut className="mr-2 h-4 w-4" />
             로그아웃
