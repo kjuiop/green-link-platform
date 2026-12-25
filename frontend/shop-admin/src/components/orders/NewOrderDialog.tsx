@@ -5,6 +5,8 @@ import { Dialog } from '@base-ui/react/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ProductPhoto } from '@/components/products/ProductPhoto'
+import { SigunguCombobox } from '@/components/orders/SigunguCombobox'
+import { SIDO, sigunguOptions } from '@/data/regions'
 import { ApiError } from '@/lib/api/client'
 import { fetchIntakeCustomerContext, fetchOrder, receiveOrder, reviseOrder, searchIntakeCustomers, searchIntakeOwnProducts, searchIntakeProducts } from '@/lib/api/orderApi'
 import { formatPhone, formatPhoneInput } from '@/lib/phone'
@@ -49,7 +51,6 @@ const EVENT_KINDS: { value: EventKind; label: string; receiver: string; receiver
   { value: 'WEDDING', label: '결혼식', receiver: '신랑·신부', receiverHint: '예: 박상민 ♥ 이수민' },
   { value: 'OTHER', label: '기타', receiver: '받는 분', receiverHint: '받는 분 이름' },
 ]
-const SIDO = ['서울', '부산', '대구', '인천', '광주', '대전', '울산', '세종', '경기', '강원', '충북', '충남', '전북', '전남', '경북', '경남', '제주']
 const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'))
 const MINUTES = ['00', '10', '20', '30', '40', '50']
 /** 서버와 같은 한도(ReceiveOrderRequest.items @Size(max = 10)) */
@@ -247,6 +248,13 @@ export function NewOrderDialog({
   const event = EVENT_KINDS.find((e) => e.value === eventKind) ?? EVENT_KINDS[0]
   /** 결혼식은 온우림에 사진 예약 문자 시각이 필수 — 시각 없는 형식은 못 고른다(#1152) */
   const weddingNeedsTime = eventKind === 'WEDDING' && !hasDeliveryTime(timeType)
+  /** 주소에 같은 시·도의 다른 시군구 이름이 보이면 그 이름(확인 안내만, 바꾸지 않는다 — #1154) */
+  const regionMismatch = useMemo(() => {
+    if (!sido || !sigungu || !address.trim()) return null
+    const words = address.split(/\s+/)
+    if (words.includes(sigungu)) return null
+    return sigunguOptions(sido).find((o) => o !== sigungu && words.includes(o)) ?? null
+  }, [sido, sigungu, address])
   const lineTotal = useMemo(
     () => lines.reduce((sum, l) => sum + (toNumber(l.unitPrice) ?? 0) * (toNumber(l.quantity) ?? 0), 0),
     [lines],
@@ -452,6 +460,13 @@ export function NewOrderDialog({
     if (cashReceiptType === t) return
     setCashReceiptType(t)
     setCashReceiptNumber('')
+  }
+
+  /** 시·도를 바꾸면 시군구를 비운다. 세종은 시군구가 '세종시' 하나(온우림 목록) */
+  function changeSido(next: string) {
+    setSido(next)
+    const options = sigunguOptions(next)
+    setSigungu(options.length === 1 ? options[0] : '')
   }
 
   /** 저장할 배송 일시 — 시각 없는 형식은 그날 00:00(서버와 같음) */
@@ -1044,13 +1059,18 @@ export function NewOrderDialog({
                 </FieldLabel>
                 <div className="flex flex-wrap items-end gap-2">
                   <FieldLabel label="지역(선택 · 발주 때 필요)">
-                    <select aria-label="시도" className={SELECT_CLASS} value={sido} onChange={(e) => setSido(e.target.value)}>
+                    <select aria-label="시도" className={SELECT_CLASS} value={sido} onChange={(e) => changeSido(e.target.value)}>
                       <option value="">시도</option>
                       {SIDO.map((s) => <option key={s} value={s}>{s}</option>)}
                     </select>
                   </FieldLabel>
-                  <Input aria-label="시군구" className="w-36" placeholder="시군구" value={sigungu} onChange={(e) => setSigungu(e.target.value)} />
+                  <SigunguCombobox sido={sido} value={sigungu} onChange={setSigungu} />
                 </div>
+                {regionMismatch && (
+                  <p className="text-xs text-amber-700">
+                    주소의 지역({regionMismatch})과 고른 지역({sigungu})이 달라요. 맞는지 확인해 주세요.
+                  </p>
+                )}
               </Section>
 
               <Section title={event.receiver}>
