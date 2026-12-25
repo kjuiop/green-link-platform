@@ -62,7 +62,7 @@ class ShopOrderIntakeLookupServiceTest {
     @Test
     void 고객은_두_글자부터_이름_전화로_찾고_필요한_값만_준다() {
         ShopCustomer c = ShopCustomer.restore(5L, 1L, 7L, "01012345678", "한빛건설", com.greenlink.shopcore.domain.customer.model.ShopCustomerType.GUEST, null, null, null, null, NOW, NOW);
-        given(customerRepository.search(1L, "1234", null, null, 0, 10)).willReturn(new ShopCustomerPage(List.of(c), 1, 0, 10));
+        given(customerRepository.search(1L, "1234", null, 0, 10)).willReturn(new ShopCustomerPage(List.of(c), 1, 0, 10));
 
         List<IntakeCustomerOption> found = service.customers(BRAND_ADMIN, 1L, " 1234 ");
 
@@ -105,7 +105,7 @@ class ShopOrderIntakeLookupServiceTest {
 
         assertThatThrownBy(() -> service.customers(BRAND_ADMIN, 2L, "한빛")).isInstanceOf(ShopBusinessException.class);
         assertThatThrownBy(() -> service.products(BRAND_ADMIN, 2L, "근조")).isInstanceOf(ShopBusinessException.class);
-        verify(customerRepository, never()).search(anyLong(), any(), any(), any(), anyInt(), anyInt());
+        verify(customerRepository, never()).search(anyLong(), any(), any(), anyInt(), anyInt());
         verify(saleSettingRepository, never()).findAllByBrandId(any());
     }
 
@@ -132,7 +132,7 @@ class ShopOrderIntakeLookupServiceTest {
     void 고객_거래_정보는_결제조건_메모_최근_10건과_최근_판매가를_준다() {
         ShopCustomer c = ShopCustomer.restore(5L, 1L, 7L, "025551234", "한빛건설",
                 com.greenlink.shopcore.domain.customer.model.ShopCustomerType.GUEST, "리본 확인", null, null, null, NOW, NOW)
-            .withProfile(new com.greenlink.shopcore.domain.customer.model.CustomerProfile(
+            .withProfile(com.greenlink.shopcore.domain.customer.model.CustomerProfile.basic(
                 com.greenlink.shopcore.domain.customer.model.ShopCustomerSegment.BUSINESS, "한빛건설(주)", null, null,
                 null, com.greenlink.shopcore.domain.order.model.PaymentTerms.MONTHLY), 9L, null, NOW);
         given(customerRepository.findByIdAndBrandId(5L, 1L)).willReturn(java.util.Optional.of(c));

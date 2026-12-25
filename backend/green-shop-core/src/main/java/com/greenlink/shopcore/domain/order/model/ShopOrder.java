@@ -317,7 +317,7 @@ public class ShopOrder {
     public static ShopOrder receive(Long brandId, Long companyId, String orderNo, ShopOrderDetails details,
                                     List<ShopOrderItem> items, ShopOrderIntake intake, LocalDateTime now) {
         ShopOrderDetails normalized = normalizeReceived(details, now);
-        ShopOrderIntake checkedIntake = normalizeIntake(intake);
+        ShopOrderIntake checkedIntake = normalizeIntake(intake, null);
         validateReceivedItems(items);
         long total = items.stream().mapToLong(ShopOrderItem::getLineAmount).sum() + checkedIntake.adjustmentAmount();
         if (total < 0) {
@@ -363,7 +363,7 @@ public class ShopOrder {
             newIntake == null ? null : newIntake.eventAt(), newIntake == null ? null : newIntake.cardMessage(),
             newIntake == null ? null : newIntake.vendorMemo(), newIntake == null ? null : newIntake.internalMemo(),
             newIntake == null ? null : newIntake.paymentTerms(), newIntake == null ? 0 : newIntake.adjustmentAmount(),
-            newIntake == null ? null : newIntake.adjustmentReason(), intake.idempotencyKey()));
+            newIntake == null ? null : newIntake.adjustmentReason(), intake.idempotencyKey()), intake.paymentTerms());
         validateReceivedItems(newItems);
         long total = newItems.stream().mapToLong(ShopOrderItem::getLineAmount).sum() + in.adjustmentAmount();
         if (total < 0) {
@@ -581,9 +581,14 @@ public class ShopOrder {
             optional(d.sigungu(), SIGUNGU_MAX, INTAKE), eventKind, optional(d.memo(), MEMO_MAX, INTAKE));
     }
 
-    private static ShopOrderIntake normalizeIntake(ShopOrderIntake i) {
+    /** current: 수정 전 결제조건(접수면 null). 이전 결제조건(즉시결제·기타)은 그 값 그대로일 때만 받는다(#1138) */
+    private static ShopOrderIntake normalizeIntake(ShopOrderIntake i, PaymentTerms current) {
         if (i == null || i.channel() == null || i.channel() == OrderChannel.AI_FLOWER
             || Math.abs(i.adjustmentAmount()) > AMOUNT_MAX) {
+            throw new ShopBusinessException(INTAKE);
+        }
+        PaymentTerms terms = i.paymentTerms();
+        if (terms != null && !terms.selectable() && terms != current) {
             throw new ShopBusinessException(INTAKE);
         }
         return new ShopOrderIntake(i.channel(), i.receivedByAdminId(), optional(i.receivedByName(), NAME_MAX, INTAKE),

@@ -3,7 +3,6 @@ package com.greenlink.shopcore.domain.customer.port;
 import com.greenlink.shopcore.domain.customer.model.ShopCustomer;
 import com.greenlink.shopcore.domain.customer.model.ShopCustomerPage;
 import com.greenlink.shopcore.domain.customer.model.ShopCustomerSegment;
-import com.greenlink.shopcore.domain.customer.model.ShopCustomerType;
 
 import java.util.List;
 import java.util.Optional;
@@ -46,9 +45,9 @@ public interface ShopCustomerRepository {
     List<ShopCustomer> findAllByBrandIdAndIdIn(Long brandId, java.util.Collection<Long> ids);
     /**
      * 브랜드 안에서 최근 주문순. keyword 는 이름·회사명 또는 전화·사업자번호 숫자 부분 일치,
-     * type·segment 는 없으면 전체.
+     * segment 는 없으면 전체.
      */
-    ShopCustomerPage search(Long brandId, String keyword, ShopCustomerType type, ShopCustomerSegment segment,
+    ShopCustomerPage search(Long brandId, String keyword, ShopCustomerSegment segment,
                             int page, int size);
 
     /** 직원 등록(#1095): 바로 insert 해 (brand_id, phone) 유니크 충돌이면 DataIntegrityViolationException */

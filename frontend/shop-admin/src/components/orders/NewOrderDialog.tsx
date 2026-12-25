@@ -13,6 +13,7 @@ import {
   DUPLICATE_FIELD_LABEL,
   ORDER_CHANNEL_LABEL,
   PAYMENT_TERMS_LABEL,
+  SELECTABLE_PAYMENT_TERMS,
   type AdminOrderDetail,
   type DuplicateCandidate,
   type DuplicateField,
@@ -27,7 +28,8 @@ import {
 } from '@/types/order'
 
 const won = (n: number) => `${n.toLocaleString('ko-KR')}원`
-const SEGMENT_LABEL: Record<IntakeCustomerContext['segment'], string> = { PERSONAL: '개인', BUSINESS: '기업', FLORIST: '화원' }
+// 화원(FLORIST)은 #1138 에서 없어졌다 — 1138 SQL 전 남은 값은 기업으로 보여 준다
+const SEGMENT_LABEL: Record<IntakeCustomerContext['segment'], string> = { PERSONAL: '개인', BUSINESS: '기업', FLORIST: '기업' }
 
 /** 직원이 고를 수 있는 접수 경로(AI flower 는 고객이 직접 주문) */
 const CHANNELS: OrderChannel[] = ['PHONE', 'SMS', 'KAKAO', 'SHOP', 'OTHER']
@@ -207,6 +209,8 @@ export function NewOrderDialog({
   const [vendorMemo, setVendorMemo] = useState('')
   const [internalMemo, setInternalMemo] = useState('')
   const [paymentTerms, setPaymentTerms] = useState<PaymentTerms | ''>('')
+  /** 수정 중인 주문에 저장돼 있던 이전 결제조건(즉시결제·기타). 그대로 둘 수 있게 칩을 하나 더 보여 준다(#1138) */
+  const [legacyTerms, setLegacyTerms] = useState<PaymentTerms | null>(null)
 
   const event = EVENT_KINDS.find((e) => e.value === eventKind) ?? EVENT_KINDS[0]
   const lineTotal = useMemo(
@@ -284,6 +288,7 @@ export function NewOrderDialog({
     setVendorMemo('')
     setInternalMemo('')
     setPaymentTerms('')
+    setLegacyTerms(null)
   }
 
   function openDialog() {
@@ -335,6 +340,8 @@ export function NewOrderDialog({
       setVendorMemo(src.intake.vendorMemo ?? '')
       setInternalMemo(src.intake.internalMemo ?? '')
       setPaymentTerms(src.intake.paymentTerms ?? '')
+      const saved = src.intake.paymentTerms
+      setLegacyTerms(saved && !SELECTABLE_PAYMENT_TERMS.includes(saved) ? saved : null)
       setAdjustment(src.intake.adjustmentAmount ? String(src.intake.adjustmentAmount) : '')
       setAdjustmentReason(src.intake.adjustmentReason ?? '')
     }
@@ -378,7 +385,8 @@ export function NewOrderDialog({
       .then((ctx) => {
         if (contextRequest.current !== req) return
         setContext(ctx)
-        if (fillTerms && ctx.paymentTerms) setPaymentTerms((cur) => cur || ctx.paymentTerms || '')
+        const terms = ctx.paymentTerms
+        if (fillTerms && terms && SELECTABLE_PAYMENT_TERMS.includes(terms)) setPaymentTerms((cur) => cur || terms)
       })
       .catch(() => { /* 참고 정보라 못 불러와도 접수는 계속 */ })
   }
@@ -618,9 +626,7 @@ export function NewOrderDialog({
                               {c.companyName && c.companyName !== c.name && (
                                 <span className="ml-1 text-xs text-gray-500">{c.companyName}</span>
                               )}
-                              {c.segment === 'BUSINESS' && <span className="ml-1 text-xs text-blue-600">기업</span>}
-                              {c.segment === 'FLORIST' && <span className="ml-1 text-xs text-pink-600">화원</span>}
-                              {c.type === 'MEMBER' && <span className="ml-1 text-xs text-blue-600">회원</span>}
+                              {c.segment !== 'PERSONAL' && <span className="ml-1 text-xs text-blue-600">기업</span>}
                             </span>
                             <span className="text-gray-500">{formatPhone(c.phone)}</span>
                           </button>
@@ -954,7 +960,7 @@ export function NewOrderDialog({
                   </FieldLabel>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {(Object.keys(PAYMENT_TERMS_LABEL) as PaymentTerms[]).map((p) => (
+                  {(legacyTerms ? [...SELECTABLE_PAYMENT_TERMS, legacyTerms] : SELECTABLE_PAYMENT_TERMS).map((p) => (
                     <Chip key={p} active={paymentTerms === p} onClick={() => setPaymentTerms(paymentTerms === p ? '' : p)}>
                       {PAYMENT_TERMS_LABEL[p]}
                     </Chip>

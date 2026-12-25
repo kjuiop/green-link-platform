@@ -29,7 +29,7 @@ export function CustomerPicker({ brandId, label, placeholder = '이름·휴대�
     if (keyword.trim().length === 0) return
     let cancelled = false
     const timer = setTimeout(() => {
-      fetchCustomers(brandId, { type: 'ALL', segment: 'ALL', keyword, page: 0, size: 8 })
+      fetchCustomers(brandId, { segment: 'ALL', keyword, page: 0, size: 8 })
         .then((r) => { if (!cancelled) setFound(r.items) })
         .catch(() => { if (!cancelled) setFound([]) })
     }, 300)

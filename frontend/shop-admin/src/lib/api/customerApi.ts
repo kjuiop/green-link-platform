@@ -5,14 +5,12 @@ import type {
   CustomerDuplicates,
   CustomerProfileInput,
   CustomerSegmentFilter,
-  CustomerTypeFilter,
 } from '@/types/customer'
 import { apiFetch } from './client'
 
 const base = (brandId: number) => `/api/brands/${brandId}/customers`
 
 export interface CustomerQuery {
-  type: CustomerTypeFilter
   segment: CustomerSegmentFilter
   keyword: string
   page: number
@@ -21,7 +19,6 @@ export interface CustomerQuery {
 
 export function fetchCustomers(brandId: number, q: CustomerQuery): Promise<AdminCustomerPage> {
   const params = new URLSearchParams({ page: String(q.page), size: String(q.size) })
-  if (q.type !== 'ALL') params.set('type', q.type)
   if (q.segment !== 'ALL') params.set('segment', q.segment)
   if (q.keyword.trim()) params.set('keyword', q.keyword.trim())
   return apiFetch<AdminCustomerPage>(`${base(brandId)}?${params}`)

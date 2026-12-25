@@ -152,6 +152,8 @@ function InvoiceContent() {
                 <InfoRow label="상호" value={c.companyName ?? c.name} />
                 <InfoRow label="담당자" value={c.contactName ?? c.name} />
                 <InfoRow label="사업자번호" value={bizNo(c.bizNo)} />
+                <InfoRow label="주소" value={c.address} />
+                <InfoRow label="업태·종목" value={[c.bizType, c.bizItem].filter(Boolean).join(' / ') || null} />
                 <InfoRow label="연락처" value={c.phone ? formatPhone(c.phone) : null} />
                 <InfoRow label="결제조건" value={c.paymentTerms ? PAYMENT_TERMS_LABEL[c.paymentTerms as PaymentTerms] ?? c.paymentTerms : null} />
               </tbody>
