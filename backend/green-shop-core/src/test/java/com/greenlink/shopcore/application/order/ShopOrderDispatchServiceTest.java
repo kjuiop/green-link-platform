@@ -341,6 +341,24 @@ class ShopOrderDispatchServiceTest {
     }
 
     @Test
+    void 비슷한_발주는_배송시간_형식과_직접입력_문구를_함께_준다() {
+        ShopOrder live = liveCopy("PENDING");
+        var i = live.getIntake();
+        ShopOrder custom = live.withIntake(new com.greenlink.shopcore.domain.order.model.ShopOrderIntake(i.channel(),
+                i.receivedByAdminId(), i.receivedByName(), i.eventAt(), i.cardMessage(), i.vendorMemo(), i.internalMemo(),
+                i.paymentTerms(), i.adjustmentAmount(), i.adjustmentReason(), i.idempotencyKey(),
+                com.greenlink.shopcore.domain.order.model.DeliveryTimeType.CUSTOM, "오후 3시 전 도착", null, null),
+            ShopCustomerOrderStatus.RECEIVED, NOW, "직원");
+        given(orderRepository.findSameDayForDuplicate(eq(1L), any(), any(), any(Integer.class)))
+            .willReturn(List.of(order, custom));
+
+        assertThat(service.options(PARTNER, 1L, 5L).liveSimilar()).singleElement().satisfies(l -> {
+            assertThat(l.deliveryTimeType()).isEqualTo("CUSTOM");
+            assertThat(l.deliveryTimeCustom()).isEqualTo("오후 3시 전 도착");
+        });
+    }
+
+    @Test
     void 진행_중인_비슷한_발주가_있으면_확인해야_발주한다() {
         given(orderRepository.findSameDayForDuplicate(eq(1L), any(), any(), any(Integer.class)))
             .willReturn(List.of(order, liveCopy("ACCEPTED")));
@@ -352,6 +370,8 @@ class ShopOrderDispatchServiceTest {
             assertThat(l.vendorName()).isEqualTo("종로꽃집");
             assertThat(l.progressStatus()).isEqualTo("ACCEPTED");
             assertThat(l.matched()).contains("RECIPIENT");
+            assertThat(l.deliveryTimeType()).isEqualTo("BY");
+            assertThat(l.deliveryTimeCustom()).isNull();
         });
 
         assertCode(() -> service.dispatch(PARTNER, 1L, 5L, command(3L, 3L, 41L, 42L)),

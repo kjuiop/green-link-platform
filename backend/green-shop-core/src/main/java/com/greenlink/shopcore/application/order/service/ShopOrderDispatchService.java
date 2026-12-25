@@ -206,7 +206,8 @@ public class ShopOrderDispatchService implements ShopOrderDispatchUseCase {
         String vendor = o.getProgress().vendorName() != null ? o.getProgress().vendorName()
             : o.getItems().isEmpty() ? null : o.getItems().getFirst().getVendorName();
         return new DispatchOptions.LiveSimilar(o.getId(), o.getOrderNo(), o.getHandOff().onurimOrderNumber(), vendor,
-            o.getProgress().status(), c.receiverName(), c.placeName(), c.deliveryAt(), c.itemSummary(), c.matched());
+            o.getProgress().status(), c.receiverName(), c.placeName(), c.deliveryAt(),
+            o.getIntake().timeType().name(), o.getIntake().deliveryTimeCustom(), c.itemSummary(), c.matched());
     }
 
     private ShopOrder loadDispatchable(ManagementActor actor, Long brandId, Long orderId) {
