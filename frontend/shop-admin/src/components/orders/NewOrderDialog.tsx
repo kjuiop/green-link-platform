@@ -619,13 +619,6 @@ export function NewOrderDialog({
               </Section>
 
               <Section title="고객" hint={customer ? `${customerLabel} 고객에 연결됨` : '찾아서 골라야 고객에 연결돼요'}>
-                {customer && (
-                  <div className="flex justify-end">
-                    <button type="button" className="text-xs text-gray-500 hover:text-red-600 hover:underline" onClick={() => linkCustomer(null)}>
-                      고객 연결 해제
-                    </button>
-                  </div>
-                )}
                 <div className="relative">
                   <Input
                     aria-label="고객 검색"
