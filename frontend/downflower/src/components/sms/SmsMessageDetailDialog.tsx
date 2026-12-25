@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { SmsMessage } from '@/lib/api/smsApi'
-import { cn, formatPhone } from '@/lib/utils'
+import { cn, formatPhone, formatSentAt } from '@/lib/utils'
 
 function typeLabel(sms: SmsMessage): string {
   if (sms.type === 'ORDER_NOTIFY') return '수주사 신규 발주 알림'
@@ -51,7 +51,7 @@ function Detail({ sms }: { sms: SmsMessage }) {
         <dt className="text-gray-500">받는 번호</dt>
         <dd className="font-mono">{formatPhone(sms.receiver)}</dd>
         <dt className="text-gray-500">발송 시각</dt>
-        <dd>{sms.sentAt || '-'}</dd>
+        <dd>{formatSentAt(sms.sentAt) || '-'}</dd>
         {sms.failReason && (
           <>
             <dt className="text-gray-500">{success ? '참고' : '실패 사유'}</dt>
@@ -71,7 +71,7 @@ function Detail({ sms }: { sms: SmsMessage }) {
         {sms.message ? (
           <p className="whitespace-pre-wrap break-words text-gray-800">{sms.message}</p>
         ) : (
-          <p className="text-gray-400">{isAlimtalk ? '알림톡은 템플릿으로 발송되어 문구가 저장되지 않습니다.' : '저장된 문구가 없습니다.'}</p>
+          <p className="text-gray-400">저장된 문구가 없습니다.</p>
         )}
       </div>
 

@@ -10,7 +10,7 @@ import { ReceiptConfirmButton } from '@/components/common/ReceiptConfirmDialog'
 import { ReferencePhotoSection } from '@/components/common/ReferencePhotoViewer'
 import { highlightGrade } from '@/lib/utils/productName'
 import { Pencil, X, Check, Trash2 } from 'lucide-react'
-import { cn, RIBBON_PHRASES, formatPhone } from '@/lib/utils'
+import { cn, RIBBON_PHRASES, formatPhone, formatSentAt } from '@/lib/utils'
 import type { LoadedOrderDetail } from '@/components/common/useOrderDetail'
 import type { DeliveryTimeType } from '@/types/order'
 import VendorSelectModal from '@/components/common/VendorSelectModal'
@@ -771,7 +771,7 @@ export function SmsHistoryCard({ d, className, readOnly = false }: SectionProps 
                     ? <span className="text-xs text-green-600">✓ 발송성공</span>
                     : <span className="text-xs text-red-500">✕ 발송실패</span>}
                 </div>
-                {msg.sentAt && <p className="text-xs text-gray-400">{msg.sentAt}</p>}
+                {msg.sentAt && <p className="text-xs text-gray-400">{formatSentAt(msg.sentAt)}</p>}
                 {msg.message && <p className="whitespace-pre-wrap border-t pt-1.5 text-sm text-gray-800">{msg.message}</p>}
                 {msg.imageUrl && <img src={msg.imageUrl} alt="발송사진" className="h-20 w-20 rounded border object-cover" />}
                 {msg.failReason && <p className={msg.status === 'SUCCESS' ? 'text-xs text-amber-600' : 'text-xs text-red-400'}>{msg.failReason}</p>}
@@ -810,7 +810,7 @@ export function AlimtalkHistoryCard({ d, className }: SectionProps) {
                   </div>
                 </div>
                 {msg.templateCode && <p className="text-xs text-gray-400">템플릿: {msg.templateCode}</p>}
-                {msg.sentAt && <p className="text-xs text-gray-400">{msg.sentAt}</p>}
+                {msg.sentAt && <p className="text-xs text-gray-400">{formatSentAt(msg.sentAt)}</p>}
                 {msg.failReason && <p className="text-xs text-red-400">{msg.failReason}</p>}
               </div>
             ))}

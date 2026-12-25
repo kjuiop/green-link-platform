@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { X, Send, Check } from 'lucide-react'
-import { cn, formatPhone } from '@/lib/utils'
+import { cn, formatPhone, formatSentAt } from '@/lib/utils'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -301,7 +301,7 @@ function SmsHistoryDialog({ open, onClose, orderId, orderNumber }: {
                       {m.status === 'SUCCESS' ? '성공' : '실패'}
                     </span>
                   </div>
-                  {m.sentAt && <p className="text-xs text-gray-400">{m.sentAt}</p>}
+                  {m.sentAt && <p className="text-xs text-gray-400">{formatSentAt(m.sentAt)}</p>}
                   {m.failReason && <p className={m.status === 'SUCCESS' ? 'text-xs text-amber-600' : 'text-xs text-red-500'}>{m.failReason}</p>}
                   {m.imageUrl && (
                     <img src={m.imageUrl} alt="발송 사진" className="h-24 w-24 rounded border object-cover" />
