@@ -381,6 +381,15 @@ export interface IntakeCustomerContext {
     orderedAt: string
     orderNo: string
   }[]
+  /** 주문자 추천(#1142): 등록 연락처 먼저, 그다음 지난 주문 주문자(최근 순, 번호 중복 제거). 최대 20개 */
+  senders: SenderSuggestion[]
+}
+
+/** 주문자 추천 한 줄. phone 은 숫자만. CONTACT: 고객 상세에 등록한 연락처, ORDER: 지난 주문 */
+export interface SenderSuggestion {
+  name: string
+  phone: string
+  source: 'CONTACT' | 'ORDER'
 }
 
 export interface IntakeCustomer {

@@ -238,6 +238,14 @@ class ShopOrderPersistenceAdapter implements ShopOrderRepository {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<com.greenlink.shopcore.domain.order.model.OrdererRecord> findRecentOrderers(Long brandId,
+                                                                                              Long customerId,
+                                                                                              int limit) {
+        return jpaRepository.findOrderers(brandId, customerId, PageRequest.of(0, limit));
+    }
+
+    @Override
     public int moveToCustomer(Long brandId, Long fromCustomerId, Long toCustomerId) {
         return jpaRepository.moveToCustomer(brandId, fromCustomerId, toCustomerId);
     }

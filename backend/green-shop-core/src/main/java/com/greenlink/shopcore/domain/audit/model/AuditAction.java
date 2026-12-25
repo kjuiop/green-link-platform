@@ -28,6 +28,7 @@ public enum AuditAction {
     CUSTOMER_MEMO("고객 메모 변경"),
     CUSTOMER_REGISTER("고객 등록"),
     CUSTOMER_UPDATE("고객 정보 수정"),
+    CUSTOMER_CONTACT("고객 연락처 변경"),
     PRODUCT_CREATE("자체 상품 등록"),
     PRODUCT_UPDATE("자체 상품 수정"),
     PRODUCT_ACTIVE("자체 상품 사용 변경"),

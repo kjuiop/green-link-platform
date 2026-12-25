@@ -1,6 +1,8 @@
 package com.greenlink.shopcore.application.order.service;
 
 import com.greenlink.shopcore.application.brand.usecase.BrandAccessUseCase;
+import com.greenlink.shopcore.application.customer.service.CustomerSenderQuery;
+import com.greenlink.shopcore.domain.order.model.OrdererRecord;
 import com.greenlink.shopcore.application.common.ManagementActor;
 import com.greenlink.shopcore.application.order.dto.IntakeCustomerContext;
 import com.greenlink.shopcore.application.order.dto.IntakeCustomerOption;
@@ -42,13 +44,15 @@ public class ShopOrderIntakeLookupService implements ShopOrderIntakeLookupUseCas
     private final BrandSaleSettingRepository saleSettingRepository;
     private final ShopOrderRepository orderRepository;
     private final ProductPhotoStorage photoStorage;
+    private final CustomerSenderQuery senderQuery;
     private final OwnProductRepository ownProductRepository;
 
     public ShopOrderIntakeLookupService(BrandAccessUseCase brandAccess, ShopCustomerRepository customerRepository,
                                         BrandSaleSettingRepository saleSettingRepository,
                                         ShopOrderRepository orderRepository,
                                         OwnProductRepository ownProductRepository,
-                                        ProductPhotoStorage photoStorage) {
+                                        ProductPhotoStorage photoStorage, CustomerSenderQuery senderQuery) {
+        this.senderQuery = senderQuery;
         this.brandAccess = brandAccess;
         this.photoStorage = photoStorage;
         this.ownProductRepository = ownProductRepository;
@@ -113,8 +117,13 @@ public class ShopOrderIntakeLookupService implements ShopOrderIntakeLookupUseCas
                 o.getDetails().deliveryAt(), itemSummary(o), o.getTotalAmount(), o.getStatus().name(),
                 o.getOrderStatus() == null ? null : o.getOrderStatus().name()))
             .toList();
+        // 주문자 추천(#1142): 이미 읽은 최근 주문의 주문자 + 등록 연락처
+        List<OrdererRecord> orderers = orders.stream()
+            .map(o -> new OrdererRecord(o.getDetails().ordererName(), o.getDetails().ordererPhone(), o.getCreatedAt()))
+            .toList();
         return new IntakeCustomerContext(c.getId(), c.getProfile().segment().name(), c.getProfile().companyName(),
-            c.getProfile().paymentTerms(), c.getMemo(), recent, RecentPrices.of(orders));
+            c.getProfile().paymentTerms(), c.getMemo(), recent, RecentPrices.of(orders),
+            senderQuery.forCustomer(brandId, customerId, orderers));
     }
 
     private static String itemSummary(ShopOrder o) {

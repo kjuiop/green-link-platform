@@ -412,6 +412,14 @@ export function NewOrderDialog({
     setCustomerResults(null)
   }
 
+  /** 주문자 추천(#1142)에서 고르면 주문자 칸을 채운다. 같은 고객(회사 공용 계정)의 직원이라 고객 연결은 그대로 둔다 */
+  function pickSender(phone: string) {
+    const picked = context?.senders.find((s) => s.phone === phone)
+    if (!picked) return
+    setOrdererName(picked.name)
+    setOrdererPhone(formatPhone(picked.phone))
+  }
+
   function changeOrdererPhone(v: string) {
     const next = formatPhoneInput(v)
     setOrdererPhone(next)
@@ -669,6 +677,25 @@ export function NewOrderDialog({
                       </div>
                     )}
                   </div>
+                )}
+                {context && customer && context.customerId === customer.id && context.senders.length > 0 && (
+                  <FieldLabel label="주문자 추천 (등록 연락처·지난 주문)">
+                    <select
+                      aria-label="주문자 추천"
+                      className="h-9 w-full rounded-md border border-gray-200 bg-white px-2 text-sm"
+                      value={
+                        context.senders.find((s) => s.name === ordererName.trim() && s.phone === digits(ordererPhone))?.phone ?? ''
+                      }
+                      onChange={(e) => pickSender(e.target.value)}
+                    >
+                      <option value="">직접 입력</option>
+                      {context.senders.map((s) => (
+                        <option key={s.phone} value={s.phone}>
+                          {s.name} {formatPhone(s.phone)}{s.source === 'CONTACT' ? ' · 연락처' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </FieldLabel>
                 )}
                 <div className="grid gap-2 sm:grid-cols-2">
                   <FieldLabel label="주문자 / 거래처명" required>

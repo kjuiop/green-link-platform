@@ -36,6 +36,14 @@ interface ShopOrderJpaRepository extends JpaRepository<ShopOrderJpaEntity, Long>
         + " where o.customerId in :customerIds and o.status in :statuses group by o.customerId")
     List<Object[]> statsByCustomer(@Param("customerIds") Collection<Long> customerIds,
                                    @Param("statuses") Collection<ShopOrderStatus> statuses);
+    /** 고객 주문의 주문자 이름·번호, 최신순(#1142). pageable 로 건수를 자른다 */
+    @Query("select new com.greenlink.shopcore.domain.order.model.OrdererRecord(o.ordererName, o.ordererPhone, o.createdAt) "
+        + "from ShopOrderJpaEntity o where o.brandId = :brandId and o.customerId = :customerId "
+        + "order by o.createdAt desc, o.id desc")
+    List<com.greenlink.shopcore.domain.order.model.OrdererRecord> findOrderers(@Param("brandId") Long brandId,
+                                                                                @Param("customerId") Long customerId,
+                                                                                org.springframework.data.domain.Pageable pageable);
+
     List<ShopOrderJpaEntity> findByBrandIdAndCustomerIdOrderByCreatedAtDescIdDesc(Long brandId, Long customerId,
                                                                                 org.springframework.data.domain.Pageable page);
     @Modifying(flushAutomatically = true, clearAutomatically = true)

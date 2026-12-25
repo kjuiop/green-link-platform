@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Loader2, UserCheck } from 'lucide-react'
 import { LoginPrompt } from '@/components/auth/LoginPrompt'
@@ -9,7 +9,7 @@ import { StepHeader } from '@/components/Header'
 import { Field, inputClass } from '@/components/Field'
 import { DraftGate, type ReadyDraft } from '@/components/DraftGate'
 import { PrivacyLink } from '@/components/layout/LegalFooter'
-import { ApiError, createOrder } from '@/lib/api/wreathApi'
+import { ApiError, createOrder, fetchMySenders, type SenderSuggestion } from '@/lib/api/wreathApi'
 import { logNoticeAck } from '@/lib/conversationLog'
 import { NOTICE_TEXT, NOTICE_VERSION } from '@/lib/privacyNotice'
 import { authStore, updateMember, useMember } from '@/lib/auth/authStore'
@@ -97,6 +97,22 @@ function OrderFormView({ draft }: { draft: ReadyDraft }) {
   const [submitting, setSubmitting] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const [now] = useState(earliestDelivery)
+  // 회사 공용 계정: 주문마다 보내는 분이 바뀌므로 등록 연락처·지난 주문자를 골라 채울 수 있게(#1142). 휴대폰만(문자 발송용)
+  const [senders, setSenders] = useState<SenderSuggestion[]>([])
+  const memberId = member?.id ?? null
+  useEffect(() => {
+    if (!memberId) return
+    let alive = true
+    fetchMySenders().then((list) => {
+      if (alive) setSenders(list.filter((s) => /^01\d{8,9}$/.test(s.phone)))
+    })
+    return () => {
+      alive = false
+    }
+  }, [memberId])
+  const shownSenders = memberId ? senders : []
+  const pickedSender =
+    shownSenders.find((s) => s.name === form.senderName.trim() && s.phone === form.senderPhone.replace(/\D/g, ''))?.phone ?? ''
 
   const errors = validate(form, earliestDelivery())
   const presets = RIBBON_PRESETS[event.kind]
@@ -261,6 +277,27 @@ function OrderFormView({ draft }: { draft: ReadyDraft }) {
             placeholder="예) 주식회사 그린링크 임직원 일동"
           />
         </Field>
+
+        {shownSenders.length > 0 && (
+          <Field label="보내는 분 선택" hint="이전에 주문한 분이나 등록된 연락처를 고르면 아래 칸이 채워져요. 채운 뒤에도 고칠 수 있어요.">
+            <select
+              aria-label="보내는 분 선택"
+              value={pickedSender}
+              onChange={(e) => {
+                const picked = shownSenders.find((s) => s.phone === e.target.value)
+                if (picked) update({ senderName: picked.name, senderPhone: formatPhoneInput(picked.phone) })
+              }}
+              className={inputClass}
+            >
+              <option value="">직접 입력</option>
+              {shownSenders.map((s) => (
+                <option key={s.phone} value={s.phone}>
+                  {s.name} {formatPhoneInput(s.phone)}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
 
         <Field label="보내는 분 성함" error={submitted ? errors.senderName : ''}>
           <input
