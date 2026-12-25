@@ -193,3 +193,22 @@ export interface AdminPointSummary {
 }
 
 export const POINT_REASON_MAX = 200
+
+/** 고객 연락처(#1142). 회사 공용 계정의 담당자·번호 — 주문자 추천에 먼저 보인다. phone 은 숫자만 */
+export interface CustomerContact {
+  id: number
+  name: string
+  phone: string
+  memo: string | null
+  updatedAt: string
+}
+
+export interface CustomerContactInput {
+  name: string
+  phone: string
+  memo: string
+}
+
+export const CUSTOMER_CONTACT_NAME_MAX = 50
+export const CUSTOMER_CONTACT_MEMO_MAX = 100
+export const CUSTOMER_CONTACT_LIMIT = 50

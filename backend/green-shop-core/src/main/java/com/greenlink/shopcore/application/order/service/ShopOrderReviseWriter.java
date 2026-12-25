@@ -78,8 +78,9 @@ public class ShopOrderReviseWriter {
             ShopCustomer chosen = customerRepository.findByIdAndBrandId(command.customerId(), brandId)
                 .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.CUSTOMER_NOT_FOUND));
             order.withCustomer(support.touch(chosen, now));
-        } else if (!Objects.equals(phoneBefore, order.getDetails().ordererPhone())) {
-            // 고른 고객 없이 연락처가 바뀌면 그 번호의 고객으로 다시 연결(유선이면 고객 없음)
+        } else if (command.customerId() == null && !Objects.equals(phoneBefore, order.getDetails().ordererPhone())) {
+            // 고른 고객 없이 연락처가 바뀌면 그 번호의 고객으로 다시 연결(유선이면 고객 없음).
+            // 고객을 그대로 두고 번호만 바꾼 경우(공용 계정의 다른 직원, #1142)는 고객 연결을 유지한다
             ShopBrand brand = brandRepository.findById(brandId)
                 .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.BRAND_NOT_FOUND));
             order.withCustomer(support.recordCustomer(brand, order, now));

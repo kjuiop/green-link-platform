@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { CustomerConversations } from '@/components/customers/CustomerConversations'
+import { CustomerContacts } from '@/components/customers/CustomerContacts'
 import { CustomerPoints } from '@/components/customers/CustomerPoints'
 import { CustomerStatement } from '@/components/customers/CustomerStatement'
 import { CustomerProfileDialog } from '@/components/customers/CustomerProfileDialog'
@@ -477,6 +478,10 @@ function CustomersView() {
                     </InfoRow>
                   )}
                 </dl>
+
+                {brandId !== null && (
+                  <CustomerContacts key={`contacts-${detail.id}`} brandId={brandId} customerId={detail.id} />
+                )}
 
                 {brandId !== null && (
                   <CustomerPoints

@@ -45,12 +45,13 @@ class ShopOrderIntakeLookupServiceTest {
     @Mock com.greenlink.shopcore.domain.order.port.ShopOrderRepository orderRepository;
     @Mock com.greenlink.shopcore.domain.ownproduct.port.OwnProductRepository ownProductRepository;
     @Mock com.greenlink.shopcore.application.ownproduct.port.ProductPhotoStorage photoStorage;
+    @Mock com.greenlink.shopcore.application.customer.service.CustomerSenderQuery senderQuery;
     ShopOrderIntakeLookupService service;
 
     @BeforeEach
     void setUp() {
         service = new ShopOrderIntakeLookupService(brandAccess, customerRepository, saleSettingRepository,
-            orderRepository, ownProductRepository, photoStorage);
+            orderRepository, ownProductRepository, photoStorage, senderQuery);
     }
 
     private static BrandSaleSetting setting(long id, String name, String category, String vendor, boolean displayed,
@@ -152,6 +153,36 @@ class ShopOrderIntakeLookupServiceTest {
         assertThat(ctx.recentOrders().get(0).orderStatus()).isEqualTo("RECEIVED");
         assertThat(ctx.recentPrices()).extracting(p -> p.name()).containsExactly("근조 0", "근조 1");
         verify(brandAccess).requireAccess(11L, ShopRole.BRAND_ADMIN, 7L, 1L);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void 주문자_추천은_이미_읽은_최근_주문의_주문자를_최근_순으로_넘긴다() {
+        ShopCustomer c = ShopCustomer.restore(5L, 1L, 7L, "025551234", "한빛건설",
+            com.greenlink.shopcore.domain.customer.model.ShopCustomerType.MEMBER, null, null, null, null, NOW, NOW);
+        given(customerRepository.findByIdAndBrandId(5L, 1L)).willReturn(java.util.Optional.of(c));
+        var o1 = order(1L, 1);
+        given(o1.getDetails().ordererName()).willReturn("김대리");
+        given(o1.getDetails().ordererPhone()).willReturn("01011112222");
+        var o2 = order(2L, 1);
+        given(o2.getDetails().ordererName()).willReturn("박과장");
+        given(o2.getDetails().ordererPhone()).willReturn("01033334444");
+        given(orderRepository.findRecentByCustomer(1L, 5L, 50)).willReturn(List.of(o1, o2));
+        var suggestion = new com.greenlink.shopcore.domain.customer.model.SenderSuggestion("김대리", "01011112222",
+            com.greenlink.shopcore.domain.customer.model.SenderSuggestion.Source.ORDER);
+        given(senderQuery.forCustomer(org.mockito.ArgumentMatchers.eq(1L), org.mockito.ArgumentMatchers.eq(5L),
+            any(List.class))).willReturn(List.of(suggestion));
+
+        var ctx = service.customerContext(BRAND_ADMIN, 1L, 5L);
+
+        assertThat(ctx.senders()).containsExactly(suggestion);
+        var captor = org.mockito.ArgumentCaptor.forClass(List.class);
+        verify(senderQuery).forCustomer(org.mockito.ArgumentMatchers.eq(1L), org.mockito.ArgumentMatchers.eq(5L),
+            captor.capture());
+        assertThat((List<com.greenlink.shopcore.domain.order.model.OrdererRecord>) captor.getValue())
+            .extracting(r -> r.name() + ":" + r.phone()).containsExactly("김대리:01011112222", "박과장:01033334444");
+        // 주문을 다시 읽지 않는다
+        verify(orderRepository, never()).findRecentOrderers(anyLong(), anyLong(), anyInt());
     }
 
     @Test

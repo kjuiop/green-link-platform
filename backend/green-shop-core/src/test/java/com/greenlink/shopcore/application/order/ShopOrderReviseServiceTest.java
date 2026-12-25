@@ -341,6 +341,27 @@ class ShopOrderReviseServiceTest {
     }
 
     @Test
+    void 고객을_그대로_두고_주문자_번호만_바꾸면_고객_연결을_유지한다() {
+        // 회사 공용 계정: 다른 직원 번호로 주문자를 바꿔도 같은 회사 고객 주문이다(#1142)
+        ShopOrder o = saved();
+        given(orderRepository.findByIdAndBrandId(5L, 1L)).willReturn(Optional.of(o));
+        given(orderRepository.save(o)).willReturn(o);
+        ReceiveOrderCommand c = command("010-2222-3333", "삼가 고인의 명복을 빕니다", 70000);
+        ReceiveOrderCommand keep = new ReceiveOrderCommand(c.channel(), 40L, "김대리", c.ordererPhone(), c.eventKind(),
+            c.eventAt(), c.deliveryAt(), c.placeName(), c.deliveryAddress(), c.deliveryAddressDetail(), c.sido(),
+            c.sigungu(), c.receiverName(), c.receiverPhone(), c.ribbonLeft(), c.ribbonRight(), c.cardMessage(), c.memo(),
+            c.vendorMemo(), c.internalMemo(), c.paymentTerms(), c.adjustmentAmount(), c.adjustmentReason(), c.items(),
+            c.duplicateAcknowledged());
+
+        ShopOrder r = service.revise(ACTOR, 1L, 5L, keep, 3L);
+
+        assertThat(r.getCustomerId()).isEqualTo(40L);
+        assertThat(r.getDetails().ordererPhone()).isEqualTo("01022223333");
+        assertThat(r.isRevised()).isTrue();
+        verifyNoInteractions(customerRegistry);
+    }
+
+    @Test
     void 연락처가_유선으로_바뀌면_고객_연결을_끊는다() {
         ShopOrder o = saved();
         given(orderRepository.findByIdAndBrandId(5L, 1L)).willReturn(Optional.of(o));

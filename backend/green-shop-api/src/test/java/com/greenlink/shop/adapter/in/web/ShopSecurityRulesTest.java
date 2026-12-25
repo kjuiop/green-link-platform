@@ -104,7 +104,8 @@ class ShopSecurityRulesTest {
         BrandSaleSettingController.class, ShopCustomerProductController.class, ShopCustomerOrderController.class, ShopAdminOrderController.class, ShopAdminDashboardController.class, ShopAdminLedgerController.class, ShopAdminDepositController.class, ShopAdminInvoiceController.class, InvoiceExcelWriter.class, BrandBusinessInfoController.class, ShopAdminOrderPhotoController.class, ShopAdminPrintController.class, ShopAdminOrderDocumentController.class,
         ShopCustomerAiController.class, ShopAdminAiSettingController.class, ShopConversationLogController.class,
         ShopCustomerPlaceController.class, ShopAdminSiteSettingController.class, ShopCustomerVendorController.class,
-        ShopAdminCustomerController.class, ShopAdminConversationController.class, ShopAdminProductController.class,
+        ShopAdminCustomerController.class, ShopAdminCustomerContactController.class, ShopCustomerSenderController.class,
+        ShopAdminConversationController.class, ShopAdminProductController.class,
         ShopCustomerPhoneVerificationController.class, ShopCustomerAuthController.class,
         ShopCustomerPaymentController.class,
         com.greenlink.shop.security.ShopMenuAuthorizationManager.class, com.greenlink.shop.security.MenuApiAccessCache.class})
@@ -138,6 +139,12 @@ class ShopSecurityRulesTest {
         @Bean ShopOrderUseCase shopOrderUseCase() { return mock(ShopOrderUseCase.class); }
         @Bean ShopOrderManagementUseCase shopOrderManagementUseCase() { return mock(ShopOrderManagementUseCase.class); }
         @Bean ShopCustomerManagementUseCase shopCustomerManagementUseCase() { return mock(ShopCustomerManagementUseCase.class); }
+        @Bean com.greenlink.shopcore.application.customer.usecase.ShopCustomerContactUseCase shopCustomerContactUseCase() {
+            return mock(com.greenlink.shopcore.application.customer.usecase.ShopCustomerContactUseCase.class);
+        }
+        @Bean com.greenlink.shopcore.application.customerauth.usecase.MemberSenderUseCase memberSenderUseCase() {
+            return mock(com.greenlink.shopcore.application.customerauth.usecase.MemberSenderUseCase.class);
+        }
         @Bean com.greenlink.shopcore.application.ownproduct.usecase.OwnProductManagementUseCase ownProductManagementUseCase() {
             return mock(com.greenlink.shopcore.application.ownproduct.usecase.OwnProductManagementUseCase.class);
         }
@@ -257,6 +264,8 @@ class ShopSecurityRulesTest {
     @Autowired ShopOrderUseCase orderUseCase;
     @Autowired ShopOrderManagementUseCase orderManagementUseCase;
     @Autowired ShopCustomerManagementUseCase customerUseCase;
+    @Autowired com.greenlink.shopcore.application.customer.usecase.ShopCustomerContactUseCase contactUseCase;
+    @Autowired com.greenlink.shopcore.application.customerauth.usecase.MemberSenderUseCase memberSenderUseCase;
     @Autowired com.greenlink.shopcore.application.point.usecase.CustomerPointUseCase customerPointUseCase;
     @Autowired com.greenlink.shopcore.application.point.usecase.ShopPointManagementUseCase pointManagementUseCase;
     @Autowired com.greenlink.shopcore.application.conversation.usecase.ConversationLogQueryUseCase conversationQueryUseCase;
@@ -304,7 +313,7 @@ class ShopSecurityRulesTest {
             conversationLogUseCase, placeSearchUseCase, siteSettingUseCase, customerVendorQueryUseCase, handOffUseCase, customerUseCase, conversationQueryUseCase,
             phoneVerificationUseCase, customerAuthUseCase, kakaoAuthUseCase, accountUseCase, paymentUseCase);
         org.mockito.Mockito.reset(shopMenuRepository, siteSettingQuery, adminAccessState, intakeUseCase, ownProductUseCase,
-            intakeLookupUseCase);
+            intakeLookupUseCase, contactUseCase, memberSenderUseCase);
         adminState(5L, ShopRole.PARTNER_ADMIN, ShopAdminStatus.APPROVED);
         adminState(6L, ShopRole.BRAND_ADMIN, ShopAdminStatus.APPROVED);
         when(shopMenuRepository.findAll()).thenReturn(List.of());
@@ -1152,10 +1161,14 @@ class ShopSecurityRulesTest {
                 List.of(new com.greenlink.shopcore.application.order.dto.IntakeCustomerContext.RecentOrder(9L,
                     "S-1", now, now.plusDays(1), "근조 3단", 85000L, "NOT_DISPATCHED", "RECEIVED")),
                 List.of(new com.greenlink.shopcore.domain.order.model.RecentPrices.Price(11L, null, "근조 3단", null, 85000L,
-                    now, "S-1"))));
+                    now, "S-1")),
+                List.of(new com.greenlink.shopcore.domain.customer.model.SenderSuggestion("김대리", "01011112222",
+                    com.greenlink.shopcore.domain.customer.model.SenderSuggestion.Source.ORDER))));
 
         mvc.perform(get("/api/brands/1/orders/intake/customers/5").header("Authorization", brandAdmin()))
             .andExpect(status().isOk())
+            .andExpect(jsonPath("$.senders[0].phone").value("01011112222"))
+            .andExpect(jsonPath("$.senders[0].source").value("ORDER"))
             .andExpect(jsonPath("$.paymentTerms").value("MONTHLY"))
             .andExpect(jsonPath("$.recentOrders[0].orderNo").value("S-1"))
             .andExpect(jsonPath("$.recentPrices[0].saleSettingId").value(11))
@@ -1368,6 +1381,53 @@ class ShopSecurityRulesTest {
             .andExpect(status().isUnauthorized());
         mvc.perform(get("/api/brands/1/customers").header("Authorization", limited())).andExpect(status().isForbidden());
         verifyNoInteractions(customerUseCase);
+    }
+
+    @Test
+    void 고객_연락처_API는_관리자_인증이_필요하고_회원_토큰은_거부한다() throws Exception {
+        mvc.perform(get("/api/brands/1/customers/55/contacts")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/brands/1/customers/55/contacts").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"name\":\"김대리\",\"phone\":\"01011112222\"}")).andExpect(status().isUnauthorized());
+        mvc.perform(delete("/api/brands/1/customers/55/contacts/3")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/brands/1/customers/55/contacts").header("Authorization", limited()))
+            .andExpect(status().isForbidden());
+        mvc.perform(get("/api/brands/1/customers/55/contacts").header("Authorization", customer(9L, 1L)))
+            .andExpect(status().isForbidden());
+        verifyNoInteractions(contactUseCase);
+    }
+
+    @Test
+    void 고객_연락처_추가는_201_과_숫자만_번호를_준다() throws Exception {
+        var contact = com.greenlink.shopcore.domain.customer.model.CustomerContact.restore(3L, 1L, 55L, "김대리",
+            "01011112222", "총무팀", LocalDateTime.of(2026, 12, 25, 10, 0), LocalDateTime.of(2026, 12, 25, 10, 0));
+        when(contactUseCase.add(any(), eq(1L), eq(55L), argThat(c -> "김대리".equals(c.name())))).thenReturn(contact);
+
+        mvc.perform(post("/api/brands/1/customers/55/contacts").header("Authorization", brandAdmin())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"김대리\",\"phone\":\"010-1111-2222\",\"memo\":\"총무팀\"}"))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.id").value(3))
+            .andExpect(jsonPath("$.phone").value("01011112222"))
+            .andExpect(jsonPath("$.memo").value("총무팀"));
+        mvc.perform(delete("/api/brands/1/customers/55/contacts/3").header("Authorization", brandAdmin()))
+            .andExpect(status().isNoContent());
+        verify(contactUseCase).delete(any(), eq(1L), eq(55L), eq(3L));
+    }
+
+    @Test
+    void 내_보내는_분_추천은_회원_토큰으로만_본다() throws Exception {
+        when(memberSenderUseCase.mySenders(eq("ai-flower"), argThat(t -> t.customerId() == 9L && t.brandId() == 1L)))
+            .thenReturn(List.of(new com.greenlink.shopcore.domain.customer.model.SenderSuggestion("김대리",
+                "01011112222", com.greenlink.shopcore.domain.customer.model.SenderSuggestion.Source.CONTACT)));
+
+        mvc.perform(get("/api/shop/brands/ai-flower/customers/me/senders").header("Authorization", customer(9L, 1L)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].name").value("김대리"))
+            .andExpect(jsonPath("$[0].phone").value("01011112222"))
+            .andExpect(jsonPath("$[0].source").value("CONTACT"));
+        mvc.perform(get("/api/shop/brands/ai-flower/customers/me/senders")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/shop/brands/ai-flower/customers/me/senders").header("Authorization", superAdmin()))
+            .andExpect(status().isForbidden());
     }
 
     @Test

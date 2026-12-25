@@ -2,6 +2,8 @@ import type {
   AdminCustomerDetail,
   AdminCustomerPage,
   AdminPointSummary,
+  CustomerContact,
+  CustomerContactInput,
   CustomerDuplicates,
   CustomerProfileInput,
   CustomerSegmentFilter,
@@ -61,4 +63,26 @@ export function findCustomerDuplicates(brandId: number, phone: string, bizNo: st
   if (phone.trim()) params.set('phone', phone.trim())
   if (bizNo.trim()) params.set('bizNo', bizNo.trim())
   return apiFetch<CustomerDuplicates>(`${base(brandId)}/duplicates?${params}`)
+}
+
+/** 고객 연락처(#1142), 등록 순 */
+export function fetchCustomerContacts(brandId: number, customerId: number): Promise<CustomerContact[]> {
+  return apiFetch<CustomerContact[]>(`${base(brandId)}/${customerId}/contacts`)
+}
+
+export function addCustomerContact(brandId: number, customerId: number, body: CustomerContactInput): Promise<CustomerContact> {
+  return apiFetch<CustomerContact>(`${base(brandId)}/${customerId}/contacts`, { method: 'POST', body })
+}
+
+export function updateCustomerContact(
+  brandId: number,
+  customerId: number,
+  contactId: number,
+  body: CustomerContactInput,
+): Promise<CustomerContact> {
+  return apiFetch<CustomerContact>(`${base(brandId)}/${customerId}/contacts/${contactId}`, { method: 'PUT', body })
+}
+
+export function deleteCustomerContact(brandId: number, customerId: number, contactId: number): Promise<void> {
+  return apiFetch<void>(`${base(brandId)}/${customerId}/contacts/${contactId}`, { method: 'DELETE' })
 }
