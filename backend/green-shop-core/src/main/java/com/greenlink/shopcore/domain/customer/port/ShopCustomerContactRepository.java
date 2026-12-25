@@ -18,4 +18,7 @@ public interface ShopCustomerContactRepository {
     CustomerContact save(CustomerContact contact);
 
     void delete(CustomerContact contact);
+
+    /** 고객을 합칠 때(비회원 → 회원) 연락처를 옮긴다. 옮긴 건수. 호출하는 쪽 트랜잭션 안에서 */
+    int moveToCustomer(Long brandId, Long fromCustomerId, Long toCustomerId);
 }

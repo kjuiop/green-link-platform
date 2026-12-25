@@ -13,6 +13,7 @@ import com.greenlink.shopcore.application.customerauth.usecase.CustomerAccountUs
 import com.greenlink.shopcore.application.phoneverification.usecase.PhoneVerificationUseCase;
 import com.greenlink.shopcore.domain.customer.model.MemberAccount;
 import com.greenlink.shopcore.domain.customer.model.ShopCustomer;
+import com.greenlink.shopcore.domain.customer.port.ShopCustomerContactRepository;
 import com.greenlink.shopcore.domain.customer.port.ShopCustomerRepository;
 import com.greenlink.shopcore.domain.order.port.ShopOrderRepository;
 import com.greenlink.shopcore.global.exception.ShopBusinessException;
@@ -38,13 +39,16 @@ public class CustomerAccountService implements CustomerAccountUseCase {
     private final PhoneVerificationUseCase phoneVerification;
     private final ShopOrderRepository orderRepository;
     private final ShopPointLedger pointLedger;
+    private final ShopCustomerContactRepository contactRepository;
     private final Clock clock;
 
     @SuppressWarnings("java:S107")
     public CustomerAccountService(CustomerTokenResolver tokenResolver, ShopCustomerRepository customerRepository,
                                   CustomerPasswordHasher passwordHasher, CustomerTokenIssuer tokenIssuer,
                                   SignupRateLimiter rateLimiter, PhoneVerificationUseCase phoneVerification,
-                                  ShopOrderRepository orderRepository, ShopPointLedger pointLedger, Clock clock) {
+                                  ShopOrderRepository orderRepository, ShopPointLedger pointLedger, Clock clock,
+                                  ShopCustomerContactRepository contactRepository) {
+        this.contactRepository = contactRepository;
         this.tokenResolver = tokenResolver;
         this.customerRepository = customerRepository;
         this.phoneVerification = phoneVerification;
@@ -126,6 +130,8 @@ public class CustomerAccountService implements CustomerAccountUseCase {
         existing.ifPresent(guest -> {
             orderRepository.moveToCustomer(brandId, guest.getId(), member.getId());
             pointLedger.mergeGuest(brandId, guest.getId(), member.getId());
+            // 비회원 고객에 등록해 둔 연락처도 회원 고객으로(#1142). 병합이라 50개 한도는 보지 않는다
+            contactRepository.moveToCustomer(brandId, guest.getId(), member.getId());
             member.absorbGuest(guest);
             customerRepository.deleteGuest(guest);
         });

@@ -63,6 +63,14 @@ class SenderSuggestionsTest {
     }
 
     @Test
+    void 연락처끼리_같은_번호면_먼저_등록한_것만() {
+        List<SenderSuggestion> out = SenderSuggestions.merge(
+            List.of(contact("김대리", "01011112222"), contact("총무팀", "010-1111-2222")), List.of(), 20);
+
+        assertThat(out).extracting(SenderSuggestion::name).containsExactly("김대리");
+    }
+
+    @Test
     void 아무것도_없으면_빈_목록() {
         assertThat(SenderSuggestions.merge(List.of(), List.of(), 20)).isEmpty();
     }

@@ -9,7 +9,7 @@ import java.util.Set;
 
 /**
  * 주문자 추천 목록 합치기(#1142, C안). 관리자 등록 연락처를 먼저(받은 순서대로), 그다음 지난 주문의 주문자를
- * 최근 순으로 붙인다. 지난 주문 쪽은 같은 번호를 한 번만(가장 최근 이름), 연락처에 있는 번호는 다시 넣지 않는다.
+ * 최근 순으로 붙인다. 같은 번호는 한 번만 — 연락처끼리는 먼저 등록한 것, 지난 주문은 가장 최근 이름, 연락처에 있는 번호는 다시 넣지 않는다.
  */
 public final class SenderSuggestions {
 
@@ -23,15 +23,16 @@ public final class SenderSuggestions {
     /** orderers 는 최근 주문이 앞에 오도록 정렬돼 있어야 한다 */
     public static List<SenderSuggestion> merge(List<CustomerContact> contacts, List<OrdererRecord> orderers, int max) {
         List<SenderSuggestion> out = new ArrayList<>();
-        Set<String> contactPhones = new HashSet<>();
+        // 화면이 번호를 고르는 값으로 쓰므로 목록 전체에서 번호는 한 번만(연락처끼리 같은 번호면 먼저 등록한 것)
+        Set<String> seen = new HashSet<>();
         for (CustomerContact c : contacts) {
             if (out.size() >= max) {
                 return out;
             }
-            out.add(new SenderSuggestion(c.getName(), c.getPhone(), SenderSuggestion.Source.CONTACT));
-            contactPhones.add(c.getPhone());
+            if (seen.add(c.getPhone())) {
+                out.add(new SenderSuggestion(c.getName(), c.getPhone(), SenderSuggestion.Source.CONTACT));
+            }
         }
-        Set<String> seen = new HashSet<>(contactPhones);
         for (OrdererRecord o : orderers) {
             if (out.size() >= max) {
                 break;

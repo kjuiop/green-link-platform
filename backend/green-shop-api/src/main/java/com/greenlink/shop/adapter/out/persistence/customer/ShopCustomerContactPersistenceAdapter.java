@@ -51,6 +51,11 @@ class ShopCustomerContactPersistenceAdapter implements ShopCustomerContactReposi
     }
 
     @Override
+    public int moveToCustomer(Long brandId, Long fromCustomerId, Long toCustomerId) {
+        return jpaRepository.moveToCustomer(brandId, fromCustomerId, toCustomerId);
+    }
+
+    @Override
     public void delete(CustomerContact contact) {
         jpaRepository.findByIdAndBrandIdAndCustomerId(contact.getId(), contact.getBrandId(), contact.getCustomerId())
             .ifPresent(jpaRepository::delete);
