@@ -69,7 +69,7 @@ public class ShopOrderReviseWriter {
         }
         if (customerChanged) {
             if (customerAfter == null) {
-                order.withCustomer(null);
+                order.unlinkCustomer();
                 changes.add("고객 연결 해제");
             } else {
                 ShopCustomer chosen = customerRepository.findByIdAndBrandId(customerAfter, brandId)

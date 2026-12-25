@@ -253,8 +253,8 @@ public class ShopOrderJpaEntity {
     void apply(ShopOrder o) {
         ShopOrderDetails d = o.getDetails();
         this.status = o.getStatus();
-        // 고객 기능 전 주문(null)은 덮어쓰지 않는다. 직원 수정(#1093)은 연락처가 유선으로 바뀌어 고객이 없어진 경우까지 반영
-        if (o.getCustomerId() != null || o.isRevised()) {
+        // 고객 기능 전 주문(null)은 덮어쓰지 않는다. 직원 수정(#1093)·연결 해제(#1144)는 고객 null 까지 반영
+        if (o.getCustomerId() != null || o.isRevised() || o.isCustomerUnlinked()) {
             this.customerId = o.getCustomerId();
         }
         this.ordererName = d.ordererName();

@@ -59,6 +59,8 @@ public class ShopOrder {
      * 이번에 직원이 수정했다(#1093). 영속 계층이 상품 줄을 지우고 다시 넣고, 고객 연결을 null 포함 그대로 반영하는 표시 — 저장하지 않는다
      */
     private boolean revised;
+    /** 이번에 직원이 고객 연결을 해제했다(#1144). 영속 계층이 고객 null 을 반영하는 표시 — 저장하지 않는다 */
+    private boolean customerUnlinked;
     /** 이번에 상품 줄을 바꿨다(직원 발주 확정 #1107 — 줄마다 온우림 상품 매핑). 영속 계층이 줄을 다시 넣는 표시 — 저장하지 않는다 */
     private boolean itemsReplaced;
     /** 지금 연결된 온우림 주문의 참조번호(externalRef). null 이면 주문번호(처음 발주). 온우림 취소 후 다시 발주하면 주문번호-2… (#1109) */
@@ -149,6 +151,13 @@ public class ShopOrder {
         if (orderStatus != expected) {
             throw new ShopBusinessException(ShopErrorCode.ORDER_STATUS_CHANGE_NOT_ALLOWED);
         }
+    }
+
+    /** 직원이 고객 연결을 해제한다(#1144). 다른 변경이 없어도 저장 때 고객 null 이 반영된다 */
+    public ShopOrder unlinkCustomer() {
+        this.customerId = null;
+        this.customerUnlinked = true;
+        return this;
     }
 
     /** 주문을 고객에 연결한다(접수 때, 영속 계층 복원 때). */
@@ -411,6 +420,7 @@ public class ShopOrder {
     }
 
     public boolean isRevised() { return revised; }
+    public boolean isCustomerUnlinked() { return customerUnlinked; }
 
     /** 상품 줄을 다시 저장해야 하나(직원 수정 또는 발주 확정 때 온우림 상품 매핑) */
     public boolean isItemsReplaced() { return revised || itemsReplaced; }
