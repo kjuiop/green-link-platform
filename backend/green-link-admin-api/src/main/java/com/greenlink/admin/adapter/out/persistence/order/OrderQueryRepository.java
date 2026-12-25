@@ -8,6 +8,7 @@ import com.greenlink.admin.adapter.out.persistence.receipt.QReceiptConfirmationJ
 import com.greenlink.admin.adapter.out.persistence.sms.QSmsMessageJpaEntity;
 import com.greenlink.core.domain.order.model.OrderSearchCondition;
 import com.greenlink.core.domain.order.model.OrderStatus;
+import com.greenlink.core.domain.sms.model.SmsMessageType;
 import com.greenlink.core.domain.sms.model.SmsStatus;
 import com.greenlink.core.global.exception.BusinessException;
 import com.greenlink.core.global.exception.order.OrderErrorCode;
@@ -88,7 +89,9 @@ public class OrderQueryRepository {
             Expression<String> maxSentAt = (Expression<String>) JPAExpressions
                     .select(sms.sentAt.max())
                     .from(sms)
-                    .where(sms.orderId.eq(order.id).and(sms.status.eq(SmsStatus.SUCCESS)));
+                    .where(sms.orderId.eq(order.id)
+                            .and(sms.type.eq(SmsMessageType.DELIVERY)) // #1162 고객 배송완료 문자만
+                            .and(sms.status.eq(SmsStatus.SUCCESS)));
             boolean desc = "desc".equalsIgnoreCase(condition.sortDir());
             return new OrderSpecifier[]{
                 new OrderSpecifier(
@@ -262,22 +265,16 @@ public class OrderQueryRepository {
         }
         if (condition.messageStatus() != null && !condition.messageStatus().isBlank()) {
             QSmsMessageJpaEntity sms = QSmsMessageJpaEntity.smsMessageJpaEntity;
+            // #1162 고객 배송완료 문자(DELIVERY)만 본다 — 수주사 알림(ORDER_NOTIFY)은 문자 상태에 넣지 않는다
+            var delivery = sms.orderId.eq(order.id).and(sms.type.eq(SmsMessageType.DELIVERY));
             switch (condition.messageStatus()) {
-                case "NONE" -> where.and(JPAExpressions.selectOne()
-                        .from(sms).where(sms.orderId.eq(order.id)).notExists());
+                case "NONE" -> where.and(JPAExpressions.selectOne().from(sms).where(delivery).notExists());
                 case "SENT" -> where.and(JPAExpressions.selectOne()
-                        .from(sms)
-                        .where(sms.orderId.eq(order.id)
-                                .and(sms.status.eq(SmsStatus.SUCCESS)))
-                        .exists());
+                        .from(sms).where(delivery.and(sms.status.eq(SmsStatus.SUCCESS))).exists());
                 case "FAIL" -> {
+                    where.and(JPAExpressions.selectOne().from(sms).where(delivery).exists());
                     where.and(JPAExpressions.selectOne()
-                            .from(sms).where(sms.orderId.eq(order.id)).exists());
-                    where.and(JPAExpressions.selectOne()
-                            .from(sms)
-                            .where(sms.orderId.eq(order.id)
-                                    .and(sms.status.eq(SmsStatus.SUCCESS)))
-                            .notExists());
+                            .from(sms).where(delivery.and(sms.status.eq(SmsStatus.SUCCESS))).notExists());
                 }
             }
         }

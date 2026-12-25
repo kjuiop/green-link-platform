@@ -18,6 +18,12 @@ export const RIBBON_PHRASES = [
   '無窮한 發展을 祈願합니다', '삼가 고인의 명복을 빕니다', '생신을 축하드립니다',
 ] as const
 
+/** 문자 발송 시각 표시(#1166) — 옛날 알림톡 기록의 `2026-10-23T21:18:13.35…` 를 `2026-10-23 21:18:13` 으로 */
+export function formatSentAt(value: string | null | undefined): string {
+  if (!value) return ''
+  return value.replace('T', ' ').replace(/\.\d+$/, '').slice(0, 19)
+}
+
 export function splitOrderNumber(orderNumber: string): [string, string] {
   const idx = orderNumber.lastIndexOf('-')
   return idx < 0 ? [orderNumber, ''] : [orderNumber.slice(0, idx), orderNumber.slice(idx + 1)]
