@@ -38,6 +38,7 @@ export const AUDIT_TARGET_LABEL: Record<string, string> = {
   MENU: '메뉴',
   SITE_SETTING: '사이트 설정',
   AI_SETTING: 'AI 설정',
+  ONURIM_APPLICATION: '온우림 이용 신청',
   SALE_SETTING: '판매 상품',
   CUSTOMER: '고객',
   ORDER: '주문',

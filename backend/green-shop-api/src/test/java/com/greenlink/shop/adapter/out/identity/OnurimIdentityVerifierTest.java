@@ -719,4 +719,69 @@ class OnurimIdentityVerifierTest {
             .isInstanceOfSatisfying(ShopBusinessException.class,
                 e -> assertThat(e.getErrorCode()).isEqualTo(ShopErrorCode.AUTH_UPSTREAM_UNAVAILABLE));
     }
+
+    // #1157 슈퍼관리자 심사
+
+    private static final String REVIEW_JSON = "{\"id\":3,\"companyId\":7,\"companyName\":\"꽃집\",\"applicantName\":\"홍길동\","
+        + "\"desiredType\":\"BOTH\",\"status\":\"PENDING\",\"accountNumber\":\"123-456\","
+        + "\"regions\":[{\"sido\":\"서울\",\"sigungu\":\"강남구\"}],\"businessRegUrl\":\"https://s3/biz.png\","
+        + "\"createdAt\":\"2026-12-25T10:00:00\",\"unknownField\":1}";
+
+    @Test
+    void 심사_목록은_operatorId_상태_페이지를_보내고_항목을_매핑한다() {
+        server.expect(requestTo(BASE + "/internal/shop-auth/onurim-applications?operatorId=9&status=APPROVED&page=1&size=20"))
+            .andExpect(method(HttpMethod.GET))
+            .andExpect(header("X-Internal-Secret", "s3cret"))
+            .andRespond(withSuccess("{\"content\":[" + REVIEW_JSON + "],\"page\":1,\"size\":20,\"totalElements\":21,"
+                + "\"totalPages\":2,\"totalAmount\":0}", MediaType.APPLICATION_JSON));
+
+        var page = verifier.listForReview(9L, OnurimApplicationStatus.APPROVED, 1, 20);
+
+        assertThat(page.totalElements()).isEqualTo(21);
+        assertThat(page.content()).singleElement().satisfies(d -> {
+            assertThat(d.companyName()).isEqualTo("꽃집");
+            assertThat(d.accountNumber()).isEqualTo("123-456");
+            assertThat(d.regions()).containsExactly(new OnurimRegion("서울", "강남구"));
+        });
+    }
+
+    @Test
+    void 승인_반려는_operatorId_와_함께_POST() {
+        server.expect(requestTo(BASE + "/internal/shop-auth/onurim-applications/3/approve"))
+            .andExpect(method(HttpMethod.POST))
+            .andExpect(header("X-Internal-Secret", "s3cret"))
+            .andExpect(jsonPath("$.operatorId").value(9))
+            .andExpect(jsonPath("$.type").value("VENDOR"))
+            .andRespond(withSuccess(REVIEW_JSON, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE + "/internal/shop-auth/onurim-applications/3/reject"))
+            .andExpect(jsonPath("$.operatorId").value(9))
+            .andExpect(jsonPath("$.reason").value("서류 불일치"))
+            .andRespond(withSuccess(REVIEW_JSON, MediaType.APPLICATION_JSON));
+
+        assertThat(verifier.approve(9L, 3L, OnurimCompanyType.VENDOR).id()).isEqualTo(3L);
+        assertThat(verifier.reject(9L, 3L, "서류 불일치").id()).isEqualTo(3L);
+        server.verify();
+    }
+
+    @Test
+    void 심사_오류는_shop_코드로_바꾼다() {
+        server.expect(requestTo(BASE + "/internal/shop-auth/onurim-applications/3/approve"))
+            .andRespond(withStatus(HttpStatus.CONFLICT).body("{\"code\":\"ONURIM_APP_004\"}"));
+        server.expect(requestTo(BASE + "/internal/shop-auth/onurim-applications/3/approve"))
+            .andRespond(withStatus(HttpStatus.CONFLICT).body("{\"code\":\"ONURIM_APP_002\"}"));
+        server.expect(requestTo(BASE + "/internal/shop-auth/onurim-applications/3/approve"))
+            .andRespond(withStatus(HttpStatus.FORBIDDEN).body("{\"code\":\"AUTH_028\"}"));
+        server.expect(requestTo(BASE + "/internal/shop-auth/onurim-applications/3?operatorId=9"))
+            .andRespond(withStatus(HttpStatus.NOT_FOUND).body("{\"code\":\"ONURIM_APP_001\"}"));
+
+        assertReviewCode(() -> verifier.approve(9L, 3L, OnurimCompanyType.BOTH), ShopErrorCode.ONURIM_APPLICATION_NOT_PENDING);
+        assertReviewCode(() -> verifier.approve(9L, 3L, OnurimCompanyType.BOTH), ShopErrorCode.ONURIM_ALREADY_ENABLED);
+        assertReviewCode(() -> verifier.approve(9L, 3L, OnurimCompanyType.BOTH), ShopErrorCode.ACCESS_MANAGE_FORBIDDEN);
+        assertReviewCode(() -> verifier.getForReview(9L, 3L), ShopErrorCode.ONURIM_APPLICATION_NOT_FOUND);
+    }
+
+    private static void assertReviewCode(Runnable call, ShopErrorCode expected) {
+        assertThatThrownBy(call::run).isInstanceOfSatisfying(ShopBusinessException.class,
+            e -> assertThat(e.getErrorCode()).isEqualTo(expected));
+    }
 }
