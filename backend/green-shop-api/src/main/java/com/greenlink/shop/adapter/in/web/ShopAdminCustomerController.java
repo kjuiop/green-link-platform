@@ -11,7 +11,6 @@ import com.greenlink.shop.adapter.in.web.dto.UpdateCustomerMemoRequest;
 import com.greenlink.shop.security.ShopPrincipal;
 import com.greenlink.shopcore.application.customer.usecase.ShopCustomerManagementUseCase;
 import com.greenlink.shopcore.domain.customer.model.ShopCustomerSegment;
-import com.greenlink.shopcore.domain.customer.model.ShopCustomerType;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import jakarta.validation.Valid;
@@ -47,13 +46,12 @@ public class ShopAdminCustomerController {
     @GetMapping
     public AdminCustomerListResponse list(@PathVariable Long brandId,
                                           @RequestParam(required = false) String keyword,
-                                          @RequestParam(required = false) ShopCustomerType type,
                                           @RequestParam(required = false) ShopCustomerSegment segment,
                                           @RequestParam(defaultValue = "0") int page,
                                           @RequestParam(defaultValue = "20") int size,
                                           @AuthenticationPrincipal ShopPrincipal principal) {
         return AdminCustomerListResponse.from(
-            customerUseCase.list(principal.toActor(), brandId, keyword, type, segment, page, size));
+            customerUseCase.list(principal.toActor(), brandId, keyword, segment, page, size));
     }
 
     /** 직원 고객 등록(#1095). 유선 번호 가능, 같은 번호가 있으면 409 SHOP_CUSTOMER_004 */

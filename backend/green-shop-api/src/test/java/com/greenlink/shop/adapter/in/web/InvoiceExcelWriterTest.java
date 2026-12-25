@@ -48,4 +48,24 @@ class InvoiceExcelWriterTest {
             assertThat(bizNo).isTrue();
         }
     }
+
+    @Test
+    void 공급받는_자에_사업장주소와_업태_종목이_들어간다() throws Exception {
+        var profile = new CustomerProfile(com.greenlink.shopcore.domain.customer.model.ShopCustomerSegment.BUSINESS,
+            "한빛건설(주)", null, "1234567890", null, null, "06236", "서울 강남구 테헤란로 1", "3층", "도소매", "화훼",
+            null, null);
+        var v = new InvoiceView(YearMonth.of(2026, 12), "샵",
+            BrandBusinessInfo.of(1L, "꽃집", "김대표", "1234567890", null, null, "국민", "123-456", "김대표", null),
+            new InvoiceView.Customer(3L, "한빛", "01012345678", profile), List.of(), 0, 0, 0);
+
+        try (var wb = new XSSFWorkbook(new ByteArrayInputStream(new InvoiceExcelWriter().write(v)))) {
+            java.util.Map<String, String> right = new java.util.HashMap<>();
+            for (Row r : wb.getSheetAt(0)) {
+                var label = r.getCell(5);
+                var value = r.getCell(6);
+                if (label != null && value != null) right.put(label.getStringCellValue(), value.getStringCellValue());
+            }
+            assertThat(right).containsEntry("사업장주소", "서울 강남구 테헤란로 1 3층").containsEntry("업태·종목", "도소매 / 화훼");
+        }
+    }
 }

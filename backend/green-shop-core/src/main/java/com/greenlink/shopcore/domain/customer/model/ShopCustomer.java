@@ -103,7 +103,9 @@ public class ShopCustomer {
         c.name = requireName(name);
         c.type = ShopCustomerType.GUEST;
         c.createdAt = now;
-        c.profile = profile.normalize();
+        CustomerProfile normalized = profile.normalize();
+        normalized.requireSelectable(CustomerProfile.EMPTY);
+        c.profile = normalized;
         c.markProfile(adminId, adminName, now);
         return c;
     }
@@ -120,11 +122,13 @@ public class ShopCustomer {
 
     /**
      * 직원의 거래처 정보 수정. 회원은 가입한 이름을 유지(name 무시), 비회원은 이름 1~50자.
+     * 화원·이전 결제조건은 지금 값 그대로일 때만 받는다(#1138).
      * 바뀐 항목 이름을 돌려준다(없으면 빈 목록 — 저장하지 않아도 된다).
      */
     public List<String> updateProfile(String name, CustomerProfile next, Long adminId, String adminName,
                                       LocalDateTime now) {
         CustomerProfile normalized = next.normalize();
+        normalized.requireSelectable(profile);
         List<String> changes = new ArrayList<>();
         if (!isMember()) {
             String v = requireName(name);

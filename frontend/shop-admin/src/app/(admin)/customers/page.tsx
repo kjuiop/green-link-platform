@@ -29,13 +29,11 @@ import {
   CUSTOMER_MEMO_MAX,
   CUSTOMER_SEGMENT_LABEL,
   CUSTOMER_SEGMENT_OPTIONS,
-  CUSTOMER_TYPE_LABEL,
-  CUSTOMER_TYPE_OPTIONS,
-  LOGIN_METHOD_LABEL,
+  CASH_RECEIPT_TYPE_LABEL,
   type AdminCustomerDetail,
+  type CashReceiptType,
   type AdminCustomerPage,
   type CustomerSegmentFilter,
-  type CustomerTypeFilter,
 } from '@/types/customer'
 import { ORDER_STATUS_LABEL, PAYMENT_TERMS_LABEL } from '@/types/order'
 
@@ -73,11 +71,9 @@ function Badge({ map, value }: { map: Record<string, { label: string; className:
   )
 }
 
-/** 유형 배지 옆 보조 표시: 회원은 가입 방식, 탈퇴한 적 있는 비회원은 "탈퇴" */
-function TypeNote({ loginMethod, withdrawn }: { loginMethod: AdminCustomerDetail['loginMethod']; withdrawn: boolean }) {
-  if (loginMethod) return <span className="ml-1.5 whitespace-nowrap text-xs text-gray-500">{LOGIN_METHOD_LABEL[loginMethod]}</span>
-  if (withdrawn) return <span className="ml-1.5 whitespace-nowrap text-xs text-gray-400">탈퇴</span>
-  return null
+/** 현금영수증 번호 표시: 소득공제는 휴대폰, 지출증빙은 000-00-00000 */
+function cashReceiptNumber(type: CashReceiptType, v: string): string {
+  return type === 'EXPENSE_PROOF' ? v.replace(/^(\d{3})(\d{2})(\d{5})$/, '$1-$2-$3') : phone(v)
 }
 
 function InfoRow({ label, children }: { label: string; children: React.ReactNode }) {
@@ -106,7 +102,6 @@ function CustomersView() {
   const [brandsError, setBrandsError] = useState(false)
   const [brandId, setBrandId] = useState<number | null>(null)
 
-  const [type, setType] = useState<CustomerTypeFilter>('ALL')
   const [segment, setSegment] = useState<CustomerSegmentFilter>('ALL')
   const [keywordInput, setKeywordInput] = useState('')
   const [keyword, setKeyword] = useState('')
@@ -148,7 +143,7 @@ function CustomersView() {
   useEffect(() => {
     if (brandId === null) return
     let cancelled = false
-    fetchCustomers(brandId, { type, segment, keyword, page, size: PAGE_SIZE })
+    fetchCustomers(brandId, { segment, keyword, page, size: PAGE_SIZE })
       .then((result) => {
         if (cancelled) return
         setData(result)
@@ -156,7 +151,7 @@ function CustomersView() {
       })
       .catch((e) => { if (!cancelled) setLoadError(errorMessage(e, '고객 목록을 불러오지 못했습니다.')) })
     return () => { cancelled = true }
-  }, [brandId, type, segment, keyword, page, reloadKey])
+  }, [brandId, segment, keyword, page, reloadKey])
 
   useEffect(() => {
     if (brandId === null || selectedId === null) return
@@ -195,18 +190,11 @@ function CustomersView() {
 
   function changeBrand(next: string) {
     setBrandId(Number(next))
-    setType('ALL')
     setSegment('ALL')
     setKeywordInput('')
     setKeyword('')
     setPage(0)
     closeDetail()
-    resetView()
-  }
-
-  function changeType(next: CustomerTypeFilter) {
-    setType(next)
-    setPage(0)
     resetView()
   }
 
@@ -311,16 +299,6 @@ function CustomersView() {
             <CardContent className="space-y-3">
               <div className="flex flex-wrap items-center gap-2">
                 <select
-                  aria-label="고객 유형 필터"
-                  className={SELECT_CLASS}
-                  value={type}
-                  onChange={(e) => changeType(e.target.value as CustomerTypeFilter)}
-                >
-                  {CUSTOMER_TYPE_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>{o.label}</option>
-                  ))}
-                </select>
-                <select
                   aria-label="거래처 구분 필터"
                   className={SELECT_CLASS}
                   value={segment}
@@ -332,7 +310,7 @@ function CustomersView() {
                 </select>
                 <Input
                   className="min-w-40 flex-1 sm:max-w-72"
-                  placeholder="이름·회사명·전화·사업자번호 검색"
+                  placeholder="이름·회사명·전화번호·사업자번호 검색"
                   aria-label="고객 검색"
                   value={keywordInput}
                   onChange={(e) => setKeywordInput(e.target.value)}
@@ -349,7 +327,7 @@ function CustomersView() {
                 </Button>
               </div>
               <p className="text-xs text-gray-400">
-                주문서의 보내는 분 휴대폰으로 고객을 묶어요. 유선 번호 거래처는 [고객 등록]으로 먼저 등록하면 그 번호 주문이 연결돼요. 가입 전 고객은 비회원이고, 회원가입하거나 카카오로 로그인하면 같은 번호의 비회원이 회원으로 바뀌어요. 탈퇴하면 주문 기록은 남고 비회원으로 돌아가요.
+                주문서의 보내는 분 휴대폰으로 고객을 묶어요. 유선 번호 거래처는 [고객 등록]으로 먼저 등록하면 그 번호 주문이 연결돼요.
               </p>
             </CardContent>
           </Card>
@@ -366,14 +344,13 @@ function CustomersView() {
                 </div>
               ) : items.length === 0 ? (
                 <p className="py-8 text-center text-sm text-gray-400">
-                  {data.total === 0 && !keyword && type === 'ALL' && segment === 'ALL' ? '아직 고객이 없습니다.' : '조건에 맞는 고객이 없습니다.'}
+                  {data.total === 0 && !keyword && segment === 'ALL' ? '아직 고객이 없습니다.' : '조건에 맞는 고객이 없습니다.'}
                 </p>
               ) : (
                 <div className="overflow-x-auto">
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>유형</TableHead>
                         <TableHead>구분</TableHead>
                         <TableHead>이름</TableHead>
                         <TableHead>전화</TableHead>
@@ -392,10 +369,6 @@ function CustomersView() {
                           onClick={() => openDetail(c.id)}
                           onKeyDown={(e) => e.key === 'Enter' && openDetail(c.id)}
                         >
-                          <TableCell className="whitespace-nowrap">
-                            <Badge map={CUSTOMER_TYPE_LABEL} value={c.type} />
-                            <TypeNote loginMethod={c.loginMethod} withdrawn={!!c.withdrawnAt} />
-                          </TableCell>
                           <TableCell className="whitespace-nowrap">
                             <Badge map={CUSTOMER_SEGMENT_LABEL} value={c.segment} />
                           </TableCell>
@@ -454,7 +427,6 @@ function CustomersView() {
               <div className="space-y-5">
                 <div className="flex items-center gap-2">
                   <span className="text-base font-semibold">{detail.name}</span>
-                  <Badge map={CUSTOMER_TYPE_LABEL} value={detail.type} />
                   <Badge map={CUSTOMER_SEGMENT_LABEL} value={detail.profile.segment} />
                   <Button size="sm" variant="outline" className="ml-auto" onClick={() => openProfileDialog('edit')}>
                     정보 수정
@@ -474,26 +446,31 @@ function CustomersView() {
                       {detail.profile.bizNo.replace(/^(\d{3})(\d{2})(\d{5})$/, '$1-$2-$3')}
                     </InfoRow>
                   )}
+                  {(detail.profile.bizAddress || detail.profile.bizAddressDetail) && (
+                    <InfoRow label="사업장주소">
+                      {detail.profile.postalCode && <span className="text-gray-500">({detail.profile.postalCode}) </span>}
+                      {[detail.profile.bizAddress, detail.profile.bizAddressDetail].filter(Boolean).join(' ')}
+                    </InfoRow>
+                  )}
+                  {detail.profile.bizType && <InfoRow label="업태">{detail.profile.bizType}</InfoRow>}
+                  {detail.profile.bizItem && <InfoRow label="종목">{detail.profile.bizItem}</InfoRow>}
                   {detail.profile.email && <InfoRow label="이메일">{detail.profile.email}</InfoRow>}
                   {detail.profile.paymentTerms && (
-                    <InfoRow label="결제조건">{PAYMENT_TERMS_LABEL[detail.profile.paymentTerms]}</InfoRow>
+                    <InfoRow label="결제조건">
+                      {PAYMENT_TERMS_LABEL[detail.profile.paymentTerms]}
+                      {detail.profile.cashReceiptType && (
+                        <span className="text-gray-500">
+                          {' '}· {CASH_RECEIPT_TYPE_LABEL[detail.profile.cashReceiptType]}
+                          {detail.profile.cashReceiptNumber && ` ${cashReceiptNumber(detail.profile.cashReceiptType, detail.profile.cashReceiptNumber)}`}
+                        </span>
+                      )}
+                    </InfoRow>
                   )}
                   <InfoRow label="결제 주문">
                     {detail.orderCount.toLocaleString('ko-KR')}건 · {won(detail.paidAmount)}
                   </InfoRow>
                   <InfoRow label="등록">{dateTime(detail.createdAt)}</InfoRow>
                   <InfoRow label="최근 주문">{dateTime(detail.lastOrderAt)}</InfoRow>
-                  {detail.loginMethod && (
-                    <>
-                      <InfoRow label="가입 방식">{LOGIN_METHOD_LABEL[detail.loginMethod]}</InfoRow>
-                      {detail.loginId && <InfoRow label="아이디">{detail.loginId}</InfoRow>}
-                      <InfoRow label="가입일">{dateTime(detail.joinedAt)}</InfoRow>
-                      <InfoRow label="광고 수신">
-                        {detail.marketingAgreed ? `동의 · ${date(detail.marketingAgreedAt)}` : '미동의'}
-                      </InfoRow>
-                    </>
-                  )}
-                  {detail.withdrawnAt && <InfoRow label="탈퇴 이력">{dateTime(detail.withdrawnAt)}</InfoRow>}
                   {detail.profile.updatedAt && (
                     <InfoRow label="정보 수정">
                       {detail.profile.updatedByName ?? '관리자'} · {dateTime(detail.profile.updatedAt)}

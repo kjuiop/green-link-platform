@@ -21,7 +21,6 @@ import com.greenlink.shopcore.domain.customer.model.CustomerProfile;
 import com.greenlink.shopcore.domain.customer.model.ShopCustomer;
 import com.greenlink.shopcore.domain.customer.model.ShopCustomerPage;
 import com.greenlink.shopcore.domain.customer.model.ShopCustomerSegment;
-import com.greenlink.shopcore.domain.customer.model.ShopCustomerType;
 import com.greenlink.shopcore.domain.customer.port.ShopCustomerRepository;
 import com.greenlink.shopcore.domain.order.model.ShopOrderStatus;
 import com.greenlink.shopcore.domain.order.port.ShopOrderRepository;
@@ -70,12 +69,12 @@ public class ShopCustomerManagementService implements ShopCustomerManagementUseC
     }
 
     @Override
-    public CustomerListView list(ManagementActor actor, Long brandId, String keyword, ShopCustomerType type,
-                                 ShopCustomerSegment segment, int page, int size) {
+    public CustomerListView list(ManagementActor actor, Long brandId, String keyword, ShopCustomerSegment segment,
+                                 int page, int size) {
         requireAccess(actor, brandId);
         int safePage = Math.max(page, 0);
         int safeSize = Math.min(Math.max(size, 1), MAX_SIZE);
-        ShopCustomerPage found = customerRepository.search(brandId, keyword, type, segment, safePage, safeSize);
+        ShopCustomerPage found = customerRepository.search(brandId, keyword, segment, safePage, safeSize);
         List<Long> ids = found.items().stream().map(ShopCustomer::getId).toList();
         Map<Long, CustomerOrderStats> stats = ids.isEmpty() ? Map.of()
             : orderRepository.statsByCustomer(ids, ShopOrderStatus.PAID_STATUSES);

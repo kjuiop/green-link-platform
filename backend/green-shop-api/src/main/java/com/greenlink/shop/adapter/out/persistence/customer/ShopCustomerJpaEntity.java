@@ -1,5 +1,6 @@
 package com.greenlink.shop.adapter.out.persistence.customer;
 
+import com.greenlink.shopcore.domain.customer.model.CashReceiptType;
 import com.greenlink.shopcore.domain.customer.model.CustomerProfile;
 import com.greenlink.shopcore.domain.customer.model.MemberAccount;
 import com.greenlink.shopcore.domain.customer.model.MemberConsent;
@@ -156,6 +157,30 @@ public class ShopCustomerJpaEntity {
     @Column(name = "payment_terms", length = 20)
     private PaymentTerms paymentTerms;
 
+    /** 사업장 우편번호·주소·상세주소·업태·종목(#1138) */
+    @Column(name = "postal_code", length = 5)
+    private String postalCode;
+
+    @Column(name = "biz_address", length = 200)
+    private String bizAddress;
+
+    @Column(name = "biz_address_detail", length = 100)
+    private String bizAddressDetail;
+
+    @Column(name = "biz_type", length = 50)
+    private String bizType;
+
+    @Column(name = "biz_item", length = 50)
+    private String bizItem;
+
+    /** 결제조건이 현금영수증일 때만: 소득공제(휴대폰)·지출증빙(사업자번호), 숫자만 */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "cash_receipt_type", length = 20)
+    private CashReceiptType cashReceiptType;
+
+    @Column(name = "cash_receipt_number", length = 11)
+    private String cashReceiptNumber;
+
     @Column(name = "profile_updated_by")
     private Long profileUpdatedBy;
 
@@ -276,6 +301,13 @@ public class ShopCustomerJpaEntity {
         this.bizNo = p.bizNo();
         this.email = p.email();
         this.paymentTerms = p.paymentTerms();
+        this.postalCode = p.postalCode();
+        this.bizAddress = p.bizAddress();
+        this.bizAddressDetail = p.bizAddressDetail();
+        this.bizType = p.bizType();
+        this.bizItem = p.bizItem();
+        this.cashReceiptType = p.cashReceiptType();
+        this.cashReceiptNumber = p.cashReceiptNumber();
         this.profileUpdatedBy = c.getProfileUpdatedBy();
         this.profileUpdatedByName = c.getProfileUpdatedByName();
         this.profileUpdatedAt = c.getProfileUpdatedAt();
@@ -292,7 +324,8 @@ public class ShopCustomerJpaEntity {
         ShopCustomer c = ShopCustomer.restore(id, brandId, companyId, phone, name, type, memo, memoUpdatedBy,
             memoUpdatedByName, memoUpdatedAt, createdAt, lastOrderAt).withWithdrawnAt(withdrawnAt)
             .withProfile(new CustomerProfile(segment == null ? ShopCustomerSegment.PERSONAL : segment, companyName,
-                contactName, bizNo, email, paymentTerms), profileUpdatedBy, profileUpdatedByName, profileUpdatedAt);
+                contactName, bizNo, email, paymentTerms, postalCode, bizAddress, bizAddressDetail, bizType, bizItem,
+                cashReceiptType, cashReceiptNumber), profileUpdatedBy, profileUpdatedByName, profileUpdatedAt);
         if (loginId == null && kakaoId == null) {
             return c;
         }

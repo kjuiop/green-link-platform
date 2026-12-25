@@ -16,8 +16,10 @@ public record InvoiceResponse(String month, Supplier supplier, Customer customer
     public record Supplier(String brandName, String businessName, String ownerName, String bizNo, String address,
                            String phone, String bankName, String bankAccount, String accountHolder, boolean empty) {}
 
+    /** address: 사업장 주소+상세주소 한 줄(#1138) */
+    @SuppressWarnings("java:S107")
     public record Customer(Long id, String name, String phone, String companyName, String contactName, String bizNo,
-                           String email, String paymentTerms) {}
+                           String email, String paymentTerms, String address, String bizType, String bizItem) {}
 
     public record Order(Long orderId, String orderNo, LocalDate bookedOn, LocalDateTime deliveryAt, String placeName,
                         String receiverName, List<Item> items, long adjustmentAmount, String adjustmentReason,
@@ -33,7 +35,8 @@ public record InvoiceResponse(String month, Supplier supplier, Customer customer
                 s.bankName(), s.bankAccount(), s.accountHolder(), s.isEmpty()),
             new Customer(v.customer().id(), v.customer().name(), v.customer().phone(),
                 p == null ? null : p.companyName(), p == null ? null : p.contactName(), p == null ? null : p.bizNo(),
-                p == null ? null : p.email(), p == null || p.paymentTerms() == null ? null : p.paymentTerms().name()),
+                p == null ? null : p.email(), p == null || p.paymentTerms() == null ? null : p.paymentTerms().name(),
+                p == null ? null : p.fullBizAddress(), p == null ? null : p.bizType(), p == null ? null : p.bizItem()),
             v.orders().stream().map(o -> new Order(o.orderId(), o.orderNo(), o.bookedOn(), o.deliveryAt(),
                 o.placeName(), o.receiverName(),
                 o.items().stream().map(i -> new Item(i.name(), i.spec(), i.quantity(), i.unitPrice(), i.lineAmount()))

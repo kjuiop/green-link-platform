@@ -1,40 +1,48 @@
 import type { AdminOrderRow, PaymentTerms } from './order'
 
+/** 회원 여부(GUEST·MEMBER)는 쇼핑몰 로그인용 값이라 관리 화면에는 보이지 않는다(#1138) */
 export type CustomerType = 'GUEST' | 'MEMBER'
-export type CustomerTypeFilter = 'ALL' | CustomerType
 
-export const CUSTOMER_TYPE_OPTIONS: { value: CustomerTypeFilter; label: string }[] = [
-  { value: 'ALL', label: '전체 고객' },
-  { value: 'GUEST', label: '비회원' },
-  { value: 'MEMBER', label: '회원' },
-]
-
-export const CUSTOMER_TYPE_LABEL: Record<string, { label: string; className: string }> = {
-  GUEST: { label: '비회원', className: 'bg-gray-100 text-gray-700' },
-  MEMBER: { label: '회원', className: 'bg-emerald-100 text-emerald-700' },
-}
-
-/** 거래처 구분(#1095). 가입 여부(비회원·회원)와는 별개 */
+/**
+ * 거래처 구분(#1095). 개인·기업만 고른다(#1138).
+ * FLORIST 는 1138 SQL 실행 전 남은 이전 값 — 기업으로 보여준다.
+ */
 export type CustomerSegment = 'PERSONAL' | 'BUSINESS' | 'FLORIST'
-export type CustomerSegmentFilter = 'ALL' | CustomerSegment
+export type CustomerSegmentFilter = 'ALL' | 'PERSONAL' | 'BUSINESS'
 
-export const CUSTOMER_SEGMENTS: CustomerSegment[] = ['PERSONAL', 'BUSINESS', 'FLORIST']
+export const CUSTOMER_SEGMENTS: CustomerSegment[] = ['PERSONAL', 'BUSINESS']
 
 export const CUSTOMER_SEGMENT_LABEL: Record<string, { label: string; className: string }> = {
   PERSONAL: { label: '개인', className: 'bg-gray-100 text-gray-700' },
   BUSINESS: { label: '기업', className: 'bg-blue-100 text-blue-700' },
-  FLORIST: { label: '화원', className: 'bg-pink-100 text-pink-700' },
+  FLORIST: { label: '기업', className: 'bg-blue-100 text-blue-700' },
 }
 
 export const CUSTOMER_SEGMENT_OPTIONS: { value: CustomerSegmentFilter; label: string }[] = [
-  { value: 'ALL', label: '전체 구분' },
+  { value: 'ALL', label: '전체' },
   { value: 'PERSONAL', label: '개인' },
   { value: 'BUSINESS', label: '기업' },
-  { value: 'FLORIST', label: '화원' },
 ]
 
+/** 현금영수증 구분(#1138): 소득공제는 휴대폰, 지출증빙은 사업자번호 */
+export type CashReceiptType = 'INCOME_DEDUCTION' | 'EXPENSE_PROOF'
+
+export const CASH_RECEIPT_TYPE_LABEL: Record<CashReceiptType, string> = {
+  INCOME_DEDUCTION: '소득공제',
+  EXPENSE_PROOF: '지출증빙',
+}
+
 /** 거래처 정보(서버 길이 제한과 같음) */
-export const CUSTOMER_FIELD_MAX = { name: 50, companyName: 100, contactName: 50, email: 100 } as const
+export const CUSTOMER_FIELD_MAX = {
+  name: 50,
+  companyName: 100,
+  contactName: 50,
+  email: 100,
+  bizAddress: 200,
+  bizAddressDetail: 100,
+  bizType: 50,
+  bizItem: 50,
+} as const
 
 export interface AdminCustomerProfile {
   segment: CustomerSegment
@@ -44,6 +52,15 @@ export interface AdminCustomerProfile {
   bizNo: string | null
   email: string | null
   paymentTerms: PaymentTerms | null
+  /** 사업장 우편번호(숫자 5자리)·주소·상세주소·업태·종목(#1138) */
+  postalCode: string | null
+  bizAddress: string | null
+  bizAddressDetail: string | null
+  bizType: string | null
+  bizItem: string | null
+  /** 결제조건이 현금영수증일 때만 */
+  cashReceiptType: CashReceiptType | null
+  cashReceiptNumber: string | null
   updatedByName: string | null
   updatedAt: string | null
 }
@@ -58,6 +75,13 @@ export interface CustomerProfileInput {
   bizNo: string
   email: string
   paymentTerms: PaymentTerms | null
+  postalCode: string
+  bizAddress: string
+  bizAddressDetail: string
+  bizType: string
+  bizItem: string
+  cashReceiptType: CashReceiptType | null
+  cashReceiptNumber: string
 }
 
 export interface CustomerDuplicateItem {

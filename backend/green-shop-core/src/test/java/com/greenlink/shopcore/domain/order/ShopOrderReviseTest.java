@@ -150,4 +150,45 @@ class ShopOrderReviseTest {
             "장례식장", null, null, null, null), items(70000), edit(0, null), NOW), ShopErrorCode.ORDER_INTAKE_INVALID);
         assertThat(o.getTotalAmount()).isEqualTo(70000);
     }
+
+    private static ShopOrderIntake editTerms(PaymentTerms terms) {
+        return new ShopOrderIntake(OrderChannel.PHONE, null, null, null, "카드", "꽃집에 전할 말", "월말 청구", terms, 0,
+            null, null);
+    }
+
+    /** #1138 이전에 저장된 즉시결제 주문(복원) */
+    private static ShopOrder legacyImmediate() {
+        ShopOrder o = received();
+        return o.withIntake(new ShopOrderIntake(OrderChannel.PHONE, 10L, "김직원", null, "카드", "꽃집에 전할 말",
+            "월말 청구", PaymentTerms.IMMEDIATE, 0, null, "key-1"), o.getOrderStatus(), null, null);
+    }
+
+    @Test
+    void 이전_결제조건_주문은_그_값_그대로_다른_항목을_고칠_수_있다() {
+        ShopOrder o = legacyImmediate();
+
+        List<String> changes = o.revise(details(), items(80000), editTerms(PaymentTerms.IMMEDIATE), NOW);
+
+        assertThat(changes).contains("상품").doesNotContain("결제 조건");
+        assertThat(o.getIntake().paymentTerms()).isEqualTo(PaymentTerms.IMMEDIATE);
+    }
+
+    @Test
+    void 이전_결제조건_주문을_새_6종으로_바꿀_수_있지만_다른_이전_값으로는_못_바꾼다() {
+        ShopOrder o = legacyImmediate();
+        assertCode(() -> o.revise(details(), items(70000), editTerms(PaymentTerms.OTHER), NOW),
+            ShopErrorCode.ORDER_INTAKE_INVALID);
+
+        o.revise(details(), items(70000), editTerms(PaymentTerms.TAX_INVOICE), NOW);
+        assertThat(o.getIntake().paymentTerms()).isEqualTo(PaymentTerms.TAX_INVOICE);
+    }
+
+    @Test
+    void 새_결제조건_주문을_이전_값으로_바꿀_수_없다() {
+        ShopOrder o = received();
+
+        assertCode(() -> o.revise(details(), items(70000), editTerms(PaymentTerms.IMMEDIATE), NOW),
+            ShopErrorCode.ORDER_INTAKE_INVALID);
+        assertThat(o.getIntake().paymentTerms()).isEqualTo(PaymentTerms.MONTHLY);
+    }
 }

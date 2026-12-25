@@ -189,6 +189,22 @@ class ShopOrderReceiveTest {
         assertCode(() -> receive(details(), oneItem(), intake(OrderChannel.AI_FLOWER, 0)), ShopErrorCode.ORDER_INTAKE_INVALID);
     }
 
+    @Test
+    void 결제조건_6종은_접수되고_이전_값_즉시결제_기타는_거절한다() {
+        for (PaymentTerms terms : PaymentTerms.values()) {
+            ShopOrderIntake in = new ShopOrderIntake(OrderChannel.PHONE, 10L, "김직원", null, null, null, null, terms, 0,
+                null, "key-" + terms);
+            if (terms.selectable()) {
+                assertThat(receive(details(), oneItem(), in).getIntake().paymentTerms()).isEqualTo(terms);
+            } else {
+                assertCode(() -> receive(details(), oneItem(), in), ShopErrorCode.ORDER_INTAKE_INVALID);
+            }
+        }
+        assertThat(java.util.Arrays.stream(PaymentTerms.values()).filter(PaymentTerms::selectable).toList())
+            .containsExactly(PaymentTerms.TRANSFER, PaymentTerms.TAX_INVOICE, PaymentTerms.MONTHLY,
+                PaymentTerms.SIMPLE_RECEIPT, PaymentTerms.CASH_RECEIPT, PaymentTerms.CARD);
+    }
+
     // ── AI flower 주문의 고객 주문 상태 (자동 전이·회귀) ──
 
     private static ShopOrder aiFlowerOrder() {

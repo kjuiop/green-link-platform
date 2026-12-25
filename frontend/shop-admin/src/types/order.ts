@@ -128,7 +128,7 @@ export interface OrderIntake {
   cardMessage: string | null
   vendorMemo: string | null
   internalMemo: string | null
-  paymentTerms: 'IMMEDIATE' | 'TRANSFER' | 'MONTHLY' | 'OTHER' | null
+  paymentTerms: PaymentTerms | null
   adjustmentAmount: number
   adjustmentReason: string | null
 }
@@ -281,14 +281,37 @@ export interface DispatchProduct {
   onurimPrice: number
 }
 
-export type PaymentTerms = 'IMMEDIATE' | 'TRANSFER' | 'MONTHLY' | 'OTHER'
+/** 결제조건(#1138). IMMEDIATE·OTHER 는 이전 값 — 기존 주문 표시만, 새로 고를 수 없다 */
+export type PaymentTerms =
+  | 'TRANSFER'
+  | 'TAX_INVOICE'
+  | 'MONTHLY'
+  | 'SIMPLE_RECEIPT'
+  | 'CASH_RECEIPT'
+  | 'CARD'
+  | 'IMMEDIATE'
+  | 'OTHER'
 
 export const PAYMENT_TERMS_LABEL: Record<PaymentTerms, string> = {
-  IMMEDIATE: '즉시결제',
-  TRANSFER: '계좌이체',
-  MONTHLY: '월말결제',
-  OTHER: '기타',
+  TRANSFER: '계좌이체(통장입금)',
+  TAX_INVOICE: '계산서',
+  MONTHLY: '월말거래',
+  SIMPLE_RECEIPT: '간이영수증',
+  CASH_RECEIPT: '현금영수증',
+  CARD: '카드결제',
+  IMMEDIATE: '즉시결제(이전)',
+  OTHER: '기타(이전)',
 }
+
+/** 새로 고를 수 있는 6종(요청서 순서) */
+export const SELECTABLE_PAYMENT_TERMS: PaymentTerms[] = [
+  'TRANSFER',
+  'TAX_INVOICE',
+  'MONTHLY',
+  'SIMPLE_RECEIPT',
+  'CASH_RECEIPT',
+  'CARD',
+]
 
 export type EventKind = 'FUNERAL' | 'WEDDING' | 'OTHER'
 
