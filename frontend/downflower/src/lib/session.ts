@@ -114,13 +114,20 @@ export function clearAuth(): void {
 
 /**
  * 로그인 후 돌아갈 경로로 써도 되는 값인지. 같은 사이트 경로만 허용해 외부 주소로 보내는 데 악용되지 않게 한다. (#1177)
- * '/' 로 시작해야 하고 '//'·'/\' (다른 호스트로 해석될 수 있음)와 로그인 화면 자신은 제외한다.
+ * 브라우저와 같은 방식으로 해석해(탭·줄바꿈 제거, '\' → '/') origin 이 같을 때만 경로를 돌려준다.
+ * '//evil.com', '/\evil.com', '/\t/evil.com' 처럼 다른 호스트로 해석되는 값과 로그인 화면 자신은 제외한다.
  */
 export function safeRedirectPath(value: string | null | undefined): string | null {
-  if (!value || !value.startsWith('/')) return null
-  if (value.startsWith('//') || value.startsWith('/\\')) return null
-  if (value === '/login' || value.startsWith('/login?') || value.startsWith('/login/')) return null
-  return value
+  if (typeof window === 'undefined' || !value || !value.startsWith('/')) return null
+  let url: URL
+  try {
+    url = new URL(value, window.location.origin)
+  } catch {
+    return null
+  }
+  if (url.origin !== window.location.origin) return null
+  if (url.pathname === '/login' || url.pathname.startsWith('/login/')) return null
+  return url.pathname + url.search + url.hash
 }
 
 /** 로그인 정보를 지우고 로그인 화면으로 보낸다. 지금 경로를 redirect 로 넘겨 로그인 후 돌아오게 한다. */
