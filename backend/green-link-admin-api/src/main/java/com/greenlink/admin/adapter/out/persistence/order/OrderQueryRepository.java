@@ -89,7 +89,9 @@ public class OrderQueryRepository {
             Expression<String> maxSentAt = (Expression<String>) JPAExpressions
                     .select(sms.sentAt.max())
                     .from(sms)
-                    .where(sms.orderId.eq(order.id).and(sms.status.eq(SmsStatus.SUCCESS)));
+                    .where(sms.orderId.eq(order.id)
+                            .and(sms.type.eq(SmsMessageType.DELIVERY)) // #1162 고객 배송완료 문자만
+                            .and(sms.status.eq(SmsStatus.SUCCESS)));
             boolean desc = "desc".equalsIgnoreCase(condition.sortDir());
             return new OrderSpecifier[]{
                 new OrderSpecifier(
