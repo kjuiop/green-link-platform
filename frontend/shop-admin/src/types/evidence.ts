@@ -39,4 +39,6 @@ export interface OrderEvidence {
   issues: EvidenceIssue[]
   canRevert: boolean
   cancelled: boolean
+  /** 든 월말 거래명세표(#1201) — 있으면 개별 되돌리기 대신 명세표 취소 */
+  statementNo: string | null
 }

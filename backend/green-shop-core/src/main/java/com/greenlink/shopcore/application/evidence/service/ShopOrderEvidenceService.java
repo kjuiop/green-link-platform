@@ -6,6 +6,7 @@ import com.greenlink.shopcore.application.brand.usecase.BrandAccessUseCase;
 import com.greenlink.shopcore.application.common.ManagementActor;
 import com.greenlink.shopcore.application.evidence.usecase.ShopOrderEvidenceUseCase;
 import com.greenlink.shopcore.domain.auth.ShopRole;
+import com.greenlink.shopcore.domain.evidence.model.EvidenceIssue;
 import com.greenlink.shopcore.domain.evidence.model.EvidenceStatus;
 import com.greenlink.shopcore.domain.evidence.model.EvidenceType;
 import com.greenlink.shopcore.domain.evidence.model.OrderEvidence;
@@ -89,6 +90,9 @@ public class ShopOrderEvidenceService implements ShopOrderEvidenceUseCase {
             throw new ShopBusinessException(ShopErrorCode.ORDER_EVIDENCE_REVERT_FORBIDDEN);
         }
         ShopOrder order = load(actor, brandId, orderId);
+        if (EvidenceView.activeStatementNo(issueRepository.findAllByOrderId(brandId, orderId)) != null) {
+            throw new ShopBusinessException(ShopErrorCode.ORDER_EVIDENCE_IN_STATEMENT);
+        }
         String name = adminName(actor.adminId());
         guard(() -> writer.revert(brandId, order, reason, actor.adminId(), name, now()));
         return view(actor, brandId, order);
@@ -119,8 +123,9 @@ public class ShopOrderEvidenceService implements ShopOrderEvidenceUseCase {
     private EvidenceView view(ManagementActor actor, Long brandId, ShopOrder order) {
         OrderEvidence evidence = evidenceRepository.findByOrderId(brandId, order.getId())
             .orElse(OrderEvidence.pending(brandId, order.getId()));
-        return new EvidenceView(evidence, issueRepository.findAllByOrderId(brandId, order.getId()), canRevert(actor),
-            order.getOrderStatus() == ShopCustomerOrderStatus.CANCELLED);
+        List<EvidenceIssue> issues = issueRepository.findAllByOrderId(brandId, order.getId());
+        return new EvidenceView(evidence, issues, canRevert(actor),
+            order.getOrderStatus() == ShopCustomerOrderStatus.CANCELLED, EvidenceView.activeStatementNo(issues));
     }
 
     /** 동시에 두 사람이 처리하면(버전·유일 제약) 나중 사람은 '이미 바뀌었어요' */

@@ -32,5 +32,16 @@ public interface ShopOrderEvidenceUseCase {
     Map<Long, EvidenceStatus> statuses(Long brandId, Collection<Long> orderIds);
 
     /** canRevert: 이 사용자가 되돌리기를 할 수 있나(화면 버튼용), cancelled: 취소 주문 — 처리 버튼 숨김 */
-    record EvidenceView(OrderEvidence evidence, List<EvidenceIssue> issues, boolean canRevert, boolean cancelled) {}
+    /** statementNo: 유효한 월말 거래명세표(#1201)에 든 주문이면 그 번호 — 개별 되돌리기 대신 명세표 취소 */
+    record EvidenceView(OrderEvidence evidence, List<EvidenceIssue> issues, boolean canRevert, boolean cancelled,
+                        String statementNo) {
+
+        /** 유효한 명세표 발행 기록의 번호(명세표를 취소하면 기록이 되돌림 표시되므로 기록만 보면 된다) */
+        public static String activeStatementNo(List<EvidenceIssue> issues) {
+            return issues.stream().filter(EvidenceIssue::isActive)
+                .filter(i -> i.getType() == com.greenlink.shopcore.domain.evidence.model.EvidenceType.TRANSACTION_STATEMENT)
+                .map(EvidenceIssue::getInternalDocId)
+                .filter(java.util.Objects::nonNull).findFirst().orElse(null);
+        }
+    }
 }

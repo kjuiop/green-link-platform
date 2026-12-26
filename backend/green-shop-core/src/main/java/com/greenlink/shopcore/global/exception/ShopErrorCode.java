@@ -107,6 +107,7 @@ public enum ShopErrorCode implements ErrorCode {
     ORDER_EVIDENCE_INVALID(400, "SHOP_ORDER_043", "증빙 정보를 확인해 주세요. (종류 필수, 발행번호 100자·메모 200자·사유 100자 이내, 되돌리기는 사유 필수)"),
     ORDER_EVIDENCE_CANCELLED(409, "SHOP_ORDER_044", "취소된 주문은 증빙을 처리할 수 없어요."),
     ORDER_EVIDENCE_REVERT_FORBIDDEN(403, "SHOP_ORDER_045", "미처리로 되돌리기는 대표·슈퍼관리자만 할 수 있어요."),
+    ORDER_EVIDENCE_IN_STATEMENT(409, "SHOP_ORDER_046", "월말 거래명세표에 든 주문이에요. 월말 청구서 화면에서 명세표를 취소해 주세요."),
     PAYMENT_NOT_CONFIGURED(503, "SHOP_PAY_001", "지금은 결제를 받을 수 없어요. 잠시 후 다시 시도해 주세요."),
     PAYMENT_ORDER_NOT_PAYABLE(409, "SHOP_PAY_002", "결제할 수 없는 주문이에요. 주문 상태를 확인해 주세요."),
     PAYMENT_EXPIRED(409, "SHOP_PAY_003", "결제 기한이 지났어요. 주문을 다시 해 주세요."),
@@ -209,6 +210,14 @@ public enum ShopErrorCode implements ErrorCode {
     DEPOSIT_ORDER_NO_CUSTOMER(409, "SHOP_DEPOSIT_015", "고객이 연결되지 않은 주문이라 선수금을 쓸 수 없어요."),
     BRAND_BUSINESS_INFO_INVALID(400, "SHOP_BRAND_BIZ_001", "사업체 정보를 확인해 주세요. 사업자번호는 숫자 10자리, 전화는 숫자 8~11자리예요."),
     INVOICE_MONTH_INVALID(400, "SHOP_INVOICE_001", "청구 월을 확인해 주세요."),
+
+    // 월말 거래명세표 (#1201)
+    STATEMENT_INVALID(400, "SHOP_STATEMENT_001", "거래명세표 정보를 확인해 주세요. (주문 1건 이상, 발행번호 100자·메모 200자·사유 100자 이내, 취소는 사유 필수)"),
+    STATEMENT_NOT_FOUND(404, "SHOP_STATEMENT_002", "거래명세표를 찾을 수 없어요."),
+    STATEMENT_STATE(409, "SHOP_STATEMENT_003", "다른 사람이 먼저 처리했어요. 새로 불러와 확인해 주세요."),
+    STATEMENT_ORDER_DUPLICATE(409, "SHOP_STATEMENT_004", "이미 다른 거래명세표에 들어간 주문이 있어요. 새로 불러와 확인해 주세요."),
+    STATEMENT_ORDER_NOT_ELIGIBLE(409, "SHOP_STATEMENT_005", "이 달 청구 대상이 아니거나 취소된 주문이 있어요. 새로 불러와 확인해 주세요."),
+    STATEMENT_VOID_FORBIDDEN(403, "SHOP_STATEMENT_006", "거래명세표 취소는 대표·슈퍼관리자만 할 수 있어요."),
 
     // 출력 기록 (#1125)
     PRINT_INVALID(400, "SHOP_PRINT_001", "출력 내용을 확인해 주세요. (리본 문구 100자, 카드 문구 500자, 재출력 사유 100자까지)"),

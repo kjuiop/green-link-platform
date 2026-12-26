@@ -101,7 +101,7 @@ class ShopSecurityRulesTest {
     @Import({SecurityConfig.class, ShopJwtProvider.class, GlobalExceptionHandler.class,
         ShopAuthController.class, ShopSignupController.class, ShopPasswordSetupController.class, ClientIpResolver.class, AccessRequestController.class, MemberController.class, BrandController.class, MenuController.class, OnurimApplicationController.class,
         MenuManagementController.class, CompanyOverviewController.class,
-        BrandSaleSettingController.class, ShopCustomerProductController.class, ShopCustomerOrderController.class, ShopAdminOrderController.class, ShopAdminDashboardController.class, ShopAdminLedgerController.class, ShopAdminDepositController.class, ShopAdminInvoiceController.class, InvoiceExcelWriter.class, BrandBusinessInfoController.class, ShopAdminOrderPhotoController.class, ShopAdminPrintController.class, ShopAdminOrderDocumentController.class, ShopAdminOrderEvidenceController.class,
+        BrandSaleSettingController.class, ShopCustomerProductController.class, ShopCustomerOrderController.class, ShopAdminOrderController.class, ShopAdminDashboardController.class, ShopAdminLedgerController.class, ShopAdminDepositController.class, ShopAdminInvoiceController.class, InvoiceExcelWriter.class, BrandBusinessInfoController.class, ShopAdminOrderPhotoController.class, ShopAdminPrintController.class, ShopAdminOrderDocumentController.class, ShopAdminOrderEvidenceController.class, ShopAdminStatementController.class,
         ShopCustomerAiController.class, ShopAdminAiSettingController.class, ShopConversationLogController.class,
         ShopCustomerPlaceController.class, ShopAdminSiteSettingController.class, ShopCustomerVendorController.class,
         ShopAdminCustomerController.class, ShopAdminCustomerContactController.class, ShopCustomerSenderController.class,
@@ -209,6 +209,9 @@ class ShopSecurityRulesTest {
         @Bean com.greenlink.shopcore.application.evidence.usecase.ShopOrderEvidenceUseCase shopOrderEvidenceUseCase() {
             return mock(com.greenlink.shopcore.application.evidence.usecase.ShopOrderEvidenceUseCase.class);
         }
+        @Bean com.greenlink.shopcore.application.statement.usecase.ShopStatementUseCase shopStatementUseCase() {
+            return mock(com.greenlink.shopcore.application.statement.usecase.ShopStatementUseCase.class);
+        }
         @Bean com.greenlink.shopcore.application.order.usecase.ShopOrderStatusChangeUseCase shopOrderStatusChangeUseCase() {
             return mock(com.greenlink.shopcore.application.order.usecase.ShopOrderStatusChangeUseCase.class);
         }
@@ -307,6 +310,7 @@ class ShopSecurityRulesTest {
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderDispatchUseCase dispatchUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderDeliveryChangeUseCase deliveryChangeUseCase;
     @Autowired com.greenlink.shopcore.application.evidence.usecase.ShopOrderEvidenceUseCase evidenceUseCase;
+    @Autowired com.greenlink.shopcore.application.statement.usecase.ShopStatementUseCase statementUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderIntakeLookupUseCase intakeLookupUseCase;
     @Autowired com.greenlink.shopcore.application.ownproduct.usecase.OwnProductManagementUseCase ownProductUseCase;
 
@@ -1343,6 +1347,44 @@ class ShopSecurityRulesTest {
     }
 
     @Test
+    void 월말_거래명세표는_인증이_필요하고_주문이_없으면_400_발행하면_목록을_준다() throws Exception {
+        var st = com.greenlink.shopcore.domain.statement.model.ShopStatement.restore(9L, 1L, 3L,
+            java.time.YearMonth.of(2026, 12), "ST-202612-0001", 2, 150000,
+            com.greenlink.shopcore.domain.statement.model.StatementStatus.ISSUED, null, null,
+            java.time.LocalDateTime.of(2026, 12, 31, 18, 0), 5L, "김대표", null, null, null, null, null);
+        var view = new com.greenlink.shopcore.application.statement.dto.StatementListView(
+            List.of(new com.greenlink.shopcore.application.statement.dto.StatementListView.Statement(st,
+                List.of(new com.greenlink.shopcore.application.statement.dto.StatementListView.Line(5L, "S-5", 100000, 120000, false)),
+                true)),
+            java.util.Map.of(5L, "ST-202612-0001"), true);
+        when(statementUseCase.issue(any(), eq(1L), eq(3L), eq(java.time.YearMonth.of(2026, 12)), eq(List.of(5L, 6L)),
+            eq(null), eq(null))).thenReturn(view);
+        String body = "{\"month\":\"2026-12\",\"orderIds\":[5,6]}";
+
+        mvc.perform(get("/api/brands/1/deposits/customers/3/statements?month=2026-12")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/brands/1/deposits/customers/3/statements").contentType(MediaType.APPLICATION_JSON)
+            .content(body)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/brands/1/deposits/customers/3/statements").header("Authorization", limited())
+            .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
+        mvc.perform(post("/api/brands/1/deposits/customers/3/statements").header("Authorization", partnerAdmin())
+            .contentType(MediaType.APPLICATION_JSON).content("{\"month\":\"2026-12\",\"orderIds\":[]}"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/brands/1/deposits/customers/3/statements").header("Authorization", partnerAdmin())
+            .contentType(MediaType.APPLICATION_JSON).content("{\"month\":\"2026-13\",\"orderIds\":[5]}"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/brands/1/deposits/customers/3/statements").header("Authorization", partnerAdmin())
+                .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.statements[0].statementNo").value("ST-202612-0001"))
+            .andExpect(jsonPath("$.statements[0].changed").value(true))
+            .andExpect(jsonPath("$.statements[0].lines[0].currentSale").value(120000))
+            .andExpect(jsonPath("$.lockedOrders.5").value("ST-202612-0001"))
+            .andExpect(jsonPath("$.canVoid").value(true));
+        mvc.perform(post("/api/brands/1/deposits/statements/9/void").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"reason\":\"x\"}")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void 증빙처리는_인증이_필요하고_종류가_없으면_400_처리하면_상태를_준다() throws Exception {
         mvc.perform(get("/api/brands/1/orders/5/evidence")).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/brands/1/orders/5/evidence/issue").contentType(MediaType.APPLICATION_JSON)
@@ -1358,7 +1400,7 @@ class ShopSecurityRulesTest {
         when(evidenceUseCase.markIssued(any(), eq(1L), eq(5L),
                 eq(com.greenlink.shopcore.domain.evidence.model.EvidenceType.TAX_INVOICE), eq("2026-001"), eq(null)))
             .thenReturn(new com.greenlink.shopcore.application.evidence.usecase.ShopOrderEvidenceUseCase.EvidenceView(
-                evidence, List.of(), false, false));
+                evidence, List.of(), false, false, null));
         mvc.perform(post("/api/brands/1/orders/5/evidence/issue").header("Authorization", brandAdmin())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"type\":\"TAX_INVOICE\",\"externalNo\":\"2026-001\"}"))
             .andExpect(status().isOk())
