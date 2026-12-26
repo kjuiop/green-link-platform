@@ -10,8 +10,18 @@
 |---|---|
 | `API_URL` | shop-api 주소 (기본 `http://localhost:8082`). 브라우저는 같은 오리진 `/api/shop/...`만 부르고 `src/app/api/[...proxy]/route.ts`가 넘긴다. 허용 목록(`ALLOWED_ROUTES`)에 있는 경로만 통과하므로 새 API를 쓰면 거기에 추가한다 |
 | `SHOP_PROXY_SECRET` | shop-api `shop.proxy.secret`과 같은 값. 실제 사용자 IP를 읽기 한도에 쓰게 한다. 비면 모든 사용자가 서버 IP 하나의 한도(시간당 60회)를 나눠 쓴다 |
+| `SITE_ENV` | `production`/`development`. 비면 Vercel 빌드 브랜치로 정한다(`develop` → development, 그 외 → production) |
+| `SITE_URL` | canonical·sitemap·OG 절대 주소. 비면 운영 `https://ai-flower.onurim.com`, dev `https://dev-ai-flower.onurim.com` |
 
 읽기는 shop 브랜드 `ai-flower`(`src/lib/brand.ts`)의 회사에 AI 키가 설정되어 있어야 문구를 읽는다. 지원 사이트의 링크는 키 없이도 읽힌다.
+
+## 검색 노출 (`src/lib/site.ts`)
+
+- 루트는 기본 `noindex`. 색인할 페이지만 `pageMetadata(path, title, description)` 로 연다(title·description·canonical·OG). 새 화면은 자동으로 검색 제외
+- 색인 페이지 목록 `INDEXABLE_PAGES` 가 sitemap 이 된다. 페이지를 열 때 둘 다 맞춘다
+- dev 는 `robots.txt` 전체 차단 + 모든 페이지 noindex, sitemap 은 비어 있다
+- OG 이미지 `src/app/opengraph-image.tsx`(1200×630). 기본 글꼴에 한글이 없어 로고·영문 이름만 그린다
+- 구조화 데이터: 루트 레이아웃의 Organization·WebSite(JSON-LD). 사업자 명의·연락처는 결정 전이라 넣지 않았다
 
 ## 실행
 

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { Bullets, LegalDoc, LegalTable, type LegalSection } from '@/components/legal/LegalDoc'
 import { BRAND_NAME } from '@/lib/brand'
+import { pageMetadata } from '@/lib/site'
 import {
   BUSINESS,
   MARKETING_CHANNELS,
@@ -11,7 +12,7 @@ import {
   SIGNUP_OPTIONAL_PURPOSE,
 } from '@/lib/legal'
 
-export const metadata: Metadata = { title: `개인정보처리방침 | ${BRAND_NAME}` }
+export const metadata: Metadata = pageMetadata('/privacy', '개인정보처리방침', `${BRAND_NAME} 개인정보처리방침`)
 
 const contact = [PRIVACY_OFFICER.email, PRIVACY_OFFICER.phone].filter(Boolean).join(' · ')
 
