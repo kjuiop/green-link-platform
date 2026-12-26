@@ -782,7 +782,13 @@ function OrdersView() {
                 </div>
 
                 {brandId !== null && (
-                  <OrderPointSection key={`points-${detail.id}`} brandId={brandId} orderId={detail.id} version={detail.version} />
+                  <OrderPointSection
+                    key={`points-${detail.id}`}
+                    brandId={brandId}
+                    orderId={detail.id}
+                    version={detail.version}
+                    cancelled={detail.orderStatus === 'CANCELLED'}
+                  />
                 )}
 
                 {brandId !== null && (

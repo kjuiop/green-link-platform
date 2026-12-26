@@ -29,7 +29,11 @@ public final class PointRate {
     }
 
     public static BigDecimal toPercent(Integer bp) {
-        return bp == null ? null : BigDecimal.valueOf(bp, 2).stripTrailingZeros();
+        if (bp == null) {
+            return null;
+        }
+        BigDecimal v = BigDecimal.valueOf(bp, 2).stripTrailingZeros();
+        return v.scale() < 0 ? v.setScale(0) : v; // 10.00 → 1E+1 이 아니라 10
     }
 
     public static void requireValid(Integer bp) {
