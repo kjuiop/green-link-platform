@@ -1,5 +1,5 @@
 import { eventKindLabel } from '@/lib/event'
-import { formatScheduledAt, isValidPhone } from '@/lib/format'
+import { formatScheduledAt, isValidPhone, scheduleCandidateText } from '@/lib/format'
 import { NOTICE_TEXT } from '@/lib/privacyNotice'
 import type { EventInfo, EventKind, SenderInfo, SlotKey } from '@/types/wreath'
 import { POINT_RATE } from '@/lib/points'
@@ -98,8 +98,11 @@ export function questionFor(slot: SlotKey, event: EventInfo): string {
       if (event.kind === 'WEDDING') return '화환을 받으실 분(혼주 또는 신랑·신부) 성함을 알려 주세요.'
       return '화환을 받으실 분 성함을 알려 주세요.'
     case 'scheduledAt':
-      if (event.scheduleCandidates.length > 0) {
-        return '일정이 여러 개 보여요. 화환이 도착해야 하는 시간은 언제인가요?'
+      if (event.scheduleCandidates.length > 1) {
+        return '일정이 여러 개 보여요. 화환이 도착해야 하는 일정을 골라 주세요. 다른 시간이면 직접 알려 주세요.'
+      }
+      if (event.scheduleCandidates.length === 1) {
+        return `${scheduleCandidateText(event.scheduleCandidates[0])} 일정에 맞춰 보낼까요? 다른 시간이면 직접 알려 주세요.`
       }
       return event.kind === 'FUNERAL'
         ? '발인(또는 조문) 일시를 알려 주세요. 예) 내일 오전 8시'
@@ -187,8 +190,13 @@ export function initChat(event: EventInfo, sender: SenderInfo, loginAsked: boole
 
   const next = nextStep(event, [], sender, loginAsked, noticeAcked)
   if (next.step.type === 'asking') {
-    const missing = SLOT_ORDER.filter((slot) => !isFilled(slot, event)).map((slot) => slotLabel(slot, event.kind))
-    messages.push({ role: 'ai', text: `읽지 못한 항목이 있어요: ${missing.join(', ')}. 하나씩 여쭤볼게요.` })
+    // 일정 후보가 있으면 일정은 '못 읽은' 게 아니라 고를 차례라 목록에서 뺀다
+    const missing = SLOT_ORDER.filter((slot) => !isFilled(slot, event))
+      .filter((slot) => !(slot === 'scheduledAt' && event.scheduleCandidates.length > 0))
+      .map((slot) => slotLabel(slot, event.kind))
+    if (missing.length > 0) {
+      messages.push({ role: 'ai', text: `읽지 못한 항목이 있어요: ${missing.join(', ')}. 하나씩 여쭤볼게요.` })
+    }
   }
   messages.push({ role: 'ai', text: next.text })
   return { messages, step: next.step }

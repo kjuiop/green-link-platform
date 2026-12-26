@@ -454,10 +454,22 @@ public class AiReadService implements AiReadUseCase {
             }
         }
 
+        // 일정이 하나뿐인데 후보에만 넣은 경우(AI 가 종종 그런다): 읽은 일정으로 올리고 근거도 후보 근거로
+        String promotedEvidence = "";
+        if (scheduledAt.isEmpty() && candidates.size() == 1) {
+            EventReadResult.Candidate only = candidates.getFirst();
+            scheduledAt = only.value();
+            promotedEvidence = only.evidence() == null ? "" : only.evidence();
+            candidates = new ArrayList<>();
+        }
+
         Map<String, String> evidence = new LinkedHashMap<>();
         Map<String, String> rawEvidence = raw.evidence() == null ? Map.of() : raw.evidence();
         putEvidence(evidence, "venueName", venue, rawEvidence, normalizedText);
         putEvidence(evidence, "scheduledAt", scheduledAt, rawEvidence, normalizedText);
+        if (!promotedEvidence.isEmpty()) {
+            evidence.put("scheduledAt", promotedEvidence);
+        }
         putEvidence(evidence, "targetName", target, rawEvidence, normalizedText);
 
         List<String> missing = new ArrayList<>();
