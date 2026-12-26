@@ -32,6 +32,8 @@ export interface OrderQuery {
   deliveryFrom: string
   deliveryTo: string
   uncheckedOnly: boolean
+  /** 증빙 미처리만(#1200) — 다른 조건과 함께 */
+  evidencePendingOnly?: boolean
   page: number
   size: number
 }
@@ -46,6 +48,7 @@ export function fetchOrders(brandId: number, q: OrderQuery): Promise<AdminOrderP
   if (q.deliveryFrom) params.set('deliveryFrom', q.deliveryFrom)
   if (q.deliveryTo) params.set('deliveryTo', q.deliveryTo)
   if (q.uncheckedOnly) params.set('uncheckedOnly', 'true')
+  if (q.evidencePendingOnly) params.set('evidencePendingOnly', 'true')
   return apiFetch<AdminOrderPage>(`${base(brandId)}?${params}`)
 }
 

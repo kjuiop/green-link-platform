@@ -23,6 +23,7 @@ import { ChangeDelivery, canChangeDelivery } from '@/components/orders/ChangeDel
 import { PrintHistory } from '@/components/orders/PrintHistory'
 import { DispatchDialog } from '@/components/orders/DispatchDialog'
 import { OrderDepositSection } from '@/components/orders/OrderDepositSection'
+import { EvidenceBadge, OrderEvidenceSection } from '@/components/orders/OrderEvidenceSection'
 import { OrderLedgerLine } from '@/components/orders/OrderLedgerLine'
 import { NewOrderDialog, type NewOrderDialogHandle } from '@/components/orders/NewOrderDialog'
 import { formatPhone } from '@/lib/phone'
@@ -211,6 +212,8 @@ function OrdersView() {
   const [deliveryFrom, setDeliveryFrom] = useState(() => (searchParams.get('delivery') === 'today' ? localDate(0) : ''))
   const [deliveryTo, setDeliveryTo] = useState(() => (searchParams.get('delivery') === 'today' ? localDate(0) : ''))
   const [uncheckedOnly, setUncheckedOnly] = useState(() => searchParams.get('unchecked') === '1')
+  // 증빙 미처리만(#1200) — 다른 조건과 함께(AND)
+  const [evidencePendingOnly, setEvidencePendingOnly] = useState(false)
   const [summary, setSummary] = useState<OrderSummary | null>(null)
   // 넓은 화면은 상세를 목록 오른쪽 패널로, 좁은 화면은 Sheet 로
   const wide = useMediaQuery('(min-width: 1280px)')
@@ -253,7 +256,7 @@ function OrdersView() {
   useEffect(() => {
     if (brandId === null) return
     let cancelled = false
-    fetchOrders(brandId, { status, progress, keyword, tab, channel, deliveryFrom, deliveryTo, uncheckedOnly, page, size: PAGE_SIZE })
+    fetchOrders(brandId, { status, progress, keyword, tab, channel, deliveryFrom, deliveryTo, uncheckedOnly, evidencePendingOnly, page, size: PAGE_SIZE })
       .then((result) => {
         if (cancelled) return
         setData(result)
@@ -261,7 +264,7 @@ function OrdersView() {
       })
       .catch((e) => { if (!cancelled) setLoadError(errorMessage(e, '주문 목록을 불러오지 못했습니다.')) })
     return () => { cancelled = true }
-  }, [brandId, status, progress, keyword, tab, channel, deliveryFrom, deliveryTo, uncheckedOnly, page, reloadKey])
+  }, [brandId, status, progress, keyword, tab, channel, deliveryFrom, deliveryTo, uncheckedOnly, evidencePendingOnly, page, reloadKey])
 
   // 요약 카드: 브랜드가 바뀌거나 목록을 다시 읽을 때(저장·확인·재발주 후) 같이 갱신
   useEffect(() => {
@@ -337,6 +340,7 @@ function OrdersView() {
     setDeliveryFrom('')
     setDeliveryTo('')
     setUncheckedOnly(false)
+    setEvidencePendingOnly(false)
     setKeywordInput('')
     setKeyword('')
     setPage(0)
@@ -364,6 +368,7 @@ function OrdersView() {
     setDeliveryFrom('')
     setDeliveryTo('')
     setUncheckedOnly(false)
+    setEvidencePendingOnly(false)
     setKeywordInput('')
     setKeyword('')
     setPage(0)
@@ -403,6 +408,7 @@ function OrdersView() {
       setDeliveryFrom(day)
       setDeliveryTo(day)
       setUncheckedOnly(card === 'unchecked')
+      setEvidencePendingOnly(false)
     })
   }
 
@@ -771,6 +777,16 @@ function OrdersView() {
                 </div>
 
                 {brandId !== null && (
+                  <OrderEvidenceSection
+                    key={`evidence-${detail.id}`}
+                    brandId={brandId}
+                    orderId={detail.id}
+                    version={detail.version}
+                    onChanged={() => setReloadKey((k) => k + 1)}
+                  />
+                )}
+
+                {brandId !== null && (
                   <DeliveryPhotos
                     brandId={brandId}
                     orderId={detail.id}
@@ -915,6 +931,14 @@ function OrdersView() {
                     날짜 지우기
                   </Button>
                 )}
+                <label className="ml-1 flex items-center gap-1 text-xs text-gray-600">
+                  <input
+                    type="checkbox"
+                    checked={evidencePendingOnly}
+                    onChange={(e) => applyFilter(() => setEvidencePendingOnly(e.target.checked))}
+                  />
+                  증빙 미처리만 보기
+                </label>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <select
@@ -991,6 +1015,7 @@ function OrdersView() {
                         <TableHead>상품</TableHead>
                         <TableHead>수주사</TableHead>
                         <TableHead className="text-right">금액</TableHead>
+                        <TableHead>증빙</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -1031,6 +1056,7 @@ function OrdersView() {
                             )}
                           </TableCell>
                           <TableCell className="whitespace-nowrap text-right">{won(o.totalAmount)}</TableCell>
+                          <TableCell>{o.orderStatus === 'CANCELLED' && o.evidenceStatus === 'PENDING' ? <span className="text-xs text-gray-400">-</span> : <EvidenceBadge status={o.evidenceStatus} />}</TableCell>
                         </TableRow>
                       ))}
                     </TableBody>

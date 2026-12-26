@@ -64,7 +64,7 @@ public class ShopOrderManagementService implements ShopOrderManagementUseCase {
             to = t;
         }
         return new ShopOrderSearch(q.status(), q.progress(), q.keyword(), now, q.orderStatus(), q.channel(), from, to,
-            q.uncheckedOnly(), working ? ShopOrderSort.DELIVERY_SOON : ShopOrderSort.RECENT);
+            q.uncheckedOnly(), working ? ShopOrderSort.DELIVERY_SOON : ShopOrderSort.RECENT, q.evidencePendingOnly());
     }
 
     @Override
