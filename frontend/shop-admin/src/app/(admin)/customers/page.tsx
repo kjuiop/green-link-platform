@@ -107,6 +107,8 @@ function CustomersView() {
   const [keywordInput, setKeywordInput] = useState('')
   const [keyword, setKeyword] = useState('')
   const [page, setPage] = useState(0)
+  /** 목록 다시 읽기: 검색·필터를 같은 값으로 다시 눌러도 목록을 비운 채 두지 않는다 */
+  const [listKey, setListKey] = useState(0)
 
   const [data, setData] = useState<AdminCustomerPage | null>(null)
   const [loadError, setLoadError] = useState('')
@@ -152,7 +154,7 @@ function CustomersView() {
       })
       .catch((e) => { if (!cancelled) setLoadError(errorMessage(e, '고객 목록을 불러오지 못했습니다.')) })
     return () => { cancelled = true }
-  }, [brandId, segment, keyword, page, reloadKey])
+  }, [brandId, segment, keyword, page, reloadKey, listKey])
 
   useEffect(() => {
     if (brandId === null || selectedId === null) return
@@ -169,6 +171,8 @@ function CustomersView() {
 
   function resetView() {
     setData(null)
+    // 조건이 그대로여도 목록을 다시 읽는다(#1204)
+    setListKey((k) => k + 1)
     setLoadError('')
   }
 

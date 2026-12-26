@@ -54,6 +54,8 @@ export default function LedgerPage() {
   const [brandId, setBrandId] = useState<number | null>(null)
   const [month, setMonth] = useState(thisMonth)
   const [page, setPage] = useState(0)
+  /** 목록 다시 읽기: 검색·필터를 같은 값으로 다시 눌러도 목록을 비운 채 두지 않는다 */
+  const [listKey, setListKey] = useState(0)
   const [data, setData] = useState<MonthlyLedger | null>(null)
   const [error, setError] = useState('')
 
@@ -81,12 +83,14 @@ export default function LedgerPage() {
       })
       .catch((e) => { if (!cancelled) setError(e instanceof Error ? e.message : '장부를 불러오지 못했습니다.') })
     return () => { cancelled = true }
-  }, [brandId, month, page])
+  }, [brandId, month, page, listKey])
 
   function change(apply: () => void) {
     apply()
     setPage(0)
     setData(null)
+    // 조건이 그대로여도 목록을 다시 읽는다(#1204)
+    setListKey((k) => k + 1)
   }
 
   const totalPages = data ? Math.max(1, Math.ceil(data.orderCount / PAGE_SIZE)) : 1

@@ -218,6 +218,8 @@ function OrdersView() {
   // 넓은 화면은 상세를 목록 오른쪽 패널로, 좁은 화면은 Sheet 로
   const wide = useMediaQuery('(min-width: 1280px)')
   const [page, setPage] = useState(0)
+  /** 목록 다시 읽기: 검색·필터를 같은 값으로 다시 눌러도 목록을 비운 채 두지 않는다 */
+  const [listKey, setListKey] = useState(0)
 
   const [data, setData] = useState<AdminOrderPage | null>(null)
   const [loadError, setLoadError] = useState('')
@@ -264,7 +266,7 @@ function OrdersView() {
       })
       .catch((e) => { if (!cancelled) setLoadError(errorMessage(e, '주문 목록을 불러오지 못했습니다.')) })
     return () => { cancelled = true }
-  }, [brandId, status, progress, keyword, tab, channel, deliveryFrom, deliveryTo, uncheckedOnly, evidencePendingOnly, page, reloadKey])
+  }, [brandId, status, progress, keyword, tab, channel, deliveryFrom, deliveryTo, uncheckedOnly, evidencePendingOnly, page, reloadKey, listKey])
 
   // 요약 카드: 브랜드가 바뀌거나 목록을 다시 읽을 때(저장·확인·재발주 후) 같이 갱신
   useEffect(() => {
@@ -297,6 +299,8 @@ function OrdersView() {
 
   function resetView() {
     setData(null)
+    // 조건이 그대로여도 목록을 다시 읽는다(#1204)
+    setListKey((k) => k + 1)
     setLoadError('')
   }
 
