@@ -43,6 +43,8 @@ export default function AuditLogsPage() {
   const [to, setTo] = useState('')
   const [action, setAction] = useState('')
   const [page, setPage] = useState(0)
+  /** 목록 다시 읽기: 검색·필터를 같은 값으로 다시 눌러도 목록을 비운 채 두지 않는다 */
+  const [listKey, setListKey] = useState(0)
   const [reloadKey, setReloadKey] = useState(0)
 
   const [data, setData] = useState<AuditLogPage | null>(null)
@@ -64,12 +66,14 @@ export default function AuditLogsPage() {
       })
       .catch((e) => { if (!cancelled) setError(e instanceof Error ? e.message : '감사 로그를 불러오지 못했습니다.') })
     return () => { cancelled = true }
-  }, [session, companyId, from, to, action, page, reloadKey])
+  }, [session, companyId, from, to, action, page, reloadKey, listKey])
 
   function changeFilter(apply: () => void) {
     apply()
     setPage(0)
     setData(null)
+    // 조건이 그대로여도 목록을 다시 읽는다(#1204)
+    setListKey((k) => k + 1)
   }
 
   const items = data?.items ?? []
