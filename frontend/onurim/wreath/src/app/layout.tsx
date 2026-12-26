@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import { BRAND_NAME } from '@/lib/brand'
 import { NOINDEX, OPEN_GRAPH_BASE, SITE_DESCRIPTION, SITE_URL } from '@/lib/site'
+import { JsonLd } from '@/components/seo/JsonLd'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { MemberSync } from '@/components/auth/MemberSync'
 import { SiteFooter } from '@/components/layout/SiteFooter'
@@ -52,11 +53,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="ko">
       <body className="font-sans antialiased">
-        <script
-          type="application/ld+json"
-          // 고정 객체만 직렬화한다(사용자 입력 없음)
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD).replace(/</g, '\\u003c') }}
-        />
+        <JsonLd data={JSON_LD} />
         <MemberSync />
         <div className="lg:flex lg:min-h-dvh lg:bg-white">
           <Sidebar />

@@ -1,7 +1,7 @@
 'use client'
 
-import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { Suspense, useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { BottomBar } from '@/components/BottomBar'
 import { StepHeader } from '@/components/Header'
 import { Chips, Field } from '@/components/Field'
@@ -10,11 +10,40 @@ import { setDraft } from '@/lib/draft/draftStore'
 import { EVENT_KINDS, emptyEvent } from '@/lib/event'
 import type { EventKind } from '@/types/wreath'
 
+interface RegionInitial {
+  kind: EventKind
+  sido: string
+  sigungu: string
+}
+
+const EMPTY: RegionInitial = { kind: 'FUNERAL', sido: '', sigungu: '' }
+
+/** 지역 페이지의 [꽃집 보기]가 `?kind=&sido=&sigungu=` 로 미리 채워 연다. 정적 HTML 은 빈 폼. */
 export default function RegionPage() {
+  return (
+    <Suspense fallback={<RegionForm initial={EMPTY} />}>
+      <RegionFromQuery />
+    </Suspense>
+  )
+}
+
+function RegionFromQuery() {
+  const params = useSearchParams()
+  const kindParam = params.get('kind')
+  const initial: RegionInitial = {
+    kind: EVENT_KINDS.find((k) => k.value === kindParam)?.value ?? EMPTY.kind,
+    sido: (params.get('sido') ?? '').slice(0, 20),
+    sigungu: (params.get('sigungu') ?? '').slice(0, 30),
+  }
+  if (!initial.sido) initial.sigungu = ''
+  return <RegionForm key={`${initial.kind}|${initial.sido}|${initial.sigungu}`} initial={initial} />
+}
+
+function RegionForm({ initial }: { initial: RegionInitial }) {
   const router = useRouter()
-  const [kind, setKind] = useState<EventKind>('FUNERAL')
-  const [sido, setSido] = useState('')
-  const [sigungu, setSigungu] = useState('')
+  const [kind, setKind] = useState<EventKind>(initial.kind)
+  const [sido, setSido] = useState(initial.sido)
+  const [sigungu, setSigungu] = useState(initial.sigungu)
 
   function submit() {
     setDraft({

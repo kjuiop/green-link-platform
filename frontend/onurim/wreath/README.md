@@ -20,6 +20,10 @@
 - 루트는 기본 `noindex`. 색인할 페이지만 `pageMetadata(path, title, description)` 로 연다(title·description·canonical·OG). 새 화면은 자동으로 검색 제외
 - 색인 페이지 목록 `INDEXABLE_PAGES` 가 sitemap 이 된다. 페이지를 열 때 둘 다 맞춘다
 - dev 는 `robots.txt` 전체 차단 + 모든 페이지 noindex, sitemap 은 비어 있다
+- 지역×행사 페이지: `/seoul`(구 목록), `/seoul/{구}/geunjo`·`/chukha` (`src/lib/seo/regionPages.ts` 표, 1단계 서울 25개 구).
+  서버가 shop-api `vendors` 를 바로 읽어(`src/lib/server/catalog.ts`) 실제 상품·최저가를 보여 주고 1시간마다 다시 만든다(ISR).
+  상품이 없는 지역은 noindex·sitemap 제외. [꽃집 보기]는 `/region?kind=&sido=&sigungu=` 로 미리 채워 연다.
+  구조화 데이터: BreadcrumbList·FAQPage·ItemList(Product+Offer). FAQ 는 화면에 보이는 내용과 같아야 한다. 근거 없는 약속(당일배송·마감 시각)은 쓰지 않는다
 - OG 이미지 `src/app/opengraph-image.tsx`(1200×630). 기본 글꼴에 한글이 없어 로고·영문 이름만 그린다
 - 구조화 데이터: 루트 레이아웃의 Organization·WebSite(JSON-LD). 사업자 명의·연락처는 결정 전이라 넣지 않았다
 
