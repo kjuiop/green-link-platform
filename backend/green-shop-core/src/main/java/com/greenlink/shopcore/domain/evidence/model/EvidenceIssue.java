@@ -52,6 +52,27 @@ public class EvidenceIssue {
         return i;
     }
 
+    /** 월말 거래명세표(#1201)로 발행 — internalDocId = 명세표 번호 */
+    public static EvidenceIssue statement(Long brandId, Long orderId, String statementNo, Long adminId, String adminName,
+                                          LocalDateTime now) {
+        EvidenceIssue i = new EvidenceIssue();
+        i.brandId = brandId;
+        i.orderId = orderId;
+        i.type = EvidenceType.TRANSACTION_STATEMENT;
+        i.source = EvidenceSource.MANUAL;
+        i.internalDocId = statementNo;
+        i.memo = "월말 거래명세표";
+        i.issuedAt = now;
+        i.issuedByAdminId = adminId;
+        i.issuedByName = adminName;
+        return i;
+    }
+
+    /** 이 명세표로 만든 유효한 기록인지 */
+    public boolean isActiveStatement(String statementNo) {
+        return isActive() && type == EvidenceType.TRANSACTION_STATEMENT && statementNo.equals(internalDocId);
+    }
+
     public static EvidenceIssue restore(Long id, Long brandId, Long orderId, EvidenceType type, EvidenceSource source,
                                         String internalDocId, String externalNo, String memo, String result,
                                         LocalDateTime issuedAt, Long issuedByAdminId, String issuedByName,

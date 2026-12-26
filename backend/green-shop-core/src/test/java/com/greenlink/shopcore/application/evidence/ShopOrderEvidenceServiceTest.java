@@ -49,7 +49,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 /** 주문 증빙처리(#1200) — 허용·거부·정상 흐름 */
-class ShopOrderEvidenceServiceTest {
+public class ShopOrderEvidenceServiceTest {
 
     private static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 26, 15, 0);
@@ -57,7 +57,7 @@ class ShopOrderEvidenceServiceTest {
     private static final ManagementActor BRAND = new ManagementActor(11L, 7L, ShopRole.BRAND_ADMIN);
 
     /** 저장소 흉내 — 주문당 1행, 같은 주문 두 번째 새 행은 유일 제약 위반 */
-    static class Evidences implements OrderEvidenceRepository {
+    public static class Evidences implements OrderEvidenceRepository {
         final Map<Long, OrderEvidence> rows = new HashMap<>();
         final AtomicLong ids = new AtomicLong();
         public Optional<OrderEvidence> findByOrderId(Long brandId, Long orderId) { return Optional.ofNullable(rows.get(orderId)); }
@@ -77,7 +77,7 @@ class ShopOrderEvidenceServiceTest {
         }
     }
 
-    static class Issues implements EvidenceIssueRepository {
+    public static class Issues implements EvidenceIssueRepository {
         final List<EvidenceIssue> rows = new ArrayList<>();
         public List<EvidenceIssue> findAllByOrderId(Long brandId, Long orderId) {
             return rows.stream().filter(i -> i.getOrderId().equals(orderId)).toList().reversed();

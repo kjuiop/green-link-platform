@@ -127,7 +127,7 @@ export function OrderEvidenceSection({ brandId, orderId, version, onChanged }: {
             {!data.cancelled && data.status === 'PENDING' && (
               <Button size="sm" variant="outline" onClick={() => open('notRequired')}>발행 불필요</Button>
             )}
-            {data.canRevert && data.status !== 'PENDING' && (
+            {data.canRevert && data.status !== 'PENDING' && !data.statementNo && (
               <Button size="sm" variant="ghost" onClick={() => open('revert')}>미처리로 되돌리기</Button>
             )}
           </div>
@@ -142,6 +142,11 @@ export function OrderEvidenceSection({ brandId, orderId, version, onChanged }: {
       )}
       {data && data.status === 'PENDING' && data.reason && (
         <p className="mt-1 text-xs text-gray-500">되돌림 · {[data.changedByName, at(data.changedAt), data.reason].filter(Boolean).join(' · ')}</p>
+      )}
+      {data?.statementNo && (
+        <p className="mt-1 text-xs text-gray-500">
+          월말 거래명세표 {data.statementNo}에 들어 있어요. 되돌리려면 월말 청구서 화면에서 명세표를 취소해 주세요.
+        </p>
       )}
       {data?.cancelled && data.status === 'PENDING' && (
         <p className="mt-1 text-xs text-gray-400">취소된 주문은 증빙을 처리하지 않아요.</p>
@@ -195,6 +200,7 @@ export function OrderEvidenceSection({ brandId, orderId, version, onChanged }: {
             <li key={i.id} className={i.revoked ? 'text-gray-400 line-through decoration-gray-300' : 'text-gray-700'}>
               {EVIDENCE_TYPE_LABEL[i.type]}
               {i.externalNo ? ` · ${i.externalNo}` : ''}
+              {i.internalDocId ? ` · ${i.internalDocId}` : ''}
               {i.memo ? ` · ${i.memo}` : ''}
               {' · '}{[i.issuedByName, at(i.issuedAt)].filter(Boolean).join(' ')}
               {i.source === 'API' ? ' · 자동' : ''}
