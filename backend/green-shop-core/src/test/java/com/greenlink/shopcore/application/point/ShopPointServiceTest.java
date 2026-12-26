@@ -83,6 +83,7 @@ class ShopPointServiceTest {
         ShopOrder o = mock(ShopOrder.class);
         given(o.getStatus()).willReturn(status);
         given(o.getTotalAmount()).willReturn(amount);
+        given(o.getIntake()).willReturn(com.greenlink.shopcore.domain.order.model.ShopOrderIntake.aiFlower());
         given(o.getProgress()).willReturn(progress == null ? OnurimProgress.NONE
             : new OnurimProgress(progress, null, null, NOW));
         return o;

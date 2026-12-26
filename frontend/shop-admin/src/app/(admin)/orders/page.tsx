@@ -23,6 +23,7 @@ import { ChangeDelivery, canChangeDelivery } from '@/components/orders/ChangeDel
 import { PrintHistory } from '@/components/orders/PrintHistory'
 import { DispatchDialog } from '@/components/orders/DispatchDialog'
 import { OrderDepositSection } from '@/components/orders/OrderDepositSection'
+import { OrderPointSection } from '@/components/orders/OrderPointSection'
 import { EvidenceBadge, OrderEvidenceSection } from '@/components/orders/OrderEvidenceSection'
 import { OrderLedgerLine } from '@/components/orders/OrderLedgerLine'
 import { NewOrderDialog, type NewOrderDialogHandle } from '@/components/orders/NewOrderDialog'
@@ -779,6 +780,10 @@ function OrdersView() {
                     />
                   )}
                 </div>
+
+                {brandId !== null && (
+                  <OrderPointSection key={`points-${detail.id}`} brandId={brandId} orderId={detail.id} version={detail.version} />
+                )}
 
                 {brandId !== null && (
                   <OrderEvidenceSection

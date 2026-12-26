@@ -1,11 +1,13 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ApiError } from '@/lib/api/client'
 import { findCustomerDuplicates, registerCustomer, updateCustomerProfile } from '@/lib/api/customerApi'
+import { fetchCustomerPointRate, updateCustomerPointRate } from '@/lib/api/pointApi'
+import { parseRate } from '@/types/point'
 import { AddressSearchButton } from '@/components/common/AddressSearchButton'
 import { formatPhone, formatPhoneInput } from '@/lib/phone'
 import {
@@ -124,6 +126,27 @@ export function CustomerProfileDialog({ brandId, detail, onClose, onSaved, onOpe
   const [sameBiz, setSameBiz] = useState<CustomerDuplicateItem[]>([])
   /** 같은 사업자번호 경고를 본 뒤 "새로 등록·그대로 저장"을 고른 사업자번호 */
   const [acknowledgedBiz, setAcknowledgedBiz] = useState<string | null>(null)
+  /** 기본 적립률(#1207) — 빈 값 = 미설정. 수정은 불러온 뒤에만(덮어쓰기 방지) */
+  const [rateInput, setRateInput] = useState('')
+  const [savedRate, setSavedRate] = useState<number | null>(null)
+  const [rateLoaded, setRateLoaded] = useState(creating)
+  const detailId = detail?.id ?? null
+
+  useEffect(() => {
+    if (detailId === null) return
+    let cancelled = false
+    fetchCustomerPointRate(brandId, detailId)
+      .then((r) => {
+        if (cancelled) return
+        setSavedRate(r.rate)
+        setRateInput(r.rate == null ? '' : String(r.rate))
+        setRateLoaded(true)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [brandId, detailId])
 
   const business = form.segment !== 'PERSONAL'
   const invoiceMissing = missingInvoiceFields(form)
@@ -157,6 +180,11 @@ export function CustomerProfileDialog({ brandId, detail, onClose, onSaved, onOpe
       setError(problem)
       return
     }
+    const rate = parseRate(rateInput)
+    if (rate === undefined) {
+      setError('기본 적립률은 0~100 사이, 소수 둘째 자리까지 입력해 주세요.')
+      return
+    }
     setSaving(true)
     setError('')
     try {
@@ -176,6 +204,13 @@ export function CustomerProfileDialog({ brandId, detail, onClose, onSaved, onOpe
       }
       const body: CustomerProfileInput = { ...form, phone: creating ? digits(form.phone ?? '') : undefined }
       const saved = creating ? await registerCustomer(brandId, body) : await updateCustomerProfile(brandId, detail.id, body)
+      if (rateLoaded && rate !== savedRate) {
+        try {
+          await updateCustomerPointRate(brandId, saved.id, rate)
+        } catch (e) {
+          window.alert(`고객 정보는 저장했지만 기본 적립률을 저장하지 못했어요.\n${e instanceof Error ? e.message : ''}`)
+        }
+      }
       onSaved(saved)
     } catch (e) {
       if (e instanceof ApiError && e.code === 'SHOP_CUSTOMER_004') {
@@ -358,6 +393,25 @@ export function CustomerProfileDialog({ brandId, detail, onClose, onSaved, onOpe
 
               <p className="text-xs text-gray-400">주문 접수 때 기본값으로 불러와요. 골라도 입금 완료로 처리되지 않아요.</p>
             </div>
+
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-gray-600">기본 적립률 (%)</span>
+              <div className="flex items-center gap-2">
+                <Input
+                  aria-label="기본 적립률"
+                  inputMode="decimal"
+                  placeholder="미설정"
+                  className="w-28"
+                  value={rateInput}
+                  disabled={!rateLoaded}
+                  onChange={(e) => { setRateInput(e.target.value.replace(/[^\d.]/g, '')); setError('') }}
+                />
+                <span className="text-xs text-gray-400">비우면 미설정(0%로 계산), 0~100</span>
+              </div>
+              <span className="block text-xs text-gray-400">
+                상품별 적립률이 없는 상품·직접 입력 상품에 적용해요. 바꿔도 이미 적립된 주문은 그대로예요.
+              </span>
+            </label>
 
             {sameBiz.length > 0 && (
               <div className="space-y-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">

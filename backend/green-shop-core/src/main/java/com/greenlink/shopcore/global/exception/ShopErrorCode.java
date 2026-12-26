@@ -179,6 +179,7 @@ public enum ShopErrorCode implements ErrorCode {
     POINT_INSUFFICIENT(400, "SHOP_POINT_001", "포인트 잔액이 부족합니다."),
     POINT_ADJUST_INVALID(400, "SHOP_POINT_002", "금액(0 제외)과 사유(200자 이하)를 확인해주세요."),
     POINT_MEMBER_ONLY(400, "SHOP_POINT_003", "회원에게만 포인트를 지급·차감할 수 있습니다."),
+    POINT_RATE_INVALID(400, "SHOP_POINT_004", "적립률은 0~100% 사이, 소수 둘째 자리까지 입력해 주세요. 상품 적립률을 고르면 적립률이 필요해요."),
 
     VENDOR_REGION_INVALID(400, "SHOP_VENDOR_001", "지역을 확인해주세요. (시도 20자, 시군구 30자 이내)"),
 

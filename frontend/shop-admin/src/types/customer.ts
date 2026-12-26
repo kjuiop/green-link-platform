@@ -129,6 +129,10 @@ export interface AdminCustomerRow {
   withdrawnAt: string | null
   segment: CustomerSegment
   companyName: string | null
+  /** 고객 기본 적립률 %(#1207). null = 미설정(0% 로 계산하지만 명시 0% 와 구분) */
+  defaultPointRate: number | null
+  /** 보유 포인트 */
+  pointBalance: number
 }
 
 export interface AdminCustomerPage {
@@ -163,7 +167,15 @@ export interface AdminCustomerDetail {
   orders: AdminOrderRow[]
 }
 
-export type PointTransactionType = 'EARN' | 'USE' | 'USE_CANCEL' | 'EXPIRE' | 'ADJUST'
+export type PointTransactionType =
+  | 'EARN'
+  | 'USE'
+  | 'USE_CANCEL'
+  | 'EXPIRE'
+  | 'ADJUST'
+  | 'ORDER_EARN'
+  | 'ORDER_EARN_CANCEL'
+  | 'ORDER_EARN_ADJUST'
 
 export const POINT_TYPE_LABEL: Record<PointTransactionType, string> = {
   EARN: '배송 완료 적립',
@@ -171,6 +183,9 @@ export const POINT_TYPE_LABEL: Record<PointTransactionType, string> = {
   USE_CANCEL: '사용 취소',
   EXPIRE: '소멸',
   ADJUST: '관리자 조정',
+  ORDER_EARN: '주문 적립',
+  ORDER_EARN_CANCEL: '적립 취소·환수',
+  ORDER_EARN_ADJUST: '적립 차액 조정',
 }
 
 export interface AdminPointItem {
@@ -190,6 +205,8 @@ export interface AdminPointSummary {
   pending: number
   /** 최근 100건 */
   items: AdminPointItem[]
+  /** 누적 합계(#1207): 적립·사용·취소/환수·관리자 조정 */
+  totals: { earned: number; used: number; cancelled: number; adjusted: number } | null
 }
 
 export const POINT_REASON_MAX = 200

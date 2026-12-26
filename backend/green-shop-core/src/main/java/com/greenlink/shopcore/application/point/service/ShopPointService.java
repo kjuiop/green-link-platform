@@ -91,6 +91,8 @@ public class ShopPointService implements CustomerPointUseCase, ShopPointManageme
         }
         List<ShopOrder> orders = orderRepository.findRecentByCustomer(member.getBrandId(), member.getId(), PENDING_ORDERS);
         return orders.stream()
+            .filter(o -> o.getIntake() != null
+                && o.getIntake().channel() == com.greenlink.shopcore.domain.order.model.OrderChannel.AI_FLOWER)
             .filter(o -> o.getStatus() == ShopOrderStatus.PAID
                 || (o.getStatus() == ShopOrderStatus.ORDERED && isOpen(o.getProgress())))
             .mapToLong(o -> PointPolicy.earnFor(o.getTotalAmount()))
@@ -104,7 +106,32 @@ public class ShopPointService implements CustomerPointUseCase, ShopPointManageme
 
     private PointSummary adminSummary(ShopCustomer customer) {
         return new PointSummary(pointRepository.balanceOf(customer.getId()), pending(customer),
-            pointRepository.findRecent(customer.getBrandId(), customer.getId(), null, ADMIN_HISTORY));
+            pointRepository.findRecent(customer.getBrandId(), customer.getId(), null, ADMIN_HISTORY),
+            totals(pointRepository.totalsByType(customer.getBrandId(), customer.getId())));
+    }
+
+    /** 누적(#1207): 적립·사용·취소·환수·관리자 조정 — 사용·취소는 양수로 */
+    static PointSummary.Totals totals(List<ShopPointRepository.TypeTotal> rows) {
+        long earned = 0;
+        long used = 0;
+        long cancelled = 0;
+        long adjusted = 0;
+        for (ShopPointRepository.TypeTotal t : rows) {
+            switch (t.type()) {
+                case EARN, ORDER_EARN -> earned += t.sum();
+                case ORDER_EARN_ADJUST -> {
+                    if (t.positive()) {
+                        earned += t.sum();
+                    } else {
+                        cancelled -= t.sum();
+                    }
+                }
+                case ORDER_EARN_CANCEL, EXPIRE -> cancelled -= t.sum();
+                case USE, USE_CANCEL -> used -= t.sum();
+                case ADJUST -> adjusted += t.sum();
+            }
+        }
+        return new PointSummary.Totals(earned, used, cancelled, adjusted);
     }
 
     private ShopCustomer find(ManagementActor actor, Long brandId, Long customerId) {

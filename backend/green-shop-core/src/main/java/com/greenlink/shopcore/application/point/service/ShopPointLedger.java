@@ -40,7 +40,9 @@ public class ShopPointLedger {
      */
     @Transactional
     public void earnForDelivery(ShopOrder order, LocalDateTime now) {
-        if (order.getCustomerId() == null) {
+        // 직원 접수 판매주문은 고객·상품 적립률로 전액 입금 때 적립(#1207, OrderPointSync) — 여기는 AI flower(PG) 주문만
+        if (order.getCustomerId() == null || order.getIntake() == null
+            || order.getIntake().channel() != com.greenlink.shopcore.domain.order.model.OrderChannel.AI_FLOWER) {
             return;
         }
         long points = PointPolicy.earnFor(order.getTotalAmount());

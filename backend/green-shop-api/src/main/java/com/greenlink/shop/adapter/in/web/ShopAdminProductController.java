@@ -39,7 +39,15 @@ public class ShopAdminProductController {
     private final OwnProductManagementUseCase useCase;
     private final ProductPhotoStorage photoStorage;
 
-    public ShopAdminProductController(OwnProductManagementUseCase useCase, ProductPhotoStorage photoStorage) {
+    /** 적립정책 변경(#1207). percent 는 PRODUCT_RATE 일 때만 */
+    public record PointPolicyRequest(com.greenlink.shopcore.domain.point.model.ProductPointPolicy policy,
+                                     java.math.BigDecimal rate) {}
+
+    private final com.greenlink.shopcore.application.point.usecase.ShopPointRateUseCase pointRates;
+
+    public ShopAdminProductController(OwnProductManagementUseCase useCase, ProductPhotoStorage photoStorage,
+                                      com.greenlink.shopcore.application.point.usecase.ShopPointRateUseCase pointRates) {
+        this.pointRates = pointRates;
         this.useCase = useCase;
         this.photoStorage = photoStorage;
     }
@@ -53,8 +61,19 @@ public class ShopAdminProductController {
                                                 @RequestParam(defaultValue = "0") int page,
                                                 @RequestParam(defaultValue = "50") int size,
                                                 @AuthenticationPrincipal ShopPrincipal principal) {
-        return OwnProductResponse.ListResponse.from(useCase.list(principal.toActor(), brandId,
-            new OwnProductFilter(category, priceBand, active, keyword), page, size), photoStorage::urlOf);
+        var result = useCase.list(principal.toActor(), brandId,
+            new OwnProductFilter(category, priceBand, active, keyword), page, size);
+        var points = pointRates.productSettings(brandId,
+            result.items().stream().map(com.greenlink.shopcore.domain.ownproduct.model.OwnProduct::getId).toList());
+        return OwnProductResponse.ListResponse.from(result, photoStorage::urlOf, points);
+    }
+
+    @PutMapping("/{productId}/point-policy")
+    public OwnProductResponse.PointPolicy pointPolicy(@PathVariable Long brandId, @PathVariable Long productId,
+                                                     @RequestBody PointPolicyRequest request,
+                                                     @AuthenticationPrincipal ShopPrincipal principal) {
+        var s = pointRates.setProductPolicy(principal.toActor(), brandId, productId, request.policy(), request.rate());
+        return OwnProductResponse.PointPolicy.from(s);
     }
 
     @PostMapping

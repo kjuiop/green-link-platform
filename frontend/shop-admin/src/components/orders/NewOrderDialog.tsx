@@ -10,7 +10,9 @@ import { RibbonPhraseChips } from '@/components/orders/RibbonPhraseChips'
 import { SIDO, sigunguOptions } from '@/data/regions'
 import { ApiError } from '@/lib/api/client'
 import { fetchIntakeCustomerContext, fetchOrder, receiveOrder, reviseOrder, searchIntakeCustomers, searchIntakeOwnProducts, searchIntakeProducts } from '@/lib/api/orderApi'
+import { previewOrderPoints } from '@/lib/api/pointApi'
 import { deliveryPlace } from '@/lib/deliveryPlace'
+import { sourceText, type PointPlan } from '@/types/point'
 import { formatPhone, formatPhoneInput } from '@/lib/phone'
 import { CASH_RECEIPT_TYPE_LABEL, type CashReceiptType } from '@/types/customer'
 import {
@@ -263,6 +265,46 @@ export function NewOrderDialog({
   )
   const adjustmentAmount = toNumber(adjustment) ?? 0
   const total = lineTotal + adjustmentAmount
+
+  // 예상 적립 포인트(#1207) — 고객·상품·금액이 바뀌면 400ms 뒤 서버 계산(저장하지 않음). 줄 순서는 그대로 돌아온다
+  const [pointResult, setPointResult] = useState<{ key: string; plan: PointPlan | null } | null>(null)
+  const pointKey = JSON.stringify([
+    customer?.id ?? null,
+    editing?.id ?? null,
+    adjustmentAmount,
+    lines.map((l) => [l.ownProductId, l.saleSettingId, l.name.trim(), l.spec.trim(),
+      (toNumber(l.unitPrice) ?? 0) * (toNumber(l.quantity) ?? 0)]),
+  ])
+  useEffect(() => {
+    if (!open || lines.length === 0) return
+    let cancelled = false
+    const timer = setTimeout(() => {
+      previewOrderPoints(brandId, {
+        customerId: customer?.id ?? null,
+        orderId: editing?.id ?? null,
+        adjustmentAmount,
+        lines: lines.map((l) => ({
+          ownProductId: l.ownProductId,
+          saleSettingId: l.saleSettingId,
+          name: l.name.trim(),
+          spec: l.spec.trim() || null,
+          lineAmount: (toNumber(l.unitPrice) ?? 0) * (toNumber(l.quantity) ?? 0),
+        })),
+      })
+        .then((p) => !cancelled && setPointResult({ key: pointKey, plan: p }))
+        .catch(() => !cancelled && setPointResult({ key: pointKey, plan: null }))
+    }, 400)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+    // pointKey 가 입력 전체를 담는다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, brandId, pointKey])
+  /** 지금 입력과 같은 계산 결과만 보인다(바뀐 직후엔 '계산 중') */
+  const pointPlan = open && lines.length > 0 && pointResult?.key === pointKey ? pointResult.plan : null
+  const pointPending = open && lines.length > 0 && pointResult?.key !== pointKey
+  const linePoints = pointPlan && pointPlan.lines.length === lines.length ? pointPlan.lines : null
 
   const dirty =
     !!customer || lines.length > 0 ||
@@ -929,8 +971,16 @@ export function NewOrderDialog({
                           value={l.unitPrice}
                           onChange={(e) => updateLine(l.key, { unitPrice: digits(e.target.value) })}
                         />
-                        <span className="ml-auto font-medium">
-                          {won((toNumber(l.unitPrice) ?? 0) * (toNumber(l.quantity) ?? 0))}
+                        <span className="ml-auto text-right">
+                          <span className="font-medium">{won((toNumber(l.unitPrice) ?? 0) * (toNumber(l.quantity) ?? 0))}</span>
+                          {linePoints && customer && (() => {
+                            const p = linePoints[lines.indexOf(l)]
+                            return p ? (
+                              <span className="block text-xs text-gray-500">
+                                {sourceText(p.source, p.rate)} · 예상 {p.points.toLocaleString('ko-KR')}P
+                              </span>
+                            ) : null
+                          })()}
                         </span>
                       </div>
                       {(() => {
@@ -985,6 +1035,17 @@ export function NewOrderDialog({
                   )}
                   <span className="text-base font-bold">합계 {won(total)}</span>
                 </div>
+                {lines.length > 0 && (
+                  <p className="text-right text-xs text-gray-500">
+                    {!customer
+                      ? '고객을 고르지 않으면 포인트가 적립되지 않아요.'
+                      : pointPlan
+                        ? `예상 적립 ${pointPlan.expectedPoints.toLocaleString('ko-KR')}P · 전액 입금되면 적립돼요`
+                        : pointPending
+                          ? '예상 적립 계산 중…'
+                          : '예상 적립을 계산하지 못했어요.'}
+                  </p>
+                )}
               </Section>
 
               <Section title="배송">

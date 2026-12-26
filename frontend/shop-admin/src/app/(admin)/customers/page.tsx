@@ -361,6 +361,8 @@ function CustomersView() {
                         <TableHead>전화</TableHead>
                         <TableHead className="text-right">결제 주문</TableHead>
                         <TableHead className="text-right">결제 합계</TableHead>
+                        <TableHead className="text-right">기본 적립률</TableHead>
+                        <TableHead className="text-right">보유 포인트</TableHead>
                         <TableHead>최근 주문</TableHead>
                         <TableHead>메모</TableHead>
                       </TableRow>
@@ -386,6 +388,14 @@ function CustomersView() {
                           <TableCell className="whitespace-nowrap">{phone(c.phone)}</TableCell>
                           <TableCell className="whitespace-nowrap text-right">{c.orderCount.toLocaleString('ko-KR')}건</TableCell>
                           <TableCell className="whitespace-nowrap text-right">{won(c.paidAmount)}</TableCell>
+                          <TableCell
+                            className={`whitespace-nowrap text-right ${c.defaultPointRate == null ? 'text-gray-400' : ''}`}
+                          >
+                            {c.defaultPointRate == null ? '미설정' : `${c.defaultPointRate}%`}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap text-right">
+                            {c.pointBalance.toLocaleString('ko-KR')}P
+                          </TableCell>
                           <TableCell className="whitespace-nowrap">{date(c.lastOrderAt)}</TableCell>
                           <TableCell className="max-w-56 truncate text-gray-500">{c.memoPreview ?? ''}</TableCell>
                         </TableRow>
