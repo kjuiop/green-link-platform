@@ -19,6 +19,7 @@ import {
 import { fetchBrands } from '@/lib/api/brandApi'
 import { ReassignVendor } from '@/components/orders/ReassignVendor'
 import { DeliveryPhotos } from '@/components/orders/DeliveryPhotos'
+import { ChangeDelivery, canChangeDelivery } from '@/components/orders/ChangeDelivery'
 import { PrintHistory } from '@/components/orders/PrintHistory'
 import { DispatchDialog } from '@/components/orders/DispatchDialog'
 import { OrderDepositSection } from '@/components/orders/OrderDepositSection'
@@ -222,6 +223,8 @@ function OrdersView() {
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [detail, setDetail] = useState<AdminOrderDetail | null>(null)
   const [detailError, setDetailError] = useState('')
+  // 꽃집이 수락한 뒤 배송지를 바꾼 주문(#1196) — 전화 안내를 그 주문 상세에서만 보여 준다
+  const [callVendorOrderId, setCallVendorOrderId] = useState<number | null>(null)
   const [acting, setActing] = useState(false)
   // 이력은 주문 id 와 함께 둔다 — 다른 주문을 연 직후 이전 주문 이력이 보이지 않게
   const [history, setHistory] = useState<{ orderId: number; items: OrderHistoryItem[] | null; error: boolean } | null>(null)
@@ -655,6 +658,24 @@ function OrdersView() {
                   )}
                   <InfoRow label="배송지">
                     {[deliveryPlace(detail.placeName, detail.deliveryAddress), detail.deliveryAddressDetail].filter(Boolean).join(' ') || '-'}
+                    {brandId !== null && canChangeDelivery(detail) && (
+                      <ChangeDelivery
+                        key={`delivery-${detail.id}`}
+                        brandId={brandId}
+                        detail={detail}
+                        onDone={(next, vendorAccepted) => {
+                          setDetail(next)
+                          setCallVendorOrderId(vendorAccepted ? next.id : null)
+                          setReloadKey((k) => k + 1)
+                        }}
+                      />
+                    )}
+                    {callVendorOrderId === detail.id && (
+                      <p role="status" className="mt-1 rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-800">
+                        배송지를 바꿨어요. 꽃집이 이미 수락한 주문이라 온우림이 주문서 팩스를 다시 보냈어요 —
+                        <strong className="font-semibold"> 꽃집에 전화로도 꼭 알려 주세요.</strong>
+                      </p>
+                    )}
                   </InfoRow>
                   <InfoRow label="리본 왼쪽">{detail.ribbonLeft || '-'}</InfoRow>
                   <InfoRow label="리본 오른쪽">{detail.ribbonRight || '-'}</InfoRow>

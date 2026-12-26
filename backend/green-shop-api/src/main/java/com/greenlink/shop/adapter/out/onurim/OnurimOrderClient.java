@@ -171,11 +171,31 @@ public class OnurimOrderClient implements OnurimOrderGateway {
         }
     }
 
+    @Override
+    public void updateDelivery(String externalRef, String address, String addressDetail, String placeName) {
+        requireSecret();
+        try {
+            restClient.put()
+                .uri("/internal/shop/orders/{externalRef}/delivery", externalRef)
+                .header(SECRET_HEADER, secret)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(new DeliveryBody(address, addressDetail, placeName))
+                .retrieve()
+                .toBodilessEntity();
+        } catch (RestClientResponseException e) {
+            throw fromResponse(e.getStatusCode(), e.getResponseBodyAsString());
+        } catch (RuntimeException e) {
+            throw new OnurimOrderException(true, null, e.getClass().getSimpleName());
+        }
+    }
+
     private void requireSecret() {
         if (secret == null || secret.isBlank()) {
             throw new OnurimOrderException(true, null, "shop.identity.secret 미설정");
         }
     }
+
+    record DeliveryBody(String address, String addressDetail, String placeName) {}
 
     record ReassignBody(Long vendorCompanyId, long expectedTotalAmount, String sido, String sigungu) {}
 

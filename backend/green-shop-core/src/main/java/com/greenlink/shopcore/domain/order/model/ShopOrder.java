@@ -429,6 +429,49 @@ public class ShopOrder {
         return changes;
     }
 
+    /**
+     * 발주된 주문의 배송지·빈소/호실을 고칠 수 있나(#1196): 온우림 발주 중이고 배송완료·취소 전.
+     * 온우림이 최종 판단(배송완료·취소면 거절)하고, 여기는 최근에 읽은 진행 상태로 먼저 거른다.
+     */
+    public boolean isDeliveryEditable() {
+        if (status != ShopOrderStatus.ORDERED || orderStatus == ShopCustomerOrderStatus.CANCELLED) {
+            return false;
+        }
+        String s = progress == null ? null : progress.status();
+        return !OnurimProgress.DELIVERED.equals(s) && !OnurimProgress.CANCELLED.equals(s);
+    }
+
+    /** 온우림 꽃집이 이미 수락한 주문인가 — 배송지를 바꾸면 꽃집에 전화로도 알려야 한다(#1196) */
+    public boolean isAcceptedByVendor() {
+        return progress != null && OnurimProgress.ACCEPTED.equals(progress.status());
+    }
+
+    /**
+     * 온우림에 반영한 배송지·빈소/호실을 주문에도 저장(#1196). 배송지는 화면의 한 칸(#1192) — 주소 칸에 두고 장소명은 비운다.
+     * 바뀐 항목(감사 로그용)을 돌려준다 — 비어 있으면 그대로.
+     */
+    public List<String> changeDelivery(String deliveryPlace, String addressDetail) {
+        if (!isDeliveryEditable()) {
+            throw new ShopBusinessException(ShopErrorCode.ORDER_DELIVERY_NOT_EDITABLE);
+        }
+        String address = optional(deliveryPlace, ADDRESS_MAX, ShopErrorCode.ORDER_DELIVERY_INVALID);
+        if (address == null) {
+            throw new ShopBusinessException(ShopErrorCode.ORDER_DELIVERY_INVALID);
+        }
+        String detail = optional(addressDetail, ADDRESS_MAX, ShopErrorCode.ORDER_DELIVERY_INVALID);
+        ShopOrderDetails d = details;
+        List<String> changes = new java.util.ArrayList<>();
+        if (!address.equals(d.deliveryPlace())) changes.add("배송지");
+        if (!java.util.Objects.equals(detail, d.deliveryAddressDetail())) changes.add("빈소·호실");
+        if (changes.isEmpty()) {
+            return changes;
+        }
+        details = new ShopOrderDetails(d.ordererName(), d.ordererPhone(), d.receiverName(), d.receiverPhone(),
+            address, detail, d.deliveryAt(), d.ribbonLeft(), d.ribbonRight(), null, d.sido(), d.sigungu(),
+            d.eventKind(), d.memo());
+        return changes;
+    }
+
     public boolean isRevised() { return revised; }
     public boolean isCustomerUnlinked() { return customerUnlinked; }
 
