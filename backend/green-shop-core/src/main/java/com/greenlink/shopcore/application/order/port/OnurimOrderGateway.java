@@ -37,9 +37,10 @@ public interface OnurimOrderGateway {
 
     /**
      * 발주된 주문의 배송지·빈소/호실 수정(#1196). 온우림이 주문 수정 이력을 남기고, 수락된 주문이면 꽃집에 팩스를 다시 보낸다.
-     * placeName: 빈 문자열이면 온우림 장소명을 비운다. 실패는 {@link OnurimOrderException}(배송완료·취소 code=SHOPSVC_009 등).
+     * placeName: 빈 문자열이면 온우림 장소명을 비운다. actorAdminId: 고친 담당자(온우림 계정) — 온우림 이력 작업자(#1198).
+     * 실패는 {@link OnurimOrderException}(배송완료·취소 code=SHOPSVC_009 등).
      */
-    void updateDelivery(String externalRef, String address, String addressDetail, String placeName);
+    void updateDelivery(String externalRef, String address, String addressDetail, String placeName, Long actorAdminId);
 
     /** retryable: 연결 실패·온우림 장애(5xx·429)처럼 다시 해 볼 만한 실패. code 는 온우림 오류 코드(SHOPSVC_xxx), 없으면 null. */
     class OnurimOrderException extends RuntimeException {

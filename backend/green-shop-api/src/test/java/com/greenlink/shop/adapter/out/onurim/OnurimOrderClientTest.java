@@ -142,13 +142,14 @@ class OnurimOrderClientTest {
             .andExpect(jsonPath("$.address").value("서울 서초구 강남성모병원"))
             .andExpect(jsonPath("$.addressDetail").value("3호실"))
             .andExpect(jsonPath("$.placeName").value(""))
+            .andExpect(jsonPath("$.actorAdminId").value(21))
             .andRespond(withSuccess("{\"orderId\":500}", MediaType.APPLICATION_JSON));
         server.expect(requestTo(URL + "/S-2/delivery")).andRespond(withStatus(HttpStatus.CONFLICT)
             .contentType(MediaType.APPLICATION_JSON).body("{\"code\":\"SHOPSVC_009\",\"message\":\"배송완료\"}"));
 
-        client.updateDelivery("S-1", "서울 서초구 강남성모병원", "3호실", "");
+        client.updateDelivery("S-1", "서울 서초구 강남성모병원", "3호실", "", 21L);
         OnurimOrderException e = catchThrowableOfType(OnurimOrderException.class,
-            () -> client.updateDelivery("S-2", "서울", null, ""));
+            () -> client.updateDelivery("S-2", "서울", null, "", null));
 
         assertThat(e.getCode()).isEqualTo("SHOPSVC_009");
         assertThat(e.isRetryable()).isFalse();

@@ -274,7 +274,7 @@ class InternalShopServiceControllerTest {
 
     @Test
     void 배송지_수정은_시크릿이_있어야_하고_주소가_비면_400() throws Exception {
-        String body = "{\"address\":\"서울 강남구 성모병원\",\"addressDetail\":\"3호실\",\"placeName\":\"\"}";
+        String body = "{\"address\":\"서울 강남구 성모병원\",\"addressDetail\":\"3호실\",\"placeName\":\"\",\"actorAdminId\":21}";
         mvc("s3cret").perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
                         .put("/internal/shop/orders/S-1/delivery").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isForbidden());
@@ -288,6 +288,6 @@ class InternalShopServiceControllerTest {
                         .put("/internal/shop/orders/S-1/delivery").header("X-Internal-Secret", "s3cret")
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk());
-        org.mockito.Mockito.verify(delivery).updateDelivery("S-1", "서울 강남구 성모병원", "3호실", "");
+        org.mockito.Mockito.verify(delivery).updateDelivery("S-1", "서울 강남구 성모병원", "3호실", "", 21L);
     }
 }
