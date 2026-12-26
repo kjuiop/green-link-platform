@@ -36,10 +36,11 @@ final class OnurimOrderRequests {
     /** AI flower 주문. 넘길 수 없는 주문(지역·장소 없음 등 예전 주문)은 IllegalStateException(이유). 고객 메모를 꽃집에 전달. */
     static OnurimOrderRequest forAiFlower(ShopOrder order) {
         ShopOrderDetails d = order.getDetails();
-        if (isBlank(d.sido()) || isBlank(d.sigungu()) || isBlank(d.placeName()) || order.getItems().isEmpty()) {
+        // 직원이 배송지 한 칸으로 고친 주문(#1192)은 장소명이 비어 있고 주소 칸에 배송지가 있다
+        if (isBlank(d.sido()) || isBlank(d.sigungu()) || isBlank(d.deliveryPlace()) || order.getItems().isEmpty()) {
             throw new IllegalStateException("지역·장소 이름이 없는 주문이라 온우림에 보낼 수 없어요");
         }
-        return build(order, order.getOrderNo(), order.getItems(), d.deliveryAddress(), d.placeName(), d.memo());
+        return build(order, order.getOrderNo(), order.getItems(), address(d), placeName(d), d.memo());
     }
 
     /**
@@ -50,11 +51,17 @@ final class OnurimOrderRequests {
      */
     static OnurimOrderRequest forStaff(ShopOrder order, String externalRef, List<ShopOrderItem> mapped) {
         ShopOrderDetails d = order.getDetails();
-        // 배송지 한 칸(#1192): 주소가 없으면(장소명만 있는 예전 주문) 장소명을 주소로 보내고 장소 칸은 비워 두 번 찍히지 않게 한다
-        boolean placeOnly = isBlank(d.deliveryAddress());
-        String address = placeOnly ? d.placeName() : d.deliveryAddress();
-        String placeName = placeOnly || d.placeName() == null ? "" : d.placeName();
-        return build(order, externalRef, mapped, address, placeName, staffVendorMemo(order.getIntake()));
+        return build(order, externalRef, mapped, address(d), placeName(d), staffVendorMemo(order.getIntake()));
+    }
+
+    /** 온우림 주소(필수) = 배송지(#1192). 주소가 없으면(장소명만 있는 예전 주문) 장소명을 주소로 보낸다 */
+    static String address(ShopOrderDetails d) {
+        return isBlank(d.deliveryAddress()) ? d.placeName() : d.deliveryAddress();
+    }
+
+    /** 온우림 장소 칸. 장소명을 주소로 보냈거나 장소명이 없으면 비워 두 번 찍히지 않게 한다 */
+    static String placeName(ShopOrderDetails d) {
+        return isBlank(d.deliveryAddress()) || d.placeName() == null ? "" : d.placeName();
     }
 
     static String staffVendorMemo(ShopOrderIntake in) {

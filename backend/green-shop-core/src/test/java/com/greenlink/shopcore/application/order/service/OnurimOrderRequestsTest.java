@@ -139,4 +139,18 @@ class OnurimOrderRequestsTest {
         assertThat(r.address()).isEqualTo("서울 강남구 테헤란로 1");
         assertThat(r.placeName()).isEqualTo("더채플");
     }
+
+    @Test
+    void AI_flower_주문을_배송지_한_칸으로_고쳐도_다시_보낼_수_있다() {
+        ShopOrderDetails d = new ShopOrderDetails("한빛건설", "0255551234", "김현우", null, "서울 강남구 성모병원", null,
+            LocalDateTime.of(2026, 12, 10, 10, 0), null, null, null, "서울", "강남구", "FUNERAL", null);
+        ShopOrderIntake in = new ShopOrderIntake(OrderChannel.PHONE, 10L, "김직원", null, null, null, null,
+            PaymentTerms.MONTHLY, 0, null, null, DeliveryTimeType.BY, null, null, null);
+        ShopOrder o = ShopOrder.receive(1L, 7L, "S-2", d, List.of(ShopOrderItem.of(SETTING, 1, 90000L)), in, NOW);
+
+        OnurimOrderRequest r = OnurimOrderRequests.forAiFlower(o);
+
+        assertThat(r.address()).isEqualTo("서울 강남구 성모병원");
+        assertThat(r.placeName()).isEmpty();
+    }
 }
