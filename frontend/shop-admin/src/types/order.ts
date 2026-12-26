@@ -528,6 +528,14 @@ export interface DuplicateCandidate {
 }
 
 /** 온우림 배송완료 사진(#1123). type: STORE(매장)·SITE(현장), sentToCustomer: 수주사가 고객 발송용으로 고른 사진 */
+/** 발주(온우림 참조번호)별 배송완료 사진(#1193). onurimOrderNumber 는 지금 연결된 발주(current)만 있다 */
+export interface DeliveryPhotoGroup {
+  ref: string
+  current: boolean
+  onurimOrderNumber: string | null
+  photos: DeliveryPhoto[]
+}
+
 export interface DeliveryPhoto {
   id: number
   url: string

@@ -43,12 +43,31 @@ public class ShopOrderPhotoService implements ShopOrderPhotoUseCase {
         if (order.getHandOff() == null || order.getHandOff().onurimOrderId() == null) {
             return List.of();
         }
+        return photosOf(order, order.getOnurimRef());
+    }
+
+    @Override
+    public List<PhotoGroup> deliveryPhotoGroups(ManagementActor actor, Long brandId, Long orderId) {
+        brandAccess.requireAccess(actor.adminId(), actor.role(), actor.companyId(), brandId);
+        ShopOrder order = orderRepository.findByIdAndBrandId(orderId, brandId)
+            .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.ORDER_MANAGE_NOT_FOUND));
+        String currentRef = order.getOnurimRef();
+        return order.onurimRefs().stream()
+            .map(ref -> {
+                boolean current = ref.equals(currentRef);
+                return new PhotoGroup(ref, current, current ? order.getHandOff().onurimOrderNumber() : null,
+                    photosOf(order, ref));
+            })
+            .toList();
+    }
+
+    private List<DeliveryPhoto> photosOf(ShopOrder order, String ref) {
         try {
-            return gateway.photos(order.getOnurimRef()).stream()
+            return gateway.photos(ref).stream()
                 .filter(p -> p.url() != null && p.url().startsWith("https://"))
                 .toList();
         } catch (OnurimOrderGateway.OnurimOrderException e) {
-            log.warn("shop.order.photos.failed orderNo={} code={} reason={}", order.getOrderNo(), e.getCode(),
+            log.warn("shop.order.photos.failed orderNo={} ref={} code={} reason={}", order.getOrderNo(), ref, e.getCode(),
                 e.getMessage());
             throw new ShopBusinessException(ShopErrorCode.ORDER_PHOTOS_UNAVAILABLE);
         }

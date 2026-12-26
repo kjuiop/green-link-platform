@@ -455,6 +455,30 @@ public class ShopOrder {
         return onurimRef != null ? onurimRef : orderNo;
     }
 
+    /**
+     * 지금까지 온우림에 보낸 참조번호, 최근 것부터(#1193). 처음 발주는 주문번호, 온우림 취소 후 다시 발주하면 주문번호-2, -3…
+     * 온우림에 발주된 적 없으면 빈 목록.
+     */
+    public List<String> onurimRefs() {
+        if (handOff == null || handOff.onurimOrderId() == null) {
+            return List.of();
+        }
+        int seq = 1;
+        if (onurimRef != null && onurimRef.startsWith(orderNo + "-")) {
+            try {
+                seq = Integer.parseInt(onurimRef.substring(orderNo.length() + 1));
+            } catch (NumberFormatException e) {
+                return List.of(getOnurimRef());
+            }
+        }
+        List<String> refs = new java.util.ArrayList<>();
+        for (int i = seq; i >= 2; i--) {
+            refs.add(orderNo + "-" + i);
+        }
+        refs.add(orderNo);
+        return refs;
+    }
+
     /** 저장된 온우림 참조번호를 붙인다(영속 계층 복원용). */
     public ShopOrder withOnurimRef(String restored) {
         this.onurimRef = restored;
