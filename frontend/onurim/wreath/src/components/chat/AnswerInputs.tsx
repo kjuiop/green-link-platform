@@ -10,7 +10,7 @@ import { RegionPicker } from '@/components/RegionPicker'
 import { interpretAnswer, searchPlaces } from '@/lib/api/wreathApi'
 import { EVENT_KINDS } from '@/lib/event'
 import { NOTICE_ACK_LABEL } from '@/lib/privacyNotice'
-import { formatPhoneInput, formatScheduledAt, isValidPhone } from '@/lib/format'
+import { formatPhoneInput, formatScheduledAt, isValidPhone, scheduleCandidateText } from '@/lib/format'
 import type { EventKind, PlaceOption, ScheduleCandidate } from '@/types/wreath'
 
 const primaryButton =
@@ -252,7 +252,7 @@ export function ScheduleAnswer({ eventKind, candidates, onPickCandidate, onSubmi
               onClick={() => onPickCandidate(candidate)}
               className="rounded-full border border-gray-300 bg-white px-3.5 py-2 text-sm font-medium text-gray-700"
             >
-              {candidate.label}
+              {scheduleCandidateText(candidate)}
             </button>
           ))}
         </div>

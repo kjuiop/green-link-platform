@@ -25,6 +25,7 @@ import {
   copula,
   euro,
   findChosenVendor,
+  emptyText,
   notFoundText,
   pickCheapestProduct,
   recapLine,
@@ -48,10 +49,14 @@ function aiMessage(
   messages: VendorChatMessage[],
   args: { vendors: Vendor[]; preference: Preference; event: EventInfo; now: number },
   lead: (summary: string) => string,
+  emptyLead = '',
 ): VendorChatMessage {
   const rec = recommend(args)
   const id = nextId(messages)
-  if (!rec.top) return { id, role: 'ai', text: `${lead(rec.summary)} ${notFoundText(args.preference)}` }
+  // 추천할 곳이 없으면 "골라봤어요" 같은 앞말 없이 이유와 대안부터
+  if (!rec.top) {
+    return { id, role: 'ai', text: `${emptyLead}${emptyText(args.vendors, args.preference, args.event.sigungu)}` }
+  }
   return {
     id,
     role: 'ai',
@@ -101,7 +106,12 @@ function VendorChatView({ draft }: { draft: ReadyDraft }) {
             role: 'ai',
             text: `${recapLine(event)} 아쉽게도 ${event.sigungu}에는 주문을 받는 꽃집이 아직 없어요. 다른 지역으로 바꿔 말씀해 주세요.`,
           } satisfies VendorChatMessage)
-        : aiMessage([], { vendors, preference, event, now }, () => `${recapLine(event)} 그 조건에 맞는 꽃집을 골라봤어요.`)
+        : aiMessage(
+            [],
+            { vendors, preference, event, now },
+            () => `${recapLine(event)} 그 조건에 맞는 꽃집을 골라봤어요.`,
+            `${recapLine(event)} `,
+          )
     patchDraft({ vendorChat: { preference, messages: [first] } })
   }, [vendors, event, now])
 
@@ -188,6 +198,7 @@ function VendorChatView({ draft }: { draft: ReadyDraft }) {
               { vendors: list, preference, event: activeEvent, now },
               (summary) =>
                 `${regionLead}${intent.reset ? '조건을 처음 상태로 돌려서 다시 골랐어요.' : intent.next ? '이미 보여드린 곳은 빼고 다시 골랐어요.' : summary}`,
+              regionLead,
             )
       save({ preference, messages: [...withUser.messages, reply] })
     } finally {
