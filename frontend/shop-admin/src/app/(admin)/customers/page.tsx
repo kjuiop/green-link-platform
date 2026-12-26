@@ -8,6 +8,7 @@ import { CustomerContacts } from '@/components/customers/CustomerContacts'
 import { CustomerPoints } from '@/components/customers/CustomerPoints'
 import { CustomerStatement } from '@/components/customers/CustomerStatement'
 import { CustomerProfileDialog } from '@/components/customers/CustomerProfileDialog'
+import { BrandPointRate } from '@/components/customers/BrandPointRate'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -102,6 +103,8 @@ function CustomersView() {
   const [brands, setBrands] = useState<Brand[] | null>(null)
   const [brandsError, setBrandsError] = useState(false)
   const [brandId, setBrandId] = useState<number | null>(null)
+  /** 브랜드 기본 적립률(#1213) — 고객률 미설정 고객 표시에 쓴다 */
+  const [brandPointRate, setBrandPointRate] = useState<number | null>(null)
 
   const [segment, setSegment] = useState<CustomerSegmentFilter>('ALL')
   const [keywordInput, setKeywordInput] = useState('')
@@ -334,6 +337,7 @@ function CustomersView() {
               <p className="text-xs text-gray-400">
                 쇼핑몰 주문은 로그인 계정으로, 비회원은 보내는 분 휴대폰으로 고객에 묶여요. 전화 주문은 접수할 때 고객을 골라야 연결돼요.
               </p>
+              {brandId !== null && <BrandPointRate key={brandId} brandId={brandId} onChange={setBrandPointRate} />}
             </CardContent>
           </Card>
 
@@ -391,7 +395,11 @@ function CustomersView() {
                           <TableCell
                             className={`whitespace-nowrap text-right ${c.defaultPointRate == null ? 'text-gray-400' : ''}`}
                           >
-                            {c.defaultPointRate == null ? '미설정' : `${c.defaultPointRate}%`}
+                            {c.defaultPointRate != null
+                              ? `${c.defaultPointRate}%`
+                              : brandPointRate != null
+                                ? `브랜드 기본 ${brandPointRate}%`
+                                : '미설정'}
                           </TableCell>
                           <TableCell className="whitespace-nowrap text-right">
                             {c.pointBalance.toLocaleString('ko-KR')}P

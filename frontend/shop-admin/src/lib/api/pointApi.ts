@@ -13,6 +13,18 @@ export function updateCustomerPointRate(brandId: number, customerId: number, rat
   })
 }
 
+/** 브랜드 기본 적립률(#1213) — 고객률 미설정 고객에 적용. rate null = 미설정(0%) */
+export function fetchBrandPointRate(brandId: number): Promise<{ rate: number | null }> {
+  return apiFetch<{ rate: number | null }>(`/api/brands/${brandId}/customers/point-default-rate`)
+}
+
+export function updateBrandPointRate(brandId: number, rate: number | null): Promise<{ rate: number | null }> {
+  return apiFetch<{ rate: number | null }>(`/api/brands/${brandId}/customers/point-default-rate`, {
+    method: 'PUT',
+    body: { rate },
+  })
+}
+
 export function updateProductPointPolicy(
   brandId: number,
   productId: number,

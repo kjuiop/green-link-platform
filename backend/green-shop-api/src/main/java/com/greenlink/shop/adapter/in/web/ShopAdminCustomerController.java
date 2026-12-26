@@ -64,6 +64,21 @@ public class ShopAdminCustomerController {
 
     public record PointRateResponse(java.math.BigDecimal rate) {}
 
+    /** 브랜드 기본 적립률(#1213) — 고객률 미설정 고객에 쓴다. rate null = 미설정(0%) */
+    @GetMapping("/point-default-rate")
+    public PointRateResponse brandPointRate(@PathVariable Long brandId, @AuthenticationPrincipal ShopPrincipal principal) {
+        return new PointRateResponse(com.greenlink.shopcore.domain.point.model.PointRate.toPercent(
+            pointRates.brandRate(principal.toActor(), brandId)));
+    }
+
+    @PutMapping("/point-default-rate")
+    public PointRateResponse updateBrandPointRate(@PathVariable Long brandId, @RequestBody PointRateRequest request,
+                                                  @AuthenticationPrincipal ShopPrincipal principal) {
+        pointRates.setBrandRate(principal.toActor(), brandId, request.rate());
+        return new PointRateResponse(com.greenlink.shopcore.domain.point.model.PointRate.toPercent(
+            pointRates.brandRate(principal.toActor(), brandId)));
+    }
+
     @GetMapping("/{customerId}/point-rate")
     public PointRateResponse pointRate(@PathVariable Long brandId, @PathVariable Long customerId,
                                        @AuthenticationPrincipal ShopPrincipal principal) {

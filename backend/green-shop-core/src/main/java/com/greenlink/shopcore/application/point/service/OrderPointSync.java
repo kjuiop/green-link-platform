@@ -108,11 +108,12 @@ public class OrderPointSync {
             ? existing.get().lines().stream().collect(Collectors.toMap(OrderPointPlan.Line::key, Function.identity(), (a, b) -> a))
             : Map.of();
         Integer customerRate = customerId == null ? null : settingRepository.customerRate(order.getBrandId(), customerId);
+        Integer brandRate = customerId == null || customerRate != null ? null : settingRepository.brandRate(order.getBrandId());
         List<Long> productIds = items.stream().map(OrderPointPlanner.Item::ownProductId).filter(Objects::nonNull).toList();
         Map<Long, ProductPointSetting> products = productIds.isEmpty() ? Map.of()
             : settingRepository.productSettings(order.getBrandId(), productIds);
         OrderPointPlan plan = OrderPointPlanner.plan(order.getId(), order.getBrandId(), customerId, items, adjustment,
-            customerRate, products, kept);
+            customerRate, brandRate, products, kept);
         return planRepository.save(plan);
     }
 

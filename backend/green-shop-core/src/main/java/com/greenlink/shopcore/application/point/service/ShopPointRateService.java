@@ -102,6 +102,23 @@ public class ShopPointRateService implements ShopPointRateUseCase {
     }
 
     @Override
+    public Integer brandRate(ManagementActor actor, Long brandId) {
+        access(actor, brandId);
+        return settingRepository.brandRate(brandId);
+    }
+
+    @Override
+    public void setBrandRate(ManagementActor actor, Long brandId, BigDecimal percent) {
+        access(actor, brandId);
+        Integer bp = PointRate.fromPercent(percent);
+        Integer before = settingRepository.brandRate(brandId);
+        if (Objects.equals(before, bp)) {
+            return;
+        }
+        writer.saveBrandRate(actor.companyId(), brandId, before, bp, adminName(actor.adminId()), LocalDateTime.now(clock));
+    }
+
+    @Override
     public Map<Long, Integer> customerRates(Long brandId, Collection<Long> customerIds) {
         return settingRepository.customerRates(brandId, customerIds);
     }
@@ -126,7 +143,8 @@ public class ShopPointRateService implements ShopPointRateUseCase {
         OrderPointPlan plan = planRepository.findByOrderId(orderId).orElseGet(() -> compute(order, eligible));
         long earned = pointRepository.orderNets(List.of(orderId)).getOrDefault(orderId, 0L);
         boolean rateSet = order.getCustomerId() != null
-            && settingRepository.customerRate(brandId, order.getCustomerId()) != null;
+            && (settingRepository.customerRate(brandId, order.getCustomerId()) != null
+                || settingRepository.brandRate(brandId) != null);
         return new OrderPointView(plan, earned, eligible, rateSet);
     }
 
@@ -163,10 +181,11 @@ public class ShopPointRateService implements ShopPointRateUseCase {
     private OrderPointPlan plan(Long brandId, Long customerId, List<OrderPointPlanner.Item> items, long adjustment,
                                 Long orderId, Map<String, OrderPointPlan.Line> kept) {
         Integer rate = customerId == null ? null : settingRepository.customerRate(brandId, customerId);
+        Integer brandRate = customerId == null || rate != null ? null : settingRepository.brandRate(brandId);
         List<Long> productIds = items.stream().map(OrderPointPlanner.Item::ownProductId).filter(Objects::nonNull).toList();
         Map<Long, ProductPointSetting> products = productIds.isEmpty() ? Map.of()
             : settingRepository.productSettings(brandId, productIds);
-        return OrderPointPlanner.plan(orderId, brandId, customerId, items, adjustment, rate, products, kept);
+        return OrderPointPlanner.plan(orderId, brandId, customerId, items, adjustment, rate, brandRate, products, kept);
     }
 
     /** 주문 줄 키와 같은 규칙(OrderPointSync.rawKey) */

@@ -2704,6 +2704,15 @@ class ShopSecurityRulesTest {
         mvc.perform(get("/api/brands/1/orders/5/points").header("Authorization", limited()))
             .andExpect(status().isForbidden());
 
+        mvc.perform(put("/api/brands/1/customers/point-default-rate").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"rate\":1}")).andExpect(status().isUnauthorized());
+        when(pointRateUseCase.brandRate(any(), eq(1L))).thenReturn(100);
+        mvc.perform(put("/api/brands/1/customers/point-default-rate").header("Authorization", brandAdmin())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"rate\":1}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.rate").value(1));
+        verify(pointRateUseCase).setBrandRate(any(), eq(1L), eq(new java.math.BigDecimal("1")));
+
         when(pointRateUseCase.customerRates(eq(1L), any())).thenReturn(java.util.Map.of(3L, 350));
         mvc.perform(put("/api/brands/1/customers/3/point-rate").header("Authorization", brandAdmin())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"rate\":3.5}"))
