@@ -26,6 +26,7 @@ import { OrderLedgerLine } from '@/components/orders/OrderLedgerLine'
 import { NewOrderDialog, type NewOrderDialogHandle } from '@/components/orders/NewOrderDialog'
 import { formatPhone } from '@/lib/phone'
 import { changeOrderStatus, checkOrder, fetchOrder, fetchOrderHistory, fetchOrderSummary, fetchOrders, markTestPayment, retryOnurimOrder } from '@/lib/api/orderApi'
+import { deliveryPlace } from '@/lib/deliveryPlace'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { useSession } from '@/lib/useSession'
 import type { Brand } from '@/types/brand'
@@ -654,14 +655,13 @@ function OrdersView() {
                     {detail.receiverPhone ? ` · ${phone(detail.receiverPhone)}` : ' · 휴대폰 없음'}
                   </InfoRow>
                   {detail.eventKind && <InfoRow label="행사">{EVENT_KIND_LABEL[detail.eventKind]}</InfoRow>}
-                  {detail.placeName && <InfoRow label="장소">{detail.placeName}</InfoRow>}
                   {detail.sido && (
                     <InfoRow label="지역">
                       {detail.sido} {detail.sigungu ?? ''}
                     </InfoRow>
                   )}
                   <InfoRow label="배송지">
-                    {[detail.deliveryAddress, detail.deliveryAddressDetail].filter(Boolean).join(' ') || '-'}
+                    {[deliveryPlace(detail.placeName, detail.deliveryAddress), detail.deliveryAddressDetail].filter(Boolean).join(' ') || '-'}
                   </InfoRow>
                   <InfoRow label="리본 왼쪽">{detail.ribbonLeft || '-'}</InfoRow>
                   <InfoRow label="리본 오른쪽">{detail.ribbonRight || '-'}</InfoRow>

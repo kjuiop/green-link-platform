@@ -482,7 +482,9 @@ class AiReadServiceTest {
         assertThat(result.source()).isEqualTo(ReadSource.PARSER);
         assertThat(result.kind()).isEqualTo(EventKind.FUNERAL);
         assertThat(result.venueName()).isEqualTo("가상대학교병원 장례식장 3호실");
-        assertThat(result.scheduleCandidates()).extracting(EventReadResult.Candidate::value).containsExactly("2026-12-05T09:00");
+        // 일정 후보가 하나면 일시로 올린다(#1180)
+        assertThat(result.scheduledAt()).isEqualTo("2026-12-05T09:00");
+        assertThat(result.scheduleCandidates()).isEmpty();
         assertThat(result.targetName()).isEqualTo("故 홍길동");
         assertThat(result.evidence()).containsKeys("venueName", "targetName");
         assertThat(result.failureReason()).isNull();

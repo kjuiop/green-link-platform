@@ -36,10 +36,11 @@ final class OnurimOrderRequests {
     /** AI flower 주문. 넘길 수 없는 주문(지역·장소 없음 등 예전 주문)은 IllegalStateException(이유). 고객 메모를 꽃집에 전달. */
     static OnurimOrderRequest forAiFlower(ShopOrder order) {
         ShopOrderDetails d = order.getDetails();
-        if (isBlank(d.sido()) || isBlank(d.sigungu()) || isBlank(d.placeName()) || order.getItems().isEmpty()) {
+        // 직원이 배송지 한 칸으로 고친 주문(#1192)은 장소명이 비어 있고 주소 칸에 배송지가 있다
+        if (isBlank(d.sido()) || isBlank(d.sigungu()) || isBlank(d.deliveryPlace()) || order.getItems().isEmpty()) {
             throw new IllegalStateException("지역·장소 이름이 없는 주문이라 온우림에 보낼 수 없어요");
         }
-        return build(order, order.getOrderNo(), order.getItems(), d.placeName(), d.memo());
+        return build(order, order.getOrderNo(), order.getItems(), address(d), placeName(d), d.memo());
     }
 
     /**
@@ -50,7 +51,17 @@ final class OnurimOrderRequests {
      */
     static OnurimOrderRequest forStaff(ShopOrder order, String externalRef, List<ShopOrderItem> mapped) {
         ShopOrderDetails d = order.getDetails();
-        return build(order, externalRef, mapped, d.placeName() == null ? "" : d.placeName(), staffVendorMemo(order.getIntake()));
+        return build(order, externalRef, mapped, address(d), placeName(d), staffVendorMemo(order.getIntake()));
+    }
+
+    /** 온우림 주소(필수) = 배송지(#1192). 주소가 없으면(장소명만 있는 예전 주문) 장소명을 주소로 보낸다 */
+    static String address(ShopOrderDetails d) {
+        return isBlank(d.deliveryAddress()) ? d.placeName() : d.deliveryAddress();
+    }
+
+    /** 온우림 장소 칸. 장소명을 주소로 보냈거나 장소명이 없으면 비워 두 번 찍히지 않게 한다 */
+    static String placeName(ShopOrderDetails d) {
+        return isBlank(d.deliveryAddress()) || d.placeName() == null ? "" : d.placeName();
     }
 
     static String staffVendorMemo(ShopOrderIntake in) {
@@ -64,8 +75,8 @@ final class OnurimOrderRequests {
         return memo.length() > VENDOR_MEMO_MAX ? memo.substring(0, VENDOR_MEMO_MAX) : memo;
     }
 
-    private static OnurimOrderRequest build(ShopOrder order, String externalRef, List<ShopOrderItem> items, String placeName,
-                                            String vendorMemo) {
+    private static OnurimOrderRequest build(ShopOrder order, String externalRef, List<ShopOrderItem> items, String address,
+                                            String placeName, String vendorMemo) {
         ShopOrderDetails d = order.getDetails();
         LocalDateTime at = d.deliveryAt();
         String eventType = EVENT_TYPE.getOrDefault(d.eventKind(), "기타");
@@ -93,7 +104,7 @@ final class OnurimOrderRequests {
             timeType.hasTime() ? at.format(HOUR) : "",
             timeType.hasTime() ? at.format(MINUTE) : "",
             timeType == DeliveryTimeType.CUSTOM ? order.getIntake().deliveryTimeCustom() : null,
-            d.deliveryAddress(),
+            address,
             d.deliveryAddressDetail(),
             eventType,
             placeName,

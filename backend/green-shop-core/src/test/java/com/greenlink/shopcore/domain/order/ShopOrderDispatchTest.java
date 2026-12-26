@@ -126,7 +126,23 @@ class ShopOrderDispatchTest {
 
         ShopOrder empty = order(ShopOrderStatus.NOT_DISPATCHED, ShopCustomerOrderStatus.RECEIVED,
             details(null, null, null, null));
-        assertThat(empty.missingForDispatch()).containsExactly("시도", "시군구", "행사 종류", "배송 주소");
+        // 장소명만 있어도 배송지는 채워진 것(#1192)
+        assertThat(empty.missingForDispatch()).containsExactly("시도", "시군구", "행사 종류");
+    }
+
+    @Test
+    void 배송지는_장소명이나_주소_중_하나만_있으면_된다() {
+        ShopOrderDetails placeOnly = new ShopOrderDetails("홍길동", "01012345678", "김상주", null, null, null,
+            NOW.plusDays(1), null, null, "서울 강남구 성모병원", "서울", "강남구", "FUNERAL", null);
+        ShopOrderDetails addressOnly = new ShopOrderDetails("홍길동", "01012345678", "김상주", null, "서울 강남구 성모병원",
+            null, NOW.plusDays(1), null, null, null, "서울", "강남구", "FUNERAL", null);
+        ShopOrderDetails none = new ShopOrderDetails("홍길동", "01012345678", "김상주", null, " ", null,
+            NOW.plusDays(1), null, null, null, "서울", "강남구", "FUNERAL", null);
+
+        assertThat(order(ShopOrderStatus.NOT_DISPATCHED, ShopCustomerOrderStatus.RECEIVED, placeOnly).missingForDispatch()).isEmpty();
+        assertThat(order(ShopOrderStatus.NOT_DISPATCHED, ShopCustomerOrderStatus.RECEIVED, addressOnly).missingForDispatch()).isEmpty();
+        assertThat(order(ShopOrderStatus.NOT_DISPATCHED, ShopCustomerOrderStatus.RECEIVED, none).missingForDispatch())
+            .containsExactly("배송지");
     }
 
     @Test

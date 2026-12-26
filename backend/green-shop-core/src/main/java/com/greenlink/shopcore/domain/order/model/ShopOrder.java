@@ -512,7 +512,7 @@ public class ShopOrder {
 
     /**
      * 온우림 발주 때 필수값(설계 D3: 저장은 가볍게, 발주 때 엄격하게) 중 빠진 항목 이름. 비어 있으면 발주할 수 있다.
-     * 온우림 발주 API 필수: 시도·시군구·주소·주문자 연락처·받는 분. 행사 종류는 온우림 사진 발송 규칙(결혼식 예약)에 쓴다.
+     * 온우림 발주 API 필수: 시도·시군구·주소(= 배송지, #1192)·주문자 연락처·받는 분. 행사 종류는 온우림 사진 발송 규칙(결혼식 예약)에 쓴다.
      */
     public List<String> missingForDispatch() {
         List<String> missing = new java.util.ArrayList<>();
@@ -523,7 +523,8 @@ public class ShopOrder {
             missing.add("시군구");
         }
         if (isBlank(d.eventKind())) missing.add("행사 종류");
-        if (isBlank(d.deliveryAddress())) missing.add("배송 주소");
+        // 배송지 한 칸(#1192): 장소명만 있어도 발주한다(온우림 주소 칸에 그 글자를 보낸다)
+        if (isBlank(d.deliveryAddress()) && isBlank(d.placeName())) missing.add("배송지");
         if (isBlank(d.receiverName())) missing.add("받는 분");
         if (isBlank(d.ordererName())) missing.add("주문자");
         if (isBlank(d.ordererPhone())) missing.add("주문자 연락처");

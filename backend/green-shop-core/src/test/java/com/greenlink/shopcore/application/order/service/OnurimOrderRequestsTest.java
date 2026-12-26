@@ -24,8 +24,13 @@ class OnurimOrderRequestsTest {
         "근조 3단", null, 0, null, 50000, true, false, true, true, NOW);
 
     private static OnurimOrderRequest request(String eventKind, LocalDateTime at, DeliveryTimeType type, String custom) {
-        ShopOrderDetails d = new ShopOrderDetails("한빛건설", "0255551234", "김현우", null, null, null, at, null, null,
-            "더채플", "서울", "강남구", eventKind, null);
+        return request(eventKind, at, type, custom, null, "더채플");
+    }
+
+    private static OnurimOrderRequest request(String eventKind, LocalDateTime at, DeliveryTimeType type, String custom,
+                                              String address, String placeName) {
+        ShopOrderDetails d = new ShopOrderDetails("한빛건설", "0255551234", "김현우", null, address, null, at, null, null,
+            placeName, "서울", "강남구", eventKind, null);
         ShopOrderIntake in = new ShopOrderIntake(OrderChannel.PHONE, 10L, "김직원", null, null, null, null,
             PaymentTerms.MONTHLY, 0, null, null, type, custom, null, null);
         ShopOrder o = ShopOrder.receive(1L, 7L, "S-1", d, List.of(ShopOrderItem.of(SETTING, 1, 90000L)), in, NOW);
@@ -106,5 +111,46 @@ class OnurimOrderRequestsTest {
         assertThat(r.deliveryTimeType()).isEqualTo("직접입력");
         assertThat(r.deliveryTimeCustom()).isEqualTo("오후 3시 전 도착");
         assertThat(r.deliveryTimeHour()).isEmpty();
+    }
+
+    @Test
+    void 배송지_한_칸은_온우림_주소로_보낸다() {
+        OnurimOrderRequest r = request("FUNERAL", LocalDateTime.of(2026, 12, 10, 10, 0), DeliveryTimeType.BY, null,
+            "서울 강남구 성모병원", null);
+
+        assertThat(r.address()).isEqualTo("서울 강남구 성모병원");
+        assertThat(r.placeName()).isEmpty();
+    }
+
+    @Test
+    void 장소명만_있는_예전_주문은_장소명을_주소로_보낸다() {
+        OnurimOrderRequest r = request("FUNERAL", LocalDateTime.of(2026, 12, 10, 10, 0), DeliveryTimeType.BY, null,
+            null, "더채플");
+
+        assertThat(r.address()).isEqualTo("더채플");
+        assertThat(r.placeName()).isEmpty();
+    }
+
+    @Test
+    void 장소명과_주소가_둘_다_있는_예전_주문은_그대로_보낸다() {
+        OnurimOrderRequest r = request("FUNERAL", LocalDateTime.of(2026, 12, 10, 10, 0), DeliveryTimeType.BY, null,
+            "서울 강남구 테헤란로 1", "더채플");
+
+        assertThat(r.address()).isEqualTo("서울 강남구 테헤란로 1");
+        assertThat(r.placeName()).isEqualTo("더채플");
+    }
+
+    @Test
+    void AI_flower_주문을_배송지_한_칸으로_고쳐도_다시_보낼_수_있다() {
+        ShopOrderDetails d = new ShopOrderDetails("한빛건설", "0255551234", "김현우", null, "서울 강남구 성모병원", null,
+            LocalDateTime.of(2026, 12, 10, 10, 0), null, null, null, "서울", "강남구", "FUNERAL", null);
+        ShopOrderIntake in = new ShopOrderIntake(OrderChannel.PHONE, 10L, "김직원", null, null, null, null,
+            PaymentTerms.MONTHLY, 0, null, null, DeliveryTimeType.BY, null, null, null);
+        ShopOrder o = ShopOrder.receive(1L, 7L, "S-2", d, List.of(ShopOrderItem.of(SETTING, 1, 90000L)), in, NOW);
+
+        OnurimOrderRequest r = OnurimOrderRequests.forAiFlower(o);
+
+        assertThat(r.address()).isEqualTo("서울 강남구 성모병원");
+        assertThat(r.placeName()).isEmpty();
     }
 }

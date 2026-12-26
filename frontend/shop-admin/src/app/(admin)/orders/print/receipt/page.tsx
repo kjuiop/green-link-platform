@@ -12,6 +12,7 @@ import { fetchOrder } from '@/lib/api/orderApi'
 import { formatPhone } from '@/lib/phone'
 import type { BusinessInfo } from '@/types/invoice'
 import { formatDelivery, type AdminOrderDetail } from '@/types/order'
+import { deliveryPlace } from '@/lib/deliveryPlace'
 
 const EVENT_LABEL: Record<string, string> = { FUNERAL: '장례식', WEDDING: '결혼식', OTHER: '기타' }
 
@@ -139,8 +140,7 @@ function ReceiptContent() {
             <Row label="주문번호" value={order.orderNo} />
             <Row label="배송일시" value={formatDelivery(order.deliveryAt, order.intake.deliveryTimeType, order.intake.deliveryTimeCustom)} />
             <Row label="행사" value={order.eventKind ? EVENT_LABEL[order.eventKind] : null} />
-            <Row label="장소" value={order.placeName} />
-            <Row label="주소" value={[order.deliveryAddress, order.deliveryAddressDetail].filter(Boolean).join(' ') || null} />
+            <Row label="배송지" value={[deliveryPlace(order.placeName, order.deliveryAddress), order.deliveryAddressDetail].filter(Boolean).join(' ') || null} />
             <Row label="받는 분" value={[order.receiverName, order.receiverPhone ? formatPhone(order.receiverPhone) : null].filter(Boolean).join(' · ')} />
           </tbody>
         </table>
