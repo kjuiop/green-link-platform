@@ -46,6 +46,7 @@ class ShopPointLedgerTest {
 
     @Mock ShopPointRepository pointRepository;
     @Mock ShopCustomerRepository customerRepository;
+    @Mock com.greenlink.shopcore.application.audit.service.AuditRecorder audit;
 
     ShopPointLedger ledger;
     ShopCustomer member;
@@ -53,7 +54,7 @@ class ShopPointLedgerTest {
 
     @BeforeEach
     void setUp() {
-        ledger = new ShopPointLedger(pointRepository, customerRepository);
+        ledger = new ShopPointLedger(pointRepository, customerRepository, audit);
         member = ShopCustomer.restore(30L, 1L, 7L, "01012345678", "김민수", ShopCustomerType.MEMBER, null, null, null,
             null, NOW.minusDays(10), null).withAccount(new MemberAccount("minsu01", "hash", MemberProfile.EMPTY,
             new MemberConsent("v1", "v1", NOW.minusDays(10), null, false, null), NOW.minusDays(10), 0, null));
@@ -167,8 +168,8 @@ class ShopPointLedgerTest {
         given(pointRepository.increase(30L, 500)).willReturn(1_500L);
         given(pointRepository.decrease(30L, 300)).willReturn(OptionalLong.of(1_200));
 
-        PointTransaction give = ledger.adjust(member, 500, "  배송 지연 보상 ", 6L, "관리자", NOW);
-        PointTransaction take = ledger.adjust(member, -300, "잘못 지급", 6L, "관리자", NOW);
+        PointTransaction give = ledger.adjust(member, 500, "  배송 지연 보상 ", 6L, "관리자", 7L, NOW);
+        PointTransaction take = ledger.adjust(member, -300, "잘못 지급", 6L, "관리자", 7L, NOW);
 
         assertThat(give.type()).isEqualTo(PointTransactionType.ADJUST);
         assertThat(give.amount()).isEqualTo(500);
@@ -184,21 +185,35 @@ class ShopPointLedgerTest {
     void 잔액보다_많이_차감하면_거부한다() {
         given(pointRepository.decrease(30L, 9_999)).willReturn(OptionalLong.empty());
 
-        assertThatThrownBy(() -> ledger.adjust(member, -9_999, "차감", 6L, "관리자", NOW))
+        assertThatThrownBy(() -> ledger.adjust(member, -9_999, "차감", 6L, "관리자", 7L, NOW))
             .extracting("errorCode").isEqualTo(ShopErrorCode.POINT_INSUFFICIENT);
         verify(pointRepository, never()).append(any());
     }
 
     @Test
-    void 금액_0_사유_없음_비회원_조정은_거부한다() {
+    void 금액_0_사유_없음_조정은_거부한다() {
         for (Object[] c : List.of(new Object[] {member, 0L, "사유"}, new Object[] {member, 100L, "  "},
             new Object[] {member, 100L, "가".repeat(201)})) {
-            assertThatThrownBy(() -> ledger.adjust((ShopCustomer) c[0], (long) c[1], (String) c[2], 6L, "관리자", NOW))
+            assertThatThrownBy(() -> ledger.adjust((ShopCustomer) c[0], (long) c[1], (String) c[2], 6L, "관리자", 7L, NOW))
                 .extracting("errorCode").isEqualTo(ShopErrorCode.POINT_ADJUST_INVALID);
         }
-        assertThatThrownBy(() -> ledger.adjust(guest, 100, "지급", 6L, "관리자", NOW))
-            .extracting("errorCode").isEqualTo(ShopErrorCode.POINT_MEMBER_ONLY);
         verify(pointRepository, never()).increase(any(), anyLong());
+        verify(audit, never()).record(any());
+    }
+
+    @Test
+    void 비회원_직원_등록_고객도_지급하고_감사_로그를_남긴다() {
+        given(pointRepository.increase(40L, 1_000)).willReturn(1_000L);
+
+        PointTransaction give = ledger.adjust(guest, 1_000, "개업 축하", 6L, "관리자", 7L, NOW);
+
+        assertThat(give.amount()).isEqualTo(1_000);
+        assertThat(give.customerId()).isEqualTo(40L);
+        ArgumentCaptor<com.greenlink.shopcore.application.audit.dto.AuditEntry> entry =
+            ArgumentCaptor.forClass(com.greenlink.shopcore.application.audit.dto.AuditEntry.class);
+        verify(audit).record(entry.capture());
+        assertThat(entry.getValue().summary()).isEqualTo("포인트 지급 1000P (잔액 1000P) · 개업 축하");
+        assertThat(entry.getValue().targetId()).isEqualTo(40L);
     }
 
     @Test
