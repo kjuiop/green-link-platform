@@ -2,9 +2,10 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Bullets, LegalDoc, type LegalSection } from '@/components/legal/LegalDoc'
 import { BRAND_NAME } from '@/lib/brand'
+import { pageMetadata } from '@/lib/site'
 import { BUSINESS, TERMS_EFFECTIVE_DATE, TERMS_VERSION } from '@/lib/legal'
 
-export const metadata: Metadata = { title: `이용약관 | ${BRAND_NAME}` }
+export const metadata: Metadata = pageMetadata('/terms', '이용약관', `${BRAND_NAME} 이용약관`)
 
 const sections: LegalSection[] = [
   {
