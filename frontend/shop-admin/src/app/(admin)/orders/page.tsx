@@ -1056,7 +1056,7 @@ function OrdersView() {
                             )}
                           </TableCell>
                           <TableCell className="whitespace-nowrap text-right">{won(o.totalAmount)}</TableCell>
-                          <TableCell>{o.orderStatus === 'CANCELLED' && o.evidenceStatus === 'PENDING' ? <span className="text-xs text-gray-400">-</span> : <EvidenceBadge status={o.evidenceStatus} />}</TableCell>
+                          <TableCell><EvidenceBadge status={o.evidenceStatus} /></TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
