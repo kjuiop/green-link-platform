@@ -1,6 +1,6 @@
 import type {
   AdminOrderDetail,
-  DeliveryPhoto,
+  DeliveryPhotoGroup,
   AdminOrderPage,
   IntakeCustomer,
   IntakeCustomerContext,
@@ -82,9 +82,9 @@ export function fetchOrder(brandId: number, orderId: number): Promise<AdminOrder
   return apiFetch<AdminOrderDetail>(`${base(brandId)}/${orderId}`)
 }
 
-/** 온우림 배송완료 사진(#1123, T-011). 온우림에 발주 전이면 빈 목록 */
-export function fetchDeliveryPhotos(brandId: number, orderId: number): Promise<DeliveryPhoto[]> {
-  return apiFetch<DeliveryPhoto[]>(`${base(brandId)}/${orderId}/delivery-photos`)
+/** 발주별 배송완료 사진, 최근 발주부터(#1193) */
+export function fetchDeliveryPhotoGroups(brandId: number, orderId: number): Promise<DeliveryPhotoGroup[]> {
+  return apiFetch<DeliveryPhotoGroup[]>(`${base(brandId)}/${orderId}/delivery-photo-groups`)
 }
 
 /** 온우림에서 수주거절된 주문을 다시 발주할 수 있는 수주사(#1072). 금액은 온우림 결제 금액(수수료 포함) */

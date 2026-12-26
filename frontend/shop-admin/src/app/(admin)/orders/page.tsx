@@ -591,13 +591,6 @@ function OrdersView() {
                             onDone={(next) => { setDetail(next); setReloadKey((k) => k + 1) }}
                           />
                         )}
-                        {brandId !== null && (detail.onurimStatus === 'ACCEPTED' || detail.onurimStatus === 'DELIVERED') && (
-                          <DeliveryPhotos
-                            brandId={brandId}
-                            orderId={detail.id}
-                            refreshKey={`${detail.onurimStatus ?? ''}-${detail.onurimCheckedAt ?? ''}`}
-                          />
-                        )}
                         <p className="mt-1 text-xs text-gray-400">
                           {detail.onurimCheckedAt ? `온우림 확인 ${dateTime(detail.onurimCheckedAt)}` : '온우림 진행 상태 확인 전'}
                         </p>
@@ -755,6 +748,14 @@ function OrdersView() {
                     />
                   )}
                 </div>
+
+                {brandId !== null && (
+                  <DeliveryPhotos
+                    brandId={brandId}
+                    orderId={detail.id}
+                    refreshKey={`${detail.version}-${detail.onurimStatus ?? ''}-${detail.onurimCheckedAt ?? ''}`}
+                  />
+                )}
 
                 {brandId !== null && <PrintHistory key={`print-${detail.id}-${detail.version}`} brandId={brandId} orderId={detail.id} />}
 

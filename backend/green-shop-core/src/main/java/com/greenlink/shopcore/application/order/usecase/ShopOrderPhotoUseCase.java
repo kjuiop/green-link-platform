@@ -10,4 +10,12 @@ public interface ShopOrderPhotoUseCase {
 
     /** 온우림에 발주된 적 없는 주문은 빈 목록. 온우림 실패는 ORDER_PHOTOS_UNAVAILABLE. */
     List<DeliveryPhoto> deliveryPhotos(ManagementActor actor, Long brandId, Long orderId);
+
+    /**
+     * 발주(온우림 참조번호)별 배송완료 사진, 최근 발주부터(#1193). 다시 발주한 주문은 이전 발주 사진도 따로 묶는다.
+     * current: 지금 연결된 발주(onurimOrderNumber 는 이것만 안다). 온우림 실패는 ORDER_PHOTOS_UNAVAILABLE.
+     */
+    List<PhotoGroup> deliveryPhotoGroups(ManagementActor actor, Long brandId, Long orderId);
+
+    record PhotoGroup(String ref, boolean current, String onurimOrderNumber, List<DeliveryPhoto> photos) {}
 }

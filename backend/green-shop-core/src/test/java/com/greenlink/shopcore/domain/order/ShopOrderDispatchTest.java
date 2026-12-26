@@ -243,4 +243,18 @@ class ShopOrderDispatchTest {
         ai.applyProgress(new OnurimProgress(OnurimProgress.CANCELLED, null, null, NOW, "가게"));
         assertThatThrownBy(() -> ai.changeStatus(ShopOrderStatusChange.CANCEL)).isInstanceOf(ShopBusinessException.class);
     }
+
+    @Test
+    void 온우림_참조번호는_최근_발주부터_주문번호까지() {
+        ShopOrder notYet = order(ShopOrderStatus.NOT_DISPATCHED, ShopCustomerOrderStatus.RECEIVED);
+        assertThat(notYet.onurimRefs()).isEmpty();
+
+        ShopOrder once = order(ShopOrderStatus.NOT_DISPATCHED, ShopCustomerOrderStatus.RECEIVED);
+        once.markDispatched(mapped(once), "S-20261211-AAA111", 500L, "DF-500", "가게", NOW);
+        assertThat(once.onurimRefs()).containsExactly("S-20261211-AAA111");
+
+        ShopOrder third = order(ShopOrderStatus.NOT_DISPATCHED, ShopCustomerOrderStatus.RECEIVED);
+        third.markDispatched(mapped(third), "S-20261211-AAA111-3", 502L, "DF-502", "가게", NOW);
+        assertThat(third.onurimRefs()).containsExactly("S-20261211-AAA111-3", "S-20261211-AAA111-2", "S-20261211-AAA111");
+    }
 }
