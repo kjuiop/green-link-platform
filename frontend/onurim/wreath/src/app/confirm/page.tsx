@@ -95,18 +95,21 @@ function ConfirmForm({ initial }: { initial: EventInfo }) {
           <RegionPicker sido={form.sido} sigungu={form.sigungu} onChange={(sido, sigungu) => update({ sido, sigungu })} />
         </Field>
 
-        <Field
-          label={form.kind === 'FUNERAL' ? '발인·조문 일시' : '행사 일시'}
-          attention={needsAttention('scheduledAt', form.scheduledAt)}
-          hint={isManual ? undefined : '화환이 늦지 않도록 일시를 꼭 확인해 주세요.'}
-        >
-          <input
-            type="datetime-local"
-            value={form.scheduledAt}
-            onChange={(e) => update({ scheduledAt: e.target.value })}
-            className={inputClass}
-          />
-        </Field>
+        {/* 근조는 발인·조문 일시를 묻지 않는다(주문서에서 가장 빠른 배송 시간으로 채운다) */}
+        {form.kind !== 'FUNERAL' && (
+          <Field
+            label="행사 일시"
+            attention={needsAttention('scheduledAt', form.scheduledAt)}
+            hint={isManual ? undefined : '화환이 늦지 않도록 일시를 꼭 확인해 주세요.'}
+          >
+            <input
+              type="datetime-local"
+              value={form.scheduledAt}
+              onChange={(e) => update({ scheduledAt: e.target.value })}
+              className={inputClass}
+            />
+          </Field>
+        )}
 
         <Field
           label={form.kind === 'FUNERAL' ? '상주 또는 고인 성함' : '신랑·신부 또는 주인공 성함'}

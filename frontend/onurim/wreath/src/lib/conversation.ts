@@ -24,6 +24,14 @@ export type ChatStep =
 export const SLOT_ORDER: SlotKey[] = ['venueName', 'region', 'address', 'scheduledAt', 'targetName', 'receiverName']
 export const SKIPPABLE_SLOTS: SlotKey[] = ['targetName']
 
+/**
+ * 행사 종류별로 묻는 항목. 근조는 발인·조문 일시를 묻지 않는다(빈소가 차려진 뒤 빨리 받는 경우가 많아
+ * 주문서에서 가장 빠른 배송 시간으로 채운다). 부고에서 읽은 일정은 버리지 않고 추천 요약·주문서 안내에 쓴다.
+ */
+export function slotsFor(kind: EventKind): SlotKey[] {
+  return kind === 'FUNERAL' ? SLOT_ORDER.filter((slot) => slot !== 'scheduledAt') : SLOT_ORDER
+}
+
 export function isFilled(slot: SlotKey, event: EventInfo): boolean {
   switch (slot) {
     case 'venueName':
@@ -42,7 +50,7 @@ export function isFilled(slot: SlotKey, event: EventInfo): boolean {
 }
 
 export function nextSlot(event: EventInfo, skipped: SlotKey[]): SlotKey | null {
-  return SLOT_ORDER.find((slot) => !isFilled(slot, event) && !skipped.includes(slot)) ?? null
+  return slotsFor(event.kind).find((slot) => !isFilled(slot, event) && !skipped.includes(slot)) ?? null
 }
 
 export function slotLabel(slot: SlotKey, kind: EventKind): string {
@@ -155,14 +163,17 @@ export interface ChatSeed {
 }
 
 export function initChat(event: EventInfo, sender: SenderInfo, loginAsked: boolean, noticeAcked: boolean): ChatSeed {
-  const filled = SLOT_ORDER.filter((slot) => isFilled(slot, event))
-  const hasHint = filled.length > 0 || event.scheduleCandidates.length > 0
+  const filled = slotsFor(event.kind).filter((slot) => isFilled(slot, event))
+  const hasHint = filled.length > 0 || (event.kind !== 'FUNERAL' && event.scheduleCandidates.length > 0)
 
   if (!hasHint && event.kindPreset) {
     const next = nextStep(event, [], sender, loginAsked, noticeAcked)
     return {
       messages: [
-        { role: 'ai', text: `${eventKindLabel(event.kind)} 화환을 보내실 곳과 일시를 여쭤볼게요.` },
+        {
+          role: 'ai',
+          text: `${eventKindLabel(event.kind)} 화환을 보내실 곳${event.kind === 'FUNERAL' ? '을' : '과 일시를'} 여쭤볼게요.`,
+        },
         { role: 'ai', text: next.text },
       ],
       step: next.step,
@@ -191,7 +202,7 @@ export function initChat(event: EventInfo, sender: SenderInfo, loginAsked: boole
   const next = nextStep(event, [], sender, loginAsked, noticeAcked)
   if (next.step.type === 'asking') {
     // 일정 후보가 있으면 일정은 '못 읽은' 게 아니라 고를 차례라 목록에서 뺀다
-    const missing = SLOT_ORDER.filter((slot) => !isFilled(slot, event))
+    const missing = slotsFor(event.kind).filter((slot) => !isFilled(slot, event))
       .filter((slot) => !(slot === 'scheduledAt' && event.scheduleCandidates.length > 0))
       .map((slot) => slotLabel(slot, event.kind))
     if (missing.length > 0) {
