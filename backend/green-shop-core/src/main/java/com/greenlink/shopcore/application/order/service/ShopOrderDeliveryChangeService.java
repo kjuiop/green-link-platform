@@ -55,8 +55,10 @@ public class ShopOrderDeliveryChangeService implements ShopOrderDeliveryChangeUs
         }
         ShopOrderDetails d = order.getDetails();
         try {
-            // 장소명은 비운다 — 배송지는 한 칸(#1192), 온우림 주문서도 주소 칸에 그대로
-            gateway.updateDelivery(order.getOnurimRef(), d.deliveryAddress(), d.deliveryAddressDetail(), "");
+            // 장소명은 비운다 — 배송지는 한 칸(#1192), 온우림 주문서도 주소 칸에 그대로.
+            // 샵어드민 계정 = 온우림 계정이라 담당자 번호를 넘기면 온우림 이력 작업자로 남는다(#1198)
+            gateway.updateDelivery(order.getOnurimRef(), d.deliveryAddress(), d.deliveryAddressDetail(), "",
+                actor.adminId());
         } catch (OnurimOrderException e) {
             throw translate(order, e);
         }

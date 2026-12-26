@@ -1,5 +1,7 @@
 package com.greenlink.core.application.order.service;
 
+import com.greenlink.core.application.orderhistory.OrderActorContext;
+
 import com.greenlink.core.application.common.dto.PageResult;
 import com.greenlink.core.application.order.dto.CreateOrderCommand;
 import com.greenlink.core.application.order.dto.DeliveryShareResult;
@@ -728,6 +730,8 @@ public class OrderService implements CreateOrderUseCase, GetOrderUseCase,
     }
 
     private Long resolveCurrentAdminId() {
+        OrderActorContext.Actor acting = OrderActorContext.current(); // 샵어드민 내부 API(#1198)
+        if (acting != null) return acting.adminId();
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated()) return null;
         try {

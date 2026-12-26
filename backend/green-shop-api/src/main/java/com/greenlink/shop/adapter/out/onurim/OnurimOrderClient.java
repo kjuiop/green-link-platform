@@ -172,14 +172,15 @@ public class OnurimOrderClient implements OnurimOrderGateway {
     }
 
     @Override
-    public void updateDelivery(String externalRef, String address, String addressDetail, String placeName) {
+    public void updateDelivery(String externalRef, String address, String addressDetail, String placeName,
+                               Long actorAdminId) {
         requireSecret();
         try {
             restClient.put()
                 .uri("/internal/shop/orders/{externalRef}/delivery", externalRef)
                 .header(SECRET_HEADER, secret)
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(new DeliveryBody(address, addressDetail, placeName))
+                .body(new DeliveryBody(address, addressDetail, placeName, actorAdminId))
                 .retrieve()
                 .toBodilessEntity();
         } catch (RestClientResponseException e) {
@@ -195,7 +196,7 @@ public class OnurimOrderClient implements OnurimOrderGateway {
         }
     }
 
-    record DeliveryBody(String address, String addressDetail, String placeName) {}
+    record DeliveryBody(String address, String addressDetail, String placeName, Long actorAdminId) {}
 
     record ReassignBody(Long vendorCompanyId, long expectedTotalAmount, String sido, String sigungu) {}
 

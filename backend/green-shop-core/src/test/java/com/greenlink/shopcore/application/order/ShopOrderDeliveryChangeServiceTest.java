@@ -94,7 +94,7 @@ class ShopOrderDeliveryChangeServiceTest {
         DeliveryChanged r = service.changeDelivery(PARTNER, 1L, 5L, " 서울 서초구 강남성모병원 장례식장 ", "3호실", 3L);
 
         verify(brandAccess).requireAccess(10L, ShopRole.PARTNER_ADMIN, 7L, 1L);
-        verify(gateway).updateDelivery("S-20261226-AAA111", "서울 서초구 강남성모병원 장례식장", "3호실", "");
+        verify(gateway).updateDelivery("S-20261226-AAA111", "서울 서초구 강남성모병원 장례식장", "3호실", "", 10L);
         assertThat(r.changes()).containsExactly("배송지", "빈소·호실");
         assertThat(r.vendorAccepted()).isFalse();
         ArgumentCaptor<ShopOrder> saved = ArgumentCaptor.forClass(ShopOrder.class);
@@ -134,7 +134,7 @@ class ShopOrderDeliveryChangeServiceTest {
     void 바뀐_것이_없으면_온우림을_부르지_않는다() {
         DeliveryChanged r = service.changeDelivery(PARTNER, 1L, 5L, "삼성병원 서울 강남구 테헤란로 1", null, 3L);
         assertThat(r.changes()).isEmpty();
-        verify(gateway, never()).updateDelivery(any(), any(), any(), any());
+        verify(gateway, never()).updateDelivery(any(), any(), any(), any(), any());
         verify(orderRepository, never()).save(any());
     }
 
@@ -146,13 +146,13 @@ class ShopOrderDeliveryChangeServiceTest {
         progress = OnurimProgress.CANCELLED;
         assertCode(() -> service.changeDelivery(PARTNER, 1L, 5L, "서울 서초구", null, 3L),
             ShopErrorCode.ORDER_DELIVERY_NOT_EDITABLE);
-        verify(gateway, never()).updateDelivery(any(), any(), any(), any());
+        verify(gateway, never()).updateDelivery(any(), any(), any(), any(), any());
     }
 
     @Test
     void 온우림이_배송완료로_거절하면_주문은_그대로() {
         willThrow(new OnurimOrderException(false, "SHOPSVC_009", "배송완료"))
-            .given(gateway).updateDelivery(any(), any(), any(), any());
+            .given(gateway).updateDelivery(any(), any(), any(), any(), any());
         assertCode(() -> service.changeDelivery(PARTNER, 1L, 5L, "서울 서초구", null, 3L),
             ShopErrorCode.ORDER_DELIVERY_NOT_EDITABLE);
         verify(orderRepository, never()).save(any());
@@ -161,7 +161,7 @@ class ShopOrderDeliveryChangeServiceTest {
     @Test
     void 온우림_연결_실패는_실패_안내_주문은_그대로() {
         willThrow(new OnurimOrderException(true, null, "IOException"))
-            .given(gateway).updateDelivery(any(), any(), any(), any());
+            .given(gateway).updateDelivery(any(), any(), any(), any(), any());
         assertCode(() -> service.changeDelivery(PARTNER, 1L, 5L, "서울 서초구", null, 3L),
             ShopErrorCode.ORDER_DELIVERY_FAILED);
         verify(orderRepository, never()).save(any());
@@ -175,7 +175,7 @@ class ShopOrderDeliveryChangeServiceTest {
             ShopErrorCode.ORDER_DELIVERY_INVALID);
         assertCode(() -> service.changeDelivery(PARTNER, 1L, 5L, "가".repeat(201), null, 3L),
             ShopErrorCode.ORDER_DELIVERY_INVALID);
-        verify(gateway, never()).updateDelivery(any(), any(), any(), any());
+        verify(gateway, never()).updateDelivery(any(), any(), any(), any(), any());
     }
 
     @Test

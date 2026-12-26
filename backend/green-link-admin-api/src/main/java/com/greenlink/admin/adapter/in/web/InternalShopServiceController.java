@@ -142,7 +142,8 @@ public class InternalShopServiceController {
                                           @PathVariable String externalRef,
                                           @RequestBody @Valid ShopUpdateDeliveryRequest req) {
         secretVerifier.require(secret);
-        return deliveryUseCase.updateDelivery(externalRef, req.address(), req.addressDetail(), req.placeName());
+        return deliveryUseCase.updateDelivery(externalRef, req.address(), req.addressDetail(), req.placeName(),
+            req.actorAdminId());
     }
 
     /** shop 고객 휴대폰 인증 문자 발송(정해진 문구만). */
