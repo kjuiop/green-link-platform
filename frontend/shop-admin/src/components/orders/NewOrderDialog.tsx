@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ProductPhoto } from '@/components/products/ProductPhoto'
 import { SigunguCombobox } from '@/components/orders/SigunguCombobox'
+import { RibbonPhraseChips } from '@/components/orders/RibbonPhraseChips'
 import { SIDO, sigunguOptions } from '@/data/regions'
 import { ApiError } from '@/lib/api/client'
 import { fetchIntakeCustomerContext, fetchOrder, receiveOrder, reviseOrder, searchIntakeCustomers, searchIntakeOwnProducts, searchIntakeProducts } from '@/lib/api/orderApi'
@@ -1091,19 +1092,18 @@ export function NewOrderDialog({
               </Section>
 
               <Section title="리본·카드">
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <FieldLabel label="경조문구(리본 오른쪽)">
-                    <Input
-                      aria-label="경조문구"
-                      placeholder={eventKind === 'FUNERAL' ? '삼가 고인의 명복을 빕니다' : eventKind === 'WEDDING' ? '祝 結婚' : ''}
-                      value={ribbonRight}
-                      onChange={(e) => setRibbonRight(e.target.value)}
-                    />
-                  </FieldLabel>
-                  <FieldLabel label="보내는 이(리본 왼쪽)">
-                    <Input aria-label="보내는 이" value={ribbonLeft} onChange={(e) => setRibbonLeft(e.target.value)} />
-                  </FieldLabel>
-                </div>
+                <FieldLabel label="경조문구(리본 오른쪽)">
+                  <Input
+                    aria-label="경조문구"
+                    placeholder={eventKind === 'FUNERAL' ? '삼가 고인의 명복을 빕니다' : eventKind === 'WEDDING' ? '祝 結婚' : ''}
+                    value={ribbonRight}
+                    onChange={(e) => setRibbonRight(e.target.value)}
+                  />
+                </FieldLabel>
+                <RibbonPhraseChips value={ribbonRight} onPick={setRibbonRight} />
+                <FieldLabel label="보내는 이(리본 왼쪽)">
+                  <Input aria-label="보내는 이" value={ribbonLeft} onChange={(e) => setRibbonLeft(e.target.value)} />
+                </FieldLabel>
                 <FieldLabel label="카드 문구">
                   <textarea aria-label="카드 문구" rows={2} className={TEXTAREA_CLASS} value={cardMessage} onChange={(e) => setCardMessage(e.target.value)} />
                 </FieldLabel>
