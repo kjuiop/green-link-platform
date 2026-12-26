@@ -136,7 +136,7 @@ class ShopPointServiceTest {
 
         assertThatThrownBy(() -> service.adjust(ACTOR, 2L, 30L, 500, "지급"))
             .extracting("errorCode").isEqualTo(ShopErrorCode.BRAND_ACCESS_DENIED);
-        verify(ledger, never()).adjust(any(), anyLong(), anyString(), any(), any(), any());
+        verify(ledger, never()).adjust(any(), anyLong(), anyString(), any(), any(), any(), any());
     }
 
     @Test
@@ -145,7 +145,7 @@ class ShopPointServiceTest {
 
         service.adjust(ACTOR, 1L, 30L, 500, "배송 지연 보상");
 
-        verify(ledger).adjust(member, 500, "배송 지연 보상", 6L, null, NOW);
+        verify(ledger).adjust(member, 500, "배송 지연 보상", 6L, null, 7L, NOW);
     }
 
     @Test

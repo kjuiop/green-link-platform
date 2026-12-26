@@ -22,7 +22,7 @@ function errorMessage(e: unknown, fallback: string): string {
 type Direction = 'GIVE' | 'TAKE'
 
 /**
- * 고객 상세 안의 포인트 — 잔액·누적 합계·내역, 회원이면 지급·차감(사유 필수).
+ * 고객 상세 안의 포인트 — 잔액·누적 합계·내역, 지급·차감(사유 필수, 모든 고객·관리자 역할, 감사 로그 기록 #1211).
  * 직원 접수 주문은 고객·상품 적립률로 전액 입금 때 적립(#1207), AI flower 주문은 배송 완료 때 5%.
  */
 export function CustomerPoints({ brandId, customerId, member }: { brandId: number; customerId: number; member: boolean }) {
@@ -97,8 +97,7 @@ export function CustomerPoints({ brandId, customerId, member }: { brandId: numbe
             </dl>
           )}
 
-          {member ? (
-            <div className="space-y-2 rounded-md border border-gray-100 p-3">
+          <div className="space-y-2 rounded-md border border-gray-100 p-3">
               <div className="flex gap-2">
                 <select
                   aria-label="지급·차감"
@@ -118,7 +117,7 @@ export function CustomerPoints({ brandId, customerId, member }: { brandId: numbe
                 />
               </div>
               <Input
-                placeholder="사유 (필수, 고객 화면에도 보여요) 예) 배송 지연 보상"
+                placeholder={member ? '사유 (필수, 고객 화면에도 보여요) 예) 배송 지연 보상' : '사유 (필수) 예) 배송 지연 보상'}
                 value={reason}
                 maxLength={POINT_REASON_MAX}
                 onChange={(e) => setReason(e.target.value)}
@@ -127,12 +126,8 @@ export function CustomerPoints({ brandId, customerId, member }: { brandId: numbe
               <Button size="sm" disabled={!canSubmit} onClick={submit}>
                 {saving ? '처리 중…' : direction === 'GIVE' ? '지급하기' : '차감하기'}
               </Button>
+              <p className="text-xs text-gray-400">지급·차감은 처리자·사유와 함께 감사 로그에 남아요.</p>
             </div>
-          ) : (
-            <p className="text-xs text-gray-400">
-              직원 접수 주문은 기본 적립률로 적립돼요. 관리자 지급·차감은 회원만 할 수 있어요.
-            </p>
-          )}
 
           {data.items.length === 0 ? (
             <p className="text-sm text-gray-400">포인트 내역이 없습니다.</p>

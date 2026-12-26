@@ -80,7 +80,8 @@ public class ShopPointService implements CustomerPointUseCase, ShopPointManageme
     @Override
     public PointSummary adjust(ManagementActor actor, Long brandId, Long customerId, long amount, String reason) {
         ShopCustomer customer = find(actor, brandId, customerId);
-        ledger.adjust(customer, amount, reason, actor.adminId(), adminName(actor.adminId()), LocalDateTime.now(clock));
+        ledger.adjust(customer, amount, reason, actor.adminId(), adminName(actor.adminId()), actor.companyId(),
+            LocalDateTime.now(clock));
         return adminSummary(customer);
     }
 

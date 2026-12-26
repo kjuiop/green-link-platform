@@ -1,5 +1,8 @@
 package com.greenlink.shopcore.application.point.service;
 
+import com.greenlink.shopcore.application.audit.dto.AuditEntry;
+import com.greenlink.shopcore.application.audit.service.AuditRecorder;
+import com.greenlink.shopcore.domain.audit.model.AuditAction;
 import com.greenlink.shopcore.domain.customer.model.ShopCustomer;
 import com.greenlink.shopcore.domain.customer.port.ShopCustomerRepository;
 import com.greenlink.shopcore.domain.order.model.ShopOrder;
@@ -29,9 +32,13 @@ public class ShopPointLedger {
     private final ShopPointRepository pointRepository;
     private final ShopCustomerRepository customerRepository;
 
-    public ShopPointLedger(ShopPointRepository pointRepository, ShopCustomerRepository customerRepository) {
+    private final AuditRecorder audit;
+
+    public ShopPointLedger(ShopPointRepository pointRepository, ShopCustomerRepository customerRepository,
+                           AuditRecorder audit) {
         this.pointRepository = pointRepository;
         this.customerRepository = customerRepository;
+        this.audit = audit;
     }
 
     /**
@@ -77,23 +84,27 @@ public class ShopPointLedger {
         throw new IllegalStateException("포인트 소멸 재시도 초과 customerId=" + customer.getId());
     }
 
-    /** 관리자 지급(+)·차감(−). 회원만, 사유 1~200자, 차감은 잔액 안에서. */
+    /**
+     * 관리자 지급(+)·차감(−). 회원·비회원(직원 등록 고객) 모두, 브랜드 접근 권한이 있는 관리자 전 역할(#1211).
+     * 사유 1~200자, 차감은 잔액 안에서, 감사 로그(고객 정보 수정)에 금액·사유를 남긴다.
+     */
     @Transactional
     public PointTransaction adjust(ShopCustomer customer, long delta, String reason, Long adminId, String adminName,
-                                   LocalDateTime now) {
+                                   Long companyId, LocalDateTime now) {
         String trimmed = reason == null ? "" : reason.strip();
         if (delta == 0 || trimmed.isEmpty() || trimmed.length() > REASON_MAX) {
             throw new ShopBusinessException(ShopErrorCode.POINT_ADJUST_INVALID);
-        }
-        if (!customer.isMember()) {
-            throw new ShopBusinessException(ShopErrorCode.POINT_MEMBER_ONLY);
         }
         long balance = delta > 0
             ? pointRepository.increase(customer.getId(), delta)
             : pointRepository.decrease(customer.getId(), -delta)
                 .orElseThrow(() -> new ShopBusinessException(ShopErrorCode.POINT_INSUFFICIENT));
-        return pointRepository.append(PointTransaction.adjust(customer.getBrandId(), customer.getId(), delta, balance,
-            trimmed, adminId, adminName, now));
+        PointTransaction saved = pointRepository.append(PointTransaction.adjust(customer.getBrandId(), customer.getId(),
+            delta, balance, trimmed, adminId, adminName, now));
+        audit.record(AuditEntry.of(AuditAction.CUSTOMER_UPDATE, companyId, customer.getBrandId(), "CUSTOMER",
+            customer.getId(), "포인트 " + (delta > 0 ? "지급 " : "차감 ") + Math.abs(delta) + "P (잔액 " + balance + "P) · "
+                + trimmed));
+        return saved;
     }
 
     /** 휴대폰 번호 변경으로 비회원 기록을 회원에 합칠 때: 거래 내역과 잔액을 옮긴다(비회원은 보통 0). */
