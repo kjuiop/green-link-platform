@@ -10,7 +10,13 @@ const p = (n: number) => `${n.toLocaleString('ko-KR')}P`
  * 주문 포인트(#1207) — 예상 적립(줄별 적용률)과 실제 적립 순합계.
  * 전액 입금되면 적립, 취소·입금 해제면 환수, 금액이 바뀌면 차액 조정된다(서버가 자동으로).
  */
-export function OrderPointSection({ brandId, orderId, version }: { brandId: number; orderId: number; version: number }) {
+export function OrderPointSection({ brandId, orderId, version, cancelled }: {
+  brandId: number
+  orderId: number
+  version: number
+  /** 취소된 주문은 예상 적립 대신 '취소' 로 */
+  cancelled: boolean
+}) {
   const [data, setData] = useState<OrderPoints | null>(null)
   const [error, setError] = useState('')
   const [tick, setTick] = useState(0)
@@ -49,7 +55,12 @@ export function OrderPointSection({ brandId, orderId, version }: { brandId: numb
       </div>
       <div className="mt-1 flex flex-wrap items-baseline gap-x-3 text-xs text-gray-600">
         <span>
-          예상 적립 <b className="text-sm text-gray-900">{p(data.plan.expectedPoints)}</b>
+          예상 적립{' '}
+          {cancelled ? (
+            <b className="text-sm text-gray-400">0P (주문 취소)</b>
+          ) : (
+            <b className="text-sm text-gray-900">{p(data.plan.expectedPoints)}</b>
+          )}
         </span>
         <span>
           적립됨 <b className={`text-sm ${data.earned > 0 ? 'text-green-700' : 'text-gray-900'}`}>{p(data.earned)}</b>
