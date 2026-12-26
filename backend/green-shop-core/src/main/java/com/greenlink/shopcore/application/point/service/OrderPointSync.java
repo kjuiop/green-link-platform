@@ -149,7 +149,7 @@ public class OrderPointSync {
             reason = order.getOrderStatus() == ShopCustomerOrderStatus.CANCELLED ? "주문 취소" : "입금 취소·해제";
         } else {
             type = PointTransactionType.ORDER_EARN_ADJUST;
-            reason = allocated >= sale ? "주문 금액 변경" : "입금 일부 해제·미수";
+            reason = allocated >= sale ? "전액 입금 기준 차액(금액 변경·재입금)" : "입금 일부 해제·미수";
         }
         write(order, customerId, delta, type, ++seq, reason, now);
     }
