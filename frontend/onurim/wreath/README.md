@@ -10,8 +10,22 @@
 |---|---|
 | `API_URL` | shop-api 주소 (기본 `http://localhost:8082`). 브라우저는 같은 오리진 `/api/shop/...`만 부르고 `src/app/api/[...proxy]/route.ts`가 넘긴다. 허용 목록(`ALLOWED_ROUTES`)에 있는 경로만 통과하므로 새 API를 쓰면 거기에 추가한다 |
 | `SHOP_PROXY_SECRET` | shop-api `shop.proxy.secret`과 같은 값. 실제 사용자 IP를 읽기 한도에 쓰게 한다. 비면 모든 사용자가 서버 IP 하나의 한도(시간당 60회)를 나눠 쓴다 |
+| `SITE_ENV` | `production`/`development`. 비면 Vercel 빌드 브랜치로 정한다(`develop` → development, 그 외 → production) |
+| `SITE_URL` | canonical·sitemap·OG 절대 주소. 비면 운영 `https://ai-flower.onurim.com`, dev `https://dev-ai-flower.onurim.com` |
 
 읽기는 shop 브랜드 `ai-flower`(`src/lib/brand.ts`)의 회사에 AI 키가 설정되어 있어야 문구를 읽는다. 지원 사이트의 링크는 키 없이도 읽힌다.
+
+## 검색 노출 (`src/lib/site.ts`)
+
+- 루트는 기본 `noindex`. 색인할 페이지만 `pageMetadata(path, title, description)` 로 연다(title·description·canonical·OG). 새 화면은 자동으로 검색 제외
+- 색인 페이지 목록 `INDEXABLE_PAGES` 가 sitemap 이 된다. 페이지를 열 때 둘 다 맞춘다
+- dev 는 `robots.txt` 전체 차단 + 모든 페이지 noindex, sitemap 은 비어 있다
+- 지역×행사 페이지: `/seoul`(구 목록), `/seoul/{구}/geunjo`·`/chukha` (`src/lib/seo/regionPages.ts` 표, 1단계 서울 25개 구).
+  서버가 shop-api `vendors` 를 바로 읽어(`src/lib/server/catalog.ts`) 실제 상품·최저가를 보여 주고 1시간마다 다시 만든다(ISR).
+  상품이 없는 지역은 noindex·sitemap 제외. [꽃집 보기]는 `/region?kind=&sido=&sigungu=` 로 미리 채워 연다.
+  구조화 데이터: BreadcrumbList·FAQPage·ItemList(Product+Offer). FAQ 는 화면에 보이는 내용과 같아야 한다. 근거 없는 약속(당일배송·마감 시각)은 쓰지 않는다
+- OG 이미지 `src/app/opengraph-image.tsx`(1200×630). 기본 글꼴에 한글이 없어 로고·영문 이름만 그린다
+- 구조화 데이터: 루트 레이아웃의 Organization·WebSite(JSON-LD). 사업자 명의·연락처는 결정 전이라 넣지 않았다
 
 ## 실행
 
@@ -33,7 +47,8 @@ npm run lint && npx tsc --noEmit && npm run build
 ```
 
 대화 흐름: 읽은 값마다 원문(근거)을 보여 주고, 못 읽은 항목(장소 → 지역 → 일시 → 성함 순)만 질문한다.
-일정 후보가 둘 이상이면 확정하지 않고 고르게 하며, 마지막에 요약 카드에서 항목별로 수정한 뒤 꽃집으로 넘어간다.
+**근조는 발인·조문 일시를 묻지 않는다**(`slotsFor`). 주문서 배송 일시를 가장 빠른 시간(지금+3시간, 10분 올림)으로 채우고, 부고에서 읽은 일정은 안내 문구에만 쓴다.
+일정 후보가 둘 이상이면 확정하지 않고 고르게 하며(버튼 `발인 12/30(수) 08:00`, 후보가 하나뿐이면 shop-api 가 읽은 일정으로 채운다), 마지막에 요약 카드에서 항목별로 수정한 뒤 꽃집으로 넘어간다.
 질문 순서는 `src/lib/conversation.ts`의 규칙이 정하고, 서버(나중에 LLM)는 읽기와 문장 답변 해석만 맡는다.
 
 ## 읽기 (`readEvent` → shop-api `POST /api/shop/brands/ai-flower/ai/read-event`)
@@ -131,6 +146,7 @@ npm run lint && npx tsc --noEmit && npm run build
   `src/lib/regionTable.ts`(전국 표, 온우림 지역 목록과 같음)에서 모두 채운다. 세종은 시군구 `세종시` 하나
 - `GET /api/shop/brands/{slug}/vendors?sido=&sigungu=`: 그 지역 꽃집과 노출 상품. 화환 종류(근조·축하·쌀화환·꽃)만 쓴다
 - 꽃집·상품은 온우림 상품을 shop 이 10분마다 동기화한 것이고, **shop-admin 에서 판매가를 정하고 노출한 상품만** 나온다
+- 추천할 곳이 없으면 "골라봤어요" 없이 이유부터: 이 종류 상품이 지역에 없으면 같은 지역의 다른 종류 꽃집 수와 지역 바꾸기를 안내(`emptyText`)
 - 꽃집 배송 기록(정시율·수락 시간·정확도·최소 주문 시간)·배송 사진·전화번호는 아직 없다. 없으면 배지·사진·촉박 경고를 숨기고,
   추천은 가격·종류·예산으로만 한다(정시 배송 등을 요청하면 "아직 기록이 없어 가격 기준으로 골랐어요")
 

@@ -101,7 +101,7 @@ class ShopSecurityRulesTest {
     @Import({SecurityConfig.class, ShopJwtProvider.class, GlobalExceptionHandler.class,
         ShopAuthController.class, ShopSignupController.class, ShopPasswordSetupController.class, ClientIpResolver.class, AccessRequestController.class, MemberController.class, BrandController.class, MenuController.class, OnurimApplicationController.class,
         MenuManagementController.class, CompanyOverviewController.class,
-        BrandSaleSettingController.class, ShopCustomerProductController.class, ShopCustomerOrderController.class, ShopAdminOrderController.class, ShopAdminDashboardController.class, ShopAdminLedgerController.class, ShopAdminDepositController.class, ShopAdminInvoiceController.class, InvoiceExcelWriter.class, BrandBusinessInfoController.class, ShopAdminOrderPhotoController.class, ShopAdminPrintController.class, ShopAdminOrderDocumentController.class,
+        BrandSaleSettingController.class, ShopCustomerProductController.class, ShopCustomerOrderController.class, ShopAdminOrderController.class, ShopAdminDashboardController.class, ShopAdminLedgerController.class, ShopAdminDepositController.class, ShopAdminInvoiceController.class, InvoiceExcelWriter.class, BrandBusinessInfoController.class, ShopAdminOrderPhotoController.class, ShopAdminPrintController.class, ShopAdminOrderDocumentController.class, ShopAdminOrderEvidenceController.class, ShopAdminStatementController.class, ShopAdminOrderPointController.class,
         ShopCustomerAiController.class, ShopAdminAiSettingController.class, ShopConversationLogController.class,
         ShopCustomerPlaceController.class, ShopAdminSiteSettingController.class, ShopCustomerVendorController.class,
         ShopAdminCustomerController.class, ShopAdminCustomerContactController.class, ShopCustomerSenderController.class,
@@ -203,6 +203,18 @@ class ShopSecurityRulesTest {
         @Bean com.greenlink.shopcore.application.order.usecase.ShopOrderDispatchUseCase shopOrderDispatchUseCase() {
             return mock(com.greenlink.shopcore.application.order.usecase.ShopOrderDispatchUseCase.class);
         }
+        @Bean com.greenlink.shopcore.application.order.usecase.ShopOrderDeliveryChangeUseCase shopOrderDeliveryChangeUseCase() {
+            return mock(com.greenlink.shopcore.application.order.usecase.ShopOrderDeliveryChangeUseCase.class);
+        }
+        @Bean com.greenlink.shopcore.application.evidence.usecase.ShopOrderEvidenceUseCase shopOrderEvidenceUseCase() {
+            return mock(com.greenlink.shopcore.application.evidence.usecase.ShopOrderEvidenceUseCase.class);
+        }
+        @Bean com.greenlink.shopcore.application.point.usecase.ShopPointRateUseCase shopPointRateUseCase() {
+            return mock(com.greenlink.shopcore.application.point.usecase.ShopPointRateUseCase.class);
+        }
+        @Bean com.greenlink.shopcore.application.statement.usecase.ShopStatementUseCase shopStatementUseCase() {
+            return mock(com.greenlink.shopcore.application.statement.usecase.ShopStatementUseCase.class);
+        }
         @Bean com.greenlink.shopcore.application.order.usecase.ShopOrderStatusChangeUseCase shopOrderStatusChangeUseCase() {
             return mock(com.greenlink.shopcore.application.order.usecase.ShopOrderStatusChangeUseCase.class);
         }
@@ -299,6 +311,10 @@ class ShopSecurityRulesTest {
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderStatusChangeUseCase statusChangeUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderReviseUseCase reviseUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderDispatchUseCase dispatchUseCase;
+    @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderDeliveryChangeUseCase deliveryChangeUseCase;
+    @Autowired com.greenlink.shopcore.application.evidence.usecase.ShopOrderEvidenceUseCase evidenceUseCase;
+    @Autowired com.greenlink.shopcore.application.statement.usecase.ShopStatementUseCase statementUseCase;
+    @Autowired com.greenlink.shopcore.application.point.usecase.ShopPointRateUseCase pointRateUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderIntakeLookupUseCase intakeLookupUseCase;
     @Autowired com.greenlink.shopcore.application.ownproduct.usecase.OwnProductManagementUseCase ownProductUseCase;
 
@@ -987,7 +1003,19 @@ class ShopSecurityRulesTest {
             .andExpect(jsonPath("$.items[0].orderNo").value("S-20261202-ABC234"))
             .andExpect(jsonPath("$.items[0].itemSummary").value("근조화환"))
             .andExpect(jsonPath("$.items[0].vendorName").value("가게A"))
-            .andExpect(jsonPath("$.items[0].ordererPhone").doesNotExist());
+            .andExpect(jsonPath("$.items[0].ordererPhone").doesNotExist())
+            .andExpect(jsonPath("$.items[0].evidenceStatus").value("PENDING"));
+
+        // 증빙 미처리만(#1200)도 함께 넘기고, 처리한 주문은 그 상태로
+        var pendingOnly = new com.greenlink.shopcore.application.order.dto.OrderListQuery(null, null, null, null, null,
+            null, null, false, true);
+        when(orderManagementUseCase.list(any(), eq(1L), eq(pendingOnly), eq(0), eq(20)))
+            .thenReturn(new com.greenlink.shopcore.application.order.dto.OrderListResult(page, 130000, 0));
+        when(evidenceUseCase.statuses(eq(1L), any())).thenReturn(java.util.Collections.singletonMap(order().getId(), // 이 테스트 주문은 id 가 없다
+            com.greenlink.shopcore.domain.evidence.model.EvidenceStatus.NOT_REQUIRED));
+        mvc.perform(get("/api/brands/1/orders?evidencePendingOnly=true").header("Authorization", partnerAdmin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].evidenceStatus").value("NOT_REQUIRED"));
     }
 
     @Test
@@ -1320,6 +1348,91 @@ class ShopSecurityRulesTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.orderNo").value("S-20261202-ABC234"));
         verify(orderManagementUseCase).get(any(), eq(1L), eq(5L));
+    }
+
+    @Test
+    void 월말_거래명세표는_인증이_필요하고_주문이_없으면_400_발행하면_목록을_준다() throws Exception {
+        var st = com.greenlink.shopcore.domain.statement.model.ShopStatement.restore(9L, 1L, 3L,
+            java.time.YearMonth.of(2026, 12), "ST-202612-0001", 2, 150000,
+            com.greenlink.shopcore.domain.statement.model.StatementStatus.ISSUED, null, null,
+            java.time.LocalDateTime.of(2026, 12, 31, 18, 0), 5L, "김대표", null, null, null, null, null);
+        var view = new com.greenlink.shopcore.application.statement.dto.StatementListView(
+            List.of(new com.greenlink.shopcore.application.statement.dto.StatementListView.Statement(st,
+                List.of(new com.greenlink.shopcore.application.statement.dto.StatementListView.Line(5L, "S-5", 100000, 120000, false)),
+                true)),
+            java.util.Map.of(5L, "ST-202612-0001"), true);
+        when(statementUseCase.issue(any(), eq(1L), eq(3L), eq(java.time.YearMonth.of(2026, 12)), eq(List.of(5L, 6L)),
+            eq(null), eq(null))).thenReturn(view);
+        String body = "{\"month\":\"2026-12\",\"orderIds\":[5,6]}";
+
+        mvc.perform(get("/api/brands/1/deposits/customers/3/statements?month=2026-12")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/brands/1/deposits/customers/3/statements").contentType(MediaType.APPLICATION_JSON)
+            .content(body)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/brands/1/deposits/customers/3/statements").header("Authorization", limited())
+            .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
+        mvc.perform(post("/api/brands/1/deposits/customers/3/statements").header("Authorization", partnerAdmin())
+            .contentType(MediaType.APPLICATION_JSON).content("{\"month\":\"2026-12\",\"orderIds\":[]}"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/brands/1/deposits/customers/3/statements").header("Authorization", partnerAdmin())
+            .contentType(MediaType.APPLICATION_JSON).content("{\"month\":\"2026-13\",\"orderIds\":[5]}"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/brands/1/deposits/customers/3/statements").header("Authorization", partnerAdmin())
+                .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.statements[0].statementNo").value("ST-202612-0001"))
+            .andExpect(jsonPath("$.statements[0].changed").value(true))
+            .andExpect(jsonPath("$.statements[0].lines[0].currentSale").value(120000))
+            .andExpect(jsonPath("$.lockedOrders.5").value("ST-202612-0001"))
+            .andExpect(jsonPath("$.canVoid").value(true));
+        mvc.perform(post("/api/brands/1/deposits/statements/9/void").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"reason\":\"x\"}")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 증빙처리는_인증이_필요하고_종류가_없으면_400_처리하면_상태를_준다() throws Exception {
+        mvc.perform(get("/api/brands/1/orders/5/evidence")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/brands/1/orders/5/evidence/issue").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"type\":\"TAX_INVOICE\"}")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/brands/1/orders/5/evidence/issue").header("Authorization", brandAdmin())
+            .contentType(MediaType.APPLICATION_JSON).content("{\"externalNo\":\"1\"}")).andExpect(status().isBadRequest());
+        verify(evidenceUseCase, org.mockito.Mockito.never()).get(any(), any(), any());
+        verify(evidenceUseCase, org.mockito.Mockito.never()).markIssued(any(), any(), any(), any(), any(), any());
+
+        var evidence = com.greenlink.shopcore.domain.evidence.model.OrderEvidence.restore(1L, 0L, 1L, 5L,
+            com.greenlink.shopcore.domain.evidence.model.EvidenceStatus.ISSUED, 10L, "김담당",
+            java.time.LocalDateTime.of(2026, 12, 26, 15, 0), null);
+        when(evidenceUseCase.markIssued(any(), eq(1L), eq(5L),
+                eq(com.greenlink.shopcore.domain.evidence.model.EvidenceType.TAX_INVOICE), eq("2026-001"), eq(null)))
+            .thenReturn(new com.greenlink.shopcore.application.evidence.usecase.ShopOrderEvidenceUseCase.EvidenceView(
+                evidence, List.of(), false, false, null));
+        mvc.perform(post("/api/brands/1/orders/5/evidence/issue").header("Authorization", brandAdmin())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"type\":\"TAX_INVOICE\",\"externalNo\":\"2026-001\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("ISSUED"))
+            .andExpect(jsonPath("$.changedByName").value("김담당"))
+            .andExpect(jsonPath("$.canRevert").value(false));
+    }
+
+    @Test
+    void 배송지_수정은_인증이_필요하고_배송지가_비면_400_결과에_꽃집_수락_여부를_준다() throws Exception {
+        String body = "{\"deliveryPlace\":\"서울 서초구 강남성모병원\",\"addressDetail\":\"3호실\",\"version\":3}";
+        mvc.perform(put("/api/brands/1/orders/5/delivery").contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(put("/api/brands/1/orders/5/delivery").header("Authorization", brandAdmin())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"deliveryPlace\":\" \",\"version\":3}"))
+            .andExpect(status().isBadRequest());
+        verifyNoInteractions(deliveryChangeUseCase);
+
+        when(deliveryChangeUseCase.changeDelivery(any(), eq(1L), eq(5L), eq("서울 서초구 강남성모병원"), eq("3호실"), eq(3L)))
+            .thenReturn(new com.greenlink.shopcore.application.order.usecase.ShopOrderDeliveryChangeUseCase.DeliveryChanged(
+                order(), List.of("배송지"), true));
+        when(orderManagementUseCase.get(any(), eq(1L), eq(5L))).thenReturn(order());
+        mvc.perform(put("/api/brands/1/orders/5/delivery").header("Authorization", brandAdmin())
+                .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.order.orderNo").value("S-20261202-ABC234"))
+            .andExpect(jsonPath("$.changes[0]").value("배송지"))
+            .andExpect(jsonPath("$.vendorAccepted").value(true));
     }
 
     @Test
@@ -2577,5 +2690,56 @@ class ShopSecurityRulesTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.payments[0].method").value("TRANSFER"))
             .andExpect(jsonPath("$.paidTotal").value(50000));
+    }
+
+    @Test
+    void 적립률_API는_인증이_필요하고_설정값과_예상_포인트를_돌려준다() throws Exception {
+        mvc.perform(put("/api/brands/1/customers/3/point-rate").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"rate\":3}")).andExpect(status().isUnauthorized());
+        mvc.perform(put("/api/brands/1/products/4/point-policy").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"policy\":\"EXCLUDED\"}")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/brands/1/orders/5/points")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/brands/1/orders/points-preview").contentType(MediaType.APPLICATION_JSON)
+            .content("{}")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/brands/1/orders/5/points").header("Authorization", limited()))
+            .andExpect(status().isForbidden());
+
+        mvc.perform(put("/api/brands/1/customers/point-default-rate").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"rate\":1}")).andExpect(status().isUnauthorized());
+        when(pointRateUseCase.brandRate(any(), eq(1L))).thenReturn(100);
+        mvc.perform(put("/api/brands/1/customers/point-default-rate").header("Authorization", brandAdmin())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"rate\":1}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.rate").value(1));
+        verify(pointRateUseCase).setBrandRate(any(), eq(1L), eq(new java.math.BigDecimal("1")));
+
+        when(pointRateUseCase.customerRates(eq(1L), any())).thenReturn(java.util.Map.of(3L, 350));
+        mvc.perform(put("/api/brands/1/customers/3/point-rate").header("Authorization", brandAdmin())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"rate\":3.5}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.rate").value(3.5));
+        verify(pointRateUseCase).setCustomerRate(any(), eq(1L), eq(3L), eq(new java.math.BigDecimal("3.5")));
+
+        when(pointRateUseCase.setProductPolicy(any(), eq(1L), eq(4L),
+            eq(com.greenlink.shopcore.domain.point.model.ProductPointPolicy.PRODUCT_RATE), any()))
+            .thenReturn(com.greenlink.shopcore.domain.point.model.ProductPointSetting.of(4L,
+                com.greenlink.shopcore.domain.point.model.ProductPointPolicy.PRODUCT_RATE, 1000));
+        mvc.perform(put("/api/brands/1/products/4/point-policy").header("Authorization", brandAdmin())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"policy\":\"PRODUCT_RATE\",\"rate\":10}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.pointPolicy").value("PRODUCT_RATE"))
+            .andExpect(jsonPath("$.pointRate").value(10));
+
+        var plan = new com.greenlink.shopcore.domain.point.model.OrderPointPlan(null, 1L, 3L,
+            List.of(new com.greenlink.shopcore.domain.point.model.OrderPointPlan.Line("own:4", "장미", 50000, 50000, 1000,
+                com.greenlink.shopcore.domain.point.model.PointRateSource.PRODUCT, 5000)), 5000, "sig");
+        when(pointRateUseCase.preview(any(), eq(1L), eq(3L), any(), eq(0L), eq(null))).thenReturn(plan);
+        mvc.perform(post("/api/brands/1/orders/points-preview").header("Authorization", brandAdmin())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"customerId\":3,\"lines\":[{\"ownProductId\":4,\"name\":\"장미\",\"lineAmount\":50000}]}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.expectedPoints").value(5000))
+            .andExpect(jsonPath("$.lines[0].rate").value(10))
+            .andExpect(jsonPath("$.lines[0].source").value("PRODUCT"));
     }
 }

@@ -1,3 +1,4 @@
+import { PRODUCT_CATEGORIES } from '@/lib/categories'
 import { eventKindLabel } from '@/lib/event'
 import { formatPrice, formatScheduledAt } from '@/lib/format'
 import type { ChooseTarget } from '@/lib/preferenceParser'
@@ -388,6 +389,29 @@ export function conditionSummary(preference: Preference, withStats = true): stri
   const priority = parts.length > 0 ? `우선: ${parts.join(' · ')}` : ''
   const budget = preference.budget !== null ? `예산 ${manwon(preference.budget)} 이내` : ''
   return [priority, budget].filter(Boolean).join(' | ')
+}
+
+const CATEGORY_NOUN: Record<ProductCategory, string> = {
+  MEMORIAL: '근조화환',
+  ANNIVERSARY: '축하화환',
+  RICE_WREATH: '쌀화환',
+  FLOWER: '꽃 상품',
+}
+
+/**
+ * 추천할 곳이 없을 때 첫 문장. "골라봤어요" 같은 앞말 없이 왜 없는지와 대안부터 말한다.
+ * 지역 꽃집은 있는데 이 종류 상품이 없으면, 같은 지역에서 받는 다른 종류와 꽃집 수를 알려 준다.
+ */
+export function emptyText(vendors: Vendor[], preference: Preference, sigungu: string): string {
+  const category = preference.category
+  if (category === 'ALL' || vendors.some((v) => hasProducts(v, category))) return notFoundText(preference)
+  const others = PRODUCT_CATEGORIES.filter((c) => c.value !== category)
+    .map((c) => ({ noun: CATEGORY_NOUN[c.value], count: vendors.filter((v) => hasProducts(v, c.value)).length }))
+    .filter((c) => c.count > 0)
+  const where = sigungu ? `${sigungu}에는` : '이 지역에는'
+  const lead = `${where} 아직 ${CATEGORY_NOUN[category]}을 받는 꽃집이 없어요.`
+  const alt = others.length > 0 ? ` ${others.map((c) => `${c.noun}은 ${c.count}곳`).join(', ')}에서 받아요.` : ''
+  return `${lead}${alt} 다른 지역으로 바꿔 말씀해 주세요.`
 }
 
 export function notFoundText(preference: Preference): string {

@@ -93,6 +93,8 @@ export default function OnurimProductsPage() {
   const [keywordInput, setKeywordInput] = useState('')
   const [keyword, setKeyword] = useState('')
   const [page, setPage] = useState(0)
+  /** 목록 다시 읽기: 검색·필터를 같은 값으로 다시 눌러도 목록을 비운 채 두지 않는다 */
+  const [listKey, setListKey] = useState(0)
 
   const [data, setData] = useState<SaleSettingPage | null>(null)
   const [loadError, setLoadError] = useState('')
@@ -157,10 +159,12 @@ export default function OnurimProductsPage() {
       })
       .catch((e) => { if (!cancelled) setLoadError(errorMessage(e, '목록을 불러오지 못했습니다.')) })
     return () => { cancelled = true }
-  }, [brandId, vendorFilter, status, keyword, page, reloadKey])
+  }, [brandId, vendorFilter, status, keyword, page, reloadKey, listKey])
 
   const resetView = useCallback(() => {
     setData(null)
+    // 조건이 그대로여도 목록을 다시 읽는다(#1204)
+    setListKey((k) => k + 1)
     setLoadError('')
     setSelected(new Set())
     setBulkPreview(null)

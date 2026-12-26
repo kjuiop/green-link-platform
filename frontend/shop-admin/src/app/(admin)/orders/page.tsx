@@ -19,13 +19,17 @@ import {
 import { fetchBrands } from '@/lib/api/brandApi'
 import { ReassignVendor } from '@/components/orders/ReassignVendor'
 import { DeliveryPhotos } from '@/components/orders/DeliveryPhotos'
+import { ChangeDelivery, canChangeDelivery } from '@/components/orders/ChangeDelivery'
 import { PrintHistory } from '@/components/orders/PrintHistory'
 import { DispatchDialog } from '@/components/orders/DispatchDialog'
 import { OrderDepositSection } from '@/components/orders/OrderDepositSection'
+import { OrderPointSection } from '@/components/orders/OrderPointSection'
+import { EvidenceBadge, OrderEvidenceSection } from '@/components/orders/OrderEvidenceSection'
 import { OrderLedgerLine } from '@/components/orders/OrderLedgerLine'
 import { NewOrderDialog, type NewOrderDialogHandle } from '@/components/orders/NewOrderDialog'
 import { formatPhone } from '@/lib/phone'
 import { changeOrderStatus, checkOrder, fetchOrder, fetchOrderHistory, fetchOrderSummary, fetchOrders, markTestPayment, retryOnurimOrder } from '@/lib/api/orderApi'
+import { deliveryPlace } from '@/lib/deliveryPlace'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { useSession } from '@/lib/useSession'
 import type { Brand } from '@/types/brand'
@@ -209,10 +213,14 @@ function OrdersView() {
   const [deliveryFrom, setDeliveryFrom] = useState(() => (searchParams.get('delivery') === 'today' ? localDate(0) : ''))
   const [deliveryTo, setDeliveryTo] = useState(() => (searchParams.get('delivery') === 'today' ? localDate(0) : ''))
   const [uncheckedOnly, setUncheckedOnly] = useState(() => searchParams.get('unchecked') === '1')
+  // 증빙 미처리만(#1200) — 다른 조건과 함께(AND)
+  const [evidencePendingOnly, setEvidencePendingOnly] = useState(false)
   const [summary, setSummary] = useState<OrderSummary | null>(null)
   // 넓은 화면은 상세를 목록 오른쪽 패널로, 좁은 화면은 Sheet 로
   const wide = useMediaQuery('(min-width: 1280px)')
   const [page, setPage] = useState(0)
+  /** 목록 다시 읽기: 검색·필터를 같은 값으로 다시 눌러도 목록을 비운 채 두지 않는다 */
+  const [listKey, setListKey] = useState(0)
 
   const [data, setData] = useState<AdminOrderPage | null>(null)
   const [loadError, setLoadError] = useState('')
@@ -221,6 +229,8 @@ function OrdersView() {
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [detail, setDetail] = useState<AdminOrderDetail | null>(null)
   const [detailError, setDetailError] = useState('')
+  // 꽃집이 수락한 뒤 배송지를 바꾼 주문(#1196) — 전화 안내를 그 주문 상세에서만 보여 준다
+  const [callVendorOrderId, setCallVendorOrderId] = useState<number | null>(null)
   const [acting, setActing] = useState(false)
   // 이력은 주문 id 와 함께 둔다 — 다른 주문을 연 직후 이전 주문 이력이 보이지 않게
   const [history, setHistory] = useState<{ orderId: number; items: OrderHistoryItem[] | null; error: boolean } | null>(null)
@@ -249,7 +259,7 @@ function OrdersView() {
   useEffect(() => {
     if (brandId === null) return
     let cancelled = false
-    fetchOrders(brandId, { status, progress, keyword, tab, channel, deliveryFrom, deliveryTo, uncheckedOnly, page, size: PAGE_SIZE })
+    fetchOrders(brandId, { status, progress, keyword, tab, channel, deliveryFrom, deliveryTo, uncheckedOnly, evidencePendingOnly, page, size: PAGE_SIZE })
       .then((result) => {
         if (cancelled) return
         setData(result)
@@ -257,7 +267,7 @@ function OrdersView() {
       })
       .catch((e) => { if (!cancelled) setLoadError(errorMessage(e, '주문 목록을 불러오지 못했습니다.')) })
     return () => { cancelled = true }
-  }, [brandId, status, progress, keyword, tab, channel, deliveryFrom, deliveryTo, uncheckedOnly, page, reloadKey])
+  }, [brandId, status, progress, keyword, tab, channel, deliveryFrom, deliveryTo, uncheckedOnly, evidencePendingOnly, page, reloadKey, listKey])
 
   // 요약 카드: 브랜드가 바뀌거나 목록을 다시 읽을 때(저장·확인·재발주 후) 같이 갱신
   useEffect(() => {
@@ -290,6 +300,8 @@ function OrdersView() {
 
   function resetView() {
     setData(null)
+    // 조건이 그대로여도 목록을 다시 읽는다(#1204)
+    setListKey((k) => k + 1)
     setLoadError('')
   }
 
@@ -333,6 +345,7 @@ function OrdersView() {
     setDeliveryFrom('')
     setDeliveryTo('')
     setUncheckedOnly(false)
+    setEvidencePendingOnly(false)
     setKeywordInput('')
     setKeyword('')
     setPage(0)
@@ -360,6 +373,7 @@ function OrdersView() {
     setDeliveryFrom('')
     setDeliveryTo('')
     setUncheckedOnly(false)
+    setEvidencePendingOnly(false)
     setKeywordInput('')
     setKeyword('')
     setPage(0)
@@ -399,6 +413,7 @@ function OrdersView() {
       setDeliveryFrom(day)
       setDeliveryTo(day)
       setUncheckedOnly(card === 'unchecked')
+      setEvidencePendingOnly(false)
     })
   }
 
@@ -590,13 +605,6 @@ function OrdersView() {
                             onDone={(next) => { setDetail(next); setReloadKey((k) => k + 1) }}
                           />
                         )}
-                        {brandId !== null && (detail.onurimStatus === 'ACCEPTED' || detail.onurimStatus === 'DELIVERED') && (
-                          <DeliveryPhotos
-                            brandId={brandId}
-                            orderId={detail.id}
-                            refreshKey={`${detail.onurimStatus ?? ''}-${detail.onurimCheckedAt ?? ''}`}
-                          />
-                        )}
                         <p className="mt-1 text-xs text-gray-400">
                           {detail.onurimCheckedAt ? `온우림 확인 ${dateTime(detail.onurimCheckedAt)}` : '온우림 진행 상태 확인 전'}
                         </p>
@@ -654,14 +662,31 @@ function OrdersView() {
                     {detail.receiverPhone ? ` · ${phone(detail.receiverPhone)}` : ' · 휴대폰 없음'}
                   </InfoRow>
                   {detail.eventKind && <InfoRow label="행사">{EVENT_KIND_LABEL[detail.eventKind]}</InfoRow>}
-                  {detail.placeName && <InfoRow label="장소">{detail.placeName}</InfoRow>}
                   {detail.sido && (
                     <InfoRow label="지역">
                       {detail.sido} {detail.sigungu ?? ''}
                     </InfoRow>
                   )}
                   <InfoRow label="배송지">
-                    {[detail.deliveryAddress, detail.deliveryAddressDetail].filter(Boolean).join(' ') || '-'}
+                    {[deliveryPlace(detail.placeName, detail.deliveryAddress), detail.deliveryAddressDetail].filter(Boolean).join(' ') || '-'}
+                    {brandId !== null && canChangeDelivery(detail) && (
+                      <ChangeDelivery
+                        key={`delivery-${detail.id}`}
+                        brandId={brandId}
+                        detail={detail}
+                        onDone={(next, vendorAccepted) => {
+                          setDetail(next)
+                          setCallVendorOrderId(vendorAccepted ? next.id : null)
+                          setReloadKey((k) => k + 1)
+                        }}
+                      />
+                    )}
+                    {callVendorOrderId === detail.id && (
+                      <p role="status" className="mt-1 rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-800">
+                        배송지를 바꿨어요. 꽃집이 이미 수락한 주문이라 온우림이 주문서 팩스를 다시 보냈어요 —
+                        <strong className="font-semibold"> 꽃집에 전화로도 꼭 알려 주세요.</strong>
+                      </p>
+                    )}
                   </InfoRow>
                   <InfoRow label="리본 왼쪽">{detail.ribbonLeft || '-'}</InfoRow>
                   <InfoRow label="리본 오른쪽">{detail.ribbonRight || '-'}</InfoRow>
@@ -755,6 +780,34 @@ function OrdersView() {
                     />
                   )}
                 </div>
+
+                {brandId !== null && (
+                  <OrderPointSection
+                    key={`points-${detail.id}`}
+                    brandId={brandId}
+                    orderId={detail.id}
+                    version={detail.version}
+                    cancelled={detail.orderStatus === 'CANCELLED'}
+                  />
+                )}
+
+                {brandId !== null && (
+                  <OrderEvidenceSection
+                    key={`evidence-${detail.id}`}
+                    brandId={brandId}
+                    orderId={detail.id}
+                    version={detail.version}
+                    onChanged={() => setReloadKey((k) => k + 1)}
+                  />
+                )}
+
+                {brandId !== null && (
+                  <DeliveryPhotos
+                    brandId={brandId}
+                    orderId={detail.id}
+                    refreshKey={`${detail.version}-${detail.onurimStatus ?? ''}-${detail.onurimCheckedAt ?? ''}`}
+                  />
+                )}
 
                 {brandId !== null && <PrintHistory key={`print-${detail.id}-${detail.version}`} brandId={brandId} orderId={detail.id} />}
 
@@ -893,6 +946,14 @@ function OrdersView() {
                     날짜 지우기
                   </Button>
                 )}
+                <label className="ml-1 flex items-center gap-1 text-xs text-gray-600">
+                  <input
+                    type="checkbox"
+                    checked={evidencePendingOnly}
+                    onChange={(e) => applyFilter(() => setEvidencePendingOnly(e.target.checked))}
+                  />
+                  증빙 미처리만 보기
+                </label>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <select
@@ -969,6 +1030,7 @@ function OrdersView() {
                         <TableHead>상품</TableHead>
                         <TableHead>수주사</TableHead>
                         <TableHead className="text-right">금액</TableHead>
+                        <TableHead>증빙</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -1009,6 +1071,7 @@ function OrdersView() {
                             )}
                           </TableCell>
                           <TableCell className="whitespace-nowrap text-right">{won(o.totalAmount)}</TableCell>
+                          <TableCell><EvidenceBadge status={o.evidenceStatus} /></TableCell>
                         </TableRow>
                       ))}
                     </TableBody>

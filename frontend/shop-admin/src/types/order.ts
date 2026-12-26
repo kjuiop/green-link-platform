@@ -67,6 +67,8 @@ export interface AdminOrderRow {
   /** 배송시간 형식(#1152). 이전 주문은 BY */
   deliveryTimeType: DeliveryTimeType
   deliveryTimeCustom: string | null
+  /** 증빙(#1200): 처리 기록이 없으면 PENDING */
+  evidenceStatus: import('./evidence').EvidenceStatus
 }
 
 export interface AdminOrderPage {
@@ -504,7 +506,7 @@ export type DuplicateField = 'RECIPIENT' | 'ORDERER_PHONE' | 'PLACE' | 'PRODUCT'
 export const DUPLICATE_FIELD_LABEL: Record<DuplicateField, string> = {
   RECIPIENT: '받는 분',
   ORDERER_PHONE: '주문자 전화',
-  PLACE: '장소',
+  PLACE: '배송지',
   PRODUCT: '상품',
   RIBBON: '리본 문구',
 }
@@ -528,10 +530,25 @@ export interface DuplicateCandidate {
 }
 
 /** 온우림 배송완료 사진(#1123). type: STORE(매장)·SITE(현장), sentToCustomer: 수주사가 고객 발송용으로 고른 사진 */
+/** 발주(온우림 참조번호)별 배송완료 사진(#1193). onurimOrderNumber 는 지금 연결된 발주(current)만 있다 */
+export interface DeliveryPhotoGroup {
+  ref: string
+  current: boolean
+  onurimOrderNumber: string | null
+  photos: DeliveryPhoto[]
+}
+
 export interface DeliveryPhoto {
   id: number
   url: string
   type: 'STORE' | 'SITE' | string
   sentToCustomer: boolean
   uploadedAt: string | null
+}
+
+/** 발주된 주문 배송지 수정 결과(#1196). vendorAccepted 면 꽃집에 전화로도 알려야 한다 */
+export interface ChangeDeliveryResult {
+  order: AdminOrderDetail
+  changes: string[]
+  vendorAccepted: boolean
 }

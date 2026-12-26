@@ -8,6 +8,8 @@ import { ProductPhoto } from './ProductPhoto'
 import { ApiError } from '@/lib/api/client'
 import { compressImage } from '@/lib/imageCompress'
 import { createOwnProduct, deleteOwnProductPhoto, updateOwnProduct, uploadOwnProductPhoto } from '@/lib/api/ownProductApi'
+import { updateProductPointPolicy } from '@/lib/api/pointApi'
+import { PRODUCT_POINT_POLICIES, parseRate, type ProductPointPolicy } from '@/types/point'
 import {
   OWN_PRODUCT_CATEGORIES,
   OWN_PRODUCT_MAX,
@@ -87,6 +89,9 @@ export function OwnProductDialog({ brandId, product, onClose, onSaved, onPhotoCh
   const [photoStep, setPhotoStep] = useState<'shrink' | 'save'>('save')
   const [photoMessage, setPhotoMessage] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
+  /** 적립 정책(#1207) */
+  const [policy, setPolicy] = useState<ProductPointPolicy>(product?.pointPolicy ?? 'CUSTOMER_RATE')
+  const [rateInput, setRateInput] = useState(product?.pointRate == null ? '' : String(product.pointRate))
 
   async function pickPhoto(file: File | undefined) {
     if (!file || product === null || photoBusy) return
@@ -143,10 +148,23 @@ export function OwnProductDialog({ brandId, product, onClose, onSaved, onPhotoCh
       setError(problem)
       return
     }
+    const rate = policy === 'PRODUCT_RATE' ? parseRate(rateInput) : null
+    if (policy === 'PRODUCT_RATE' && (rate === undefined || rate === null)) {
+      setError('상품 적립률을 0~100 사이, 소수 둘째 자리까지 입력해 주세요.')
+      return
+    }
     setSaving(true)
     setError('')
     try {
-      const saved = creating ? await createOwnProduct(brandId, form) : await updateOwnProduct(brandId, product.id, form)
+      let saved = creating ? await createOwnProduct(brandId, form) : await updateOwnProduct(brandId, product.id, form)
+      if (policy !== saved.pointPolicy || (rate ?? null) !== saved.pointRate) {
+        try {
+          const p = await updateProductPointPolicy(brandId, saved.id, policy, rate ?? null)
+          saved = { ...saved, pointPolicy: p.pointPolicy, pointRate: p.pointRate }
+        } catch (e) {
+          window.alert(`상품은 저장했지만 적립 정책을 저장하지 못했어요.\n${e instanceof Error ? e.message : ''}`)
+        }
+      }
       onSaved(saved)
     } catch (e) {
       if (e instanceof ApiError && e.code === 'SHOP_PRODUCT_003') {
@@ -230,6 +248,30 @@ export function OwnProductDialog({ brandId, product, onClose, onSaved, onPhotoCh
                 <Input aria-label="상품코드" placeholder="선택 · 브랜드 안에서 겹치지 않게" value={form.code}
                   onChange={(e) => set('code', e.target.value)} />
               </label>
+              <div className="space-y-1 sm:col-span-2">
+                <span className="text-xs font-medium text-gray-600">포인트 적립</span>
+                <div className="flex items-center gap-2">
+                  <select aria-label="적립 정책" className={`${SELECT_CLASS} sm:w-56`} value={policy}
+                    onChange={(e) => { setPolicy(e.target.value as ProductPointPolicy); setError('') }}>
+                    {PRODUCT_POINT_POLICIES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+                  </select>
+                  {policy === 'PRODUCT_RATE' && (
+                    <span className="flex items-center gap-1">
+                      <Input aria-label="상품 적립률" inputMode="decimal" placeholder="0" className="w-20" value={rateInput}
+                        onChange={(e) => { setRateInput(e.target.value.replace(/[^\d.]/g, '')); setError('') }} />
+                      <span className="text-xs text-gray-500">%</span>
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-gray-400">
+                  {policy === 'EXCLUDED'
+                    ? '이 상품은 포인트를 적립하지 않아요.'
+                    : policy === 'PRODUCT_RATE'
+                      ? '고객 기본 적립률보다 이 비율을 먼저 써요. 0%도 그대로 0%예요.'
+                      : '주문 고객의 기본 적립률로 적립해요.'}{' '}
+                  바꿔도 이미 적립된 주문은 그대로예요.
+                </p>
+              </div>
               <label className="block space-y-1 sm:col-span-2">
                 <span className="text-xs font-medium text-gray-600">메모</span>
                 <textarea aria-label="메모" rows={3} className="w-full rounded-md border border-gray-200 px-2 py-1.5 text-sm"

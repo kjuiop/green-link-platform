@@ -1,6 +1,6 @@
 import type {
   AdminOrderDetail,
-  DeliveryPhoto,
+  DeliveryPhotoGroup,
   AdminOrderPage,
   IntakeCustomer,
   IntakeCustomerContext,
@@ -16,6 +16,7 @@ import type {
   ReceiveOrderBody,
   VendorCandidate,
   DispatchOptions,
+  ChangeDeliveryResult,
 } from '@/types/order'
 import { apiFetch } from './client'
 
@@ -31,6 +32,8 @@ export interface OrderQuery {
   deliveryFrom: string
   deliveryTo: string
   uncheckedOnly: boolean
+  /** 증빙 미처리만(#1200) — 다른 조건과 함께 */
+  evidencePendingOnly?: boolean
   page: number
   size: number
 }
@@ -45,6 +48,7 @@ export function fetchOrders(brandId: number, q: OrderQuery): Promise<AdminOrderP
   if (q.deliveryFrom) params.set('deliveryFrom', q.deliveryFrom)
   if (q.deliveryTo) params.set('deliveryTo', q.deliveryTo)
   if (q.uncheckedOnly) params.set('uncheckedOnly', 'true')
+  if (q.evidencePendingOnly) params.set('evidencePendingOnly', 'true')
   return apiFetch<AdminOrderPage>(`${base(brandId)}?${params}`)
 }
 
@@ -82,9 +86,9 @@ export function fetchOrder(brandId: number, orderId: number): Promise<AdminOrder
   return apiFetch<AdminOrderDetail>(`${base(brandId)}/${orderId}`)
 }
 
-/** 온우림 배송완료 사진(#1123, T-011). 온우림에 발주 전이면 빈 목록 */
-export function fetchDeliveryPhotos(brandId: number, orderId: number): Promise<DeliveryPhoto[]> {
-  return apiFetch<DeliveryPhoto[]>(`${base(brandId)}/${orderId}/delivery-photos`)
+/** 발주별 배송완료 사진, 최근 발주부터(#1193) */
+export function fetchDeliveryPhotoGroups(brandId: number, orderId: number): Promise<DeliveryPhotoGroup[]> {
+  return apiFetch<DeliveryPhotoGroup[]>(`${base(brandId)}/${orderId}/delivery-photo-groups`)
 }
 
 /** 온우림에서 수주거절된 주문을 다시 발주할 수 있는 수주사(#1072). 금액은 온우림 결제 금액(수수료 포함) */
@@ -102,6 +106,20 @@ export function reassignOrder(
   return apiFetch<AdminOrderDetail>(`${base(brandId)}/${orderId}/reassign`, {
     method: 'POST',
     body: { vendorCompanyId, expectedTotalAmount },
+  })
+}
+
+/** 발주된 주문 배송지·빈소/호실 수정(#1196) — 온우림 주문서에 먼저 반영. version 은 화면이 연 주문 버전 */
+export function changeOrderDelivery(
+  brandId: number,
+  orderId: number,
+  deliveryPlace: string,
+  addressDetail: string,
+  version: number,
+): Promise<ChangeDeliveryResult> {
+  return apiFetch<ChangeDeliveryResult>(`${base(brandId)}/${orderId}/delivery`, {
+    method: 'PUT',
+    body: { deliveryPlace, addressDetail, version },
   })
 }
 

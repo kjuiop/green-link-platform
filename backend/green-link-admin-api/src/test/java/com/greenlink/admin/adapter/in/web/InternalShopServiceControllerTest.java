@@ -55,10 +55,13 @@ class InternalShopServiceControllerTest {
     private final com.greenlink.core.application.shopservice.usecase.GetShopOrderPhotosUseCase photos =
             mock(com.greenlink.core.application.shopservice.usecase.GetShopOrderPhotosUseCase.class);
 
+    private final com.greenlink.core.application.shopservice.usecase.UpdateShopOrderDeliveryUseCase delivery =
+            mock(com.greenlink.core.application.shopservice.usecase.UpdateShopOrderDeliveryUseCase.class);
+
     private MockMvc mvc(String secret) {
         return MockMvcBuilders.standaloneSetup(
                         new InternalShopServiceController(new InternalSecretVerifier(secret), catalog, snapshot, placeOrder, status,
-                                verificationSms, reassign, photos))
+                                verificationSms, reassign, photos, delivery))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }
@@ -267,5 +270,24 @@ class InternalShopServiceControllerTest {
                         .content("{\"vendorCompanyId\":11,\"expectedTotalAmount\":63000,\"sido\":\"서울\",\"sigungu\":\"강남구\"}"))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
         org.mockito.Mockito.verify(reassign).reassign("S-1", 11L, 63000L, "서울", "강남구");
+    }
+
+    @Test
+    void 배송지_수정은_시크릿이_있어야_하고_주소가_비면_400() throws Exception {
+        String body = "{\"address\":\"서울 강남구 성모병원\",\"addressDetail\":\"3호실\",\"placeName\":\"\",\"actorAdminId\":21}";
+        mvc("s3cret").perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .put("/internal/shop/orders/S-1/delivery").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc("s3cret").perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .put("/internal/shop/orders/S-1/delivery").header("X-Internal-Secret", "s3cret")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"address\":\" \"}"))
+                .andExpect(status().isBadRequest());
+        org.mockito.Mockito.verifyNoInteractions(delivery);
+
+        mvc("s3cret").perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .put("/internal/shop/orders/S-1/delivery").header("X-Internal-Secret", "s3cret")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk());
+        org.mockito.Mockito.verify(delivery).updateDelivery("S-1", "서울 강남구 성모병원", "3호실", "", 21L);
     }
 }

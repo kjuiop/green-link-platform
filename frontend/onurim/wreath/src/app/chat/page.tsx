@@ -26,7 +26,7 @@ import { draftStore, patchDraft } from '@/lib/draft/draftStore'
 import { logMessages, logNoticeAck } from '@/lib/conversationLog'
 import { NOTICE_ACK_LABEL, NOTICE_TEXT, NOTICE_VERSION } from '@/lib/privacyNotice'
 import { computeMissing, eventKindLabel, suggestedReceiver } from '@/lib/event'
-import { formatScheduledAt } from '@/lib/format'
+import { formatScheduledAt, scheduleCandidateText } from '@/lib/format'
 import type { EventInfo, EventKind, Member, SenderInfo, SlotKey } from '@/types/wreath'
 
 interface ChatState {
@@ -279,7 +279,7 @@ function ChatView({ initial }: { initial: EventInfo }) {
                 slot: 'scheduledAt',
                 patch: { scheduledAt: candidate.value },
                 evidence: candidate.evidence,
-                userText: candidate.label,
+                userText: scheduleCandidateText(candidate),
               })
             }
             onSubmit={(value, typed, interpreted) =>

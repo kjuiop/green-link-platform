@@ -209,7 +209,15 @@ export interface Order {
   earnedPoints?: number
 }
 
-export type PointTransactionType = 'EARN' | 'USE' | 'USE_CANCEL' | 'EXPIRE' | 'ADJUST'
+export type PointTransactionType =
+  | 'EARN'
+  | 'USE'
+  | 'USE_CANCEL'
+  | 'EXPIRE'
+  | 'ADJUST'
+  | 'ORDER_EARN'
+  | 'ORDER_EARN_CANCEL'
+  | 'ORDER_EARN_ADJUST'
 
 export interface PointItem {
   id: number

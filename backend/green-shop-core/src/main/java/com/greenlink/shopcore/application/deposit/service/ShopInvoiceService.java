@@ -98,7 +98,7 @@ public class ShopInvoiceService implements ShopInvoiceUseCase {
             long s = sale.get(id);
             long a = allocated.getOrDefault(id, 0L);
             lines.add(new InvoiceView.Order(id, o.getOrderNo(), bookedOn.get(id), o.getDetails().deliveryAt(),
-                o.getDetails().placeName(), o.getDetails().receiverName(),
+                o.getDetails().deliveryPlace(), o.getDetails().receiverName(),
                 o.getItems().stream().map(i -> new InvoiceView.Item(i.getName(), i.getSpec(), i.getQuantity(),
                     i.getUnitPrice(), i.getLineAmount())).toList(),
                 o.getIntake().adjustmentAmount(), o.getIntake().adjustmentReason(), s, a, s - a));

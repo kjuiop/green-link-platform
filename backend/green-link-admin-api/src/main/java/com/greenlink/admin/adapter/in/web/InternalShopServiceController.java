@@ -1,6 +1,8 @@
 package com.greenlink.admin.adapter.in.web;
 
 import com.greenlink.admin.adapter.in.web.dto.ShopReassignOrderRequest;
+import com.greenlink.admin.adapter.in.web.dto.ShopUpdateDeliveryRequest;
+import com.greenlink.core.application.shopservice.usecase.UpdateShopOrderDeliveryUseCase;
 import com.greenlink.core.application.shopservice.dto.ShopVendorCandidate;
 import com.greenlink.core.application.shopservice.usecase.ReassignShopOrderUseCase;
 import com.greenlink.admin.adapter.in.web.dto.ShopServiceOrderRequest;
@@ -39,6 +41,7 @@ public class InternalShopServiceController {
     private final SendShopVerificationSmsUseCase verificationSmsUseCase;
     private final ReassignShopOrderUseCase reassignUseCase;
     private final GetShopOrderPhotosUseCase photosUseCase;
+    private final UpdateShopOrderDeliveryUseCase deliveryUseCase;
 
     public InternalShopServiceController(InternalSecretVerifier secretVerifier,
                                          GetShopCatalogUseCase catalogUseCase,
@@ -47,8 +50,10 @@ public class InternalShopServiceController {
                                          GetShopOrderStatusUseCase statusUseCase,
                                          SendShopVerificationSmsUseCase verificationSmsUseCase,
                                          ReassignShopOrderUseCase reassignUseCase,
-                                         GetShopOrderPhotosUseCase photosUseCase) {
+                                         GetShopOrderPhotosUseCase photosUseCase,
+                                         UpdateShopOrderDeliveryUseCase deliveryUseCase) {
         this.reassignUseCase = reassignUseCase;
+        this.deliveryUseCase = deliveryUseCase;
         this.photosUseCase = photosUseCase;
         this.secretVerifier = secretVerifier;
         this.catalogUseCase = catalogUseCase;
@@ -129,6 +134,16 @@ public class InternalShopServiceController {
         secretVerifier.require(secret);
         return reassignUseCase.reassign(externalRef, req.vendorCompanyId(), req.expectedTotalAmount(), req.sido(),
             req.sigungu());
+    }
+
+    /** shop 에서 고친 배송지·빈소를 온우림 주문에 반영(#1196). 배송완료·취소 주문은 SHOPSVC_009. */
+    @PutMapping("/orders/{externalRef}/delivery")
+    public ShopOrderResult updateDelivery(@RequestHeader(value = SECRET_HEADER, required = false) String secret,
+                                          @PathVariable String externalRef,
+                                          @RequestBody @Valid ShopUpdateDeliveryRequest req) {
+        secretVerifier.require(secret);
+        return deliveryUseCase.updateDelivery(externalRef, req.address(), req.addressDetail(), req.placeName(),
+            req.actorAdminId());
     }
 
     /** shop 고객 휴대폰 인증 문자 발송(정해진 문구만). */

@@ -100,6 +100,14 @@ public enum ShopErrorCode implements ErrorCode {
     ORDER_DISPATCH_SIMILAR_LIVE(409, "SHOP_ORDER_036", "이미 발주돼 진행 중인 비슷한 주문이 있어요. 중복 제작 위험을 확인한 뒤 발주해 주세요."),
     ORDER_PHOTOS_UNAVAILABLE(503, "SHOP_ORDER_037", "온우림 배송사진을 불러오지 못했어요. 잠시 후 다시 시도해 주세요."),
     ORDER_INTAKE_WEDDING_TIME_REQUIRED(400, "SHOP_ORDER_038", "결혼식은 시각이 있는 배송시간(까지·예식·행사)을 골라 주세요. 사진 예약 문자 시각이 필요해요."),
+    ORDER_DELIVERY_NOT_EDITABLE(409, "SHOP_ORDER_039", "배송완료·취소된 주문은 배송지를 바꿀 수 없어요. (온우림 발주 중인 주문만 바꿀 수 있어요)"),
+    ORDER_DELIVERY_INVALID(400, "SHOP_ORDER_040", "배송지를 확인해 주세요. (배송지는 필수, 배송지·빈소/호실 각 200자 이내)"),
+    ORDER_DELIVERY_FAILED(502, "SHOP_ORDER_041", "온우림에 배송지를 반영하지 못했어요. 잠시 후 다시 시도해 주세요. (주문은 바뀌지 않았어요)"),
+    ORDER_EVIDENCE_STATE(409, "SHOP_ORDER_042", "증빙 상태가 이미 바뀌었어요. 새로 불러와 확인해 주세요."),
+    ORDER_EVIDENCE_INVALID(400, "SHOP_ORDER_043", "증빙 정보를 확인해 주세요. (종류 필수, 발행번호 100자·메모 200자·사유 100자 이내, 되돌리기는 사유 필수)"),
+    ORDER_EVIDENCE_CANCELLED(409, "SHOP_ORDER_044", "취소된 주문은 증빙을 처리할 수 없어요."),
+    ORDER_EVIDENCE_REVERT_FORBIDDEN(403, "SHOP_ORDER_045", "미처리로 되돌리기는 대표·슈퍼관리자만 할 수 있어요."),
+    ORDER_EVIDENCE_IN_STATEMENT(409, "SHOP_ORDER_046", "월말 거래명세표에 든 주문이에요. 월말 청구서 화면에서 명세표를 취소해 주세요."),
     PAYMENT_NOT_CONFIGURED(503, "SHOP_PAY_001", "지금은 결제를 받을 수 없어요. 잠시 후 다시 시도해 주세요."),
     PAYMENT_ORDER_NOT_PAYABLE(409, "SHOP_PAY_002", "결제할 수 없는 주문이에요. 주문 상태를 확인해 주세요."),
     PAYMENT_EXPIRED(409, "SHOP_PAY_003", "결제 기한이 지났어요. 주문을 다시 해 주세요."),
@@ -171,6 +179,7 @@ public enum ShopErrorCode implements ErrorCode {
     POINT_INSUFFICIENT(400, "SHOP_POINT_001", "포인트 잔액이 부족합니다."),
     POINT_ADJUST_INVALID(400, "SHOP_POINT_002", "금액(0 제외)과 사유(200자 이하)를 확인해주세요."),
     POINT_MEMBER_ONLY(400, "SHOP_POINT_003", "회원에게만 포인트를 지급·차감할 수 있습니다."),
+    POINT_RATE_INVALID(400, "SHOP_POINT_004", "적립률은 0~100% 사이, 소수 둘째 자리까지 입력해 주세요. 상품 적립률을 고르면 적립률이 필요해요."),
 
     VENDOR_REGION_INVALID(400, "SHOP_VENDOR_001", "지역을 확인해주세요. (시도 20자, 시군구 30자 이내)"),
 
@@ -202,6 +211,14 @@ public enum ShopErrorCode implements ErrorCode {
     DEPOSIT_ORDER_NO_CUSTOMER(409, "SHOP_DEPOSIT_015", "고객이 연결되지 않은 주문이라 선수금을 쓸 수 없어요."),
     BRAND_BUSINESS_INFO_INVALID(400, "SHOP_BRAND_BIZ_001", "사업체 정보를 확인해 주세요. 사업자번호는 숫자 10자리, 전화는 숫자 8~11자리예요."),
     INVOICE_MONTH_INVALID(400, "SHOP_INVOICE_001", "청구 월을 확인해 주세요."),
+
+    // 월말 거래명세표 (#1201)
+    STATEMENT_INVALID(400, "SHOP_STATEMENT_001", "거래명세표 정보를 확인해 주세요. (주문 1건 이상, 발행번호 100자·메모 200자·사유 100자 이내, 취소는 사유 필수)"),
+    STATEMENT_NOT_FOUND(404, "SHOP_STATEMENT_002", "거래명세표를 찾을 수 없어요."),
+    STATEMENT_STATE(409, "SHOP_STATEMENT_003", "다른 사람이 먼저 처리했어요. 새로 불러와 확인해 주세요."),
+    STATEMENT_ORDER_DUPLICATE(409, "SHOP_STATEMENT_004", "이미 다른 거래명세표에 들어간 주문이 있어요. 새로 불러와 확인해 주세요."),
+    STATEMENT_ORDER_NOT_ELIGIBLE(409, "SHOP_STATEMENT_005", "이 달 청구 대상이 아니거나 취소된 주문이 있어요. 새로 불러와 확인해 주세요."),
+    STATEMENT_VOID_FORBIDDEN(403, "SHOP_STATEMENT_006", "거래명세표 취소는 대표·슈퍼관리자만 할 수 있어요."),
 
     // 출력 기록 (#1125)
     PRINT_INVALID(400, "SHOP_PRINT_001", "출력 내용을 확인해 주세요. (리본 문구 100자, 카드 문구 500자, 재출력 사유 100자까지)"),

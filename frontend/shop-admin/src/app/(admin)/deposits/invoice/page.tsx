@@ -7,6 +7,9 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { day, errorMessage, today, won } from '@/components/deposits/depositFormat'
 import { downloadInvoiceExcel, fetchInvoice } from '@/lib/api/invoiceApi'
+import { fetchStatements } from '@/lib/api/statementApi'
+import { MonthlyStatements } from '@/components/deposits/MonthlyStatements'
+import type { StatementList } from '@/types/statement'
 import { formatPhone } from '@/lib/phone'
 import { PAYMENT_TERMS_LABEL, type PaymentTerms } from '@/types/order'
 import type { Invoice } from '@/types/invoice'
@@ -49,6 +52,8 @@ function InvoiceContent() {
   const [downloading, setDownloading] = useState(false)
   const [downloadError, setDownloadError] = useState('')
   const key = `${brandId}-${customerId}-${month}`
+  // 월말 거래명세표(#1201) — 같은 고객·월
+  const [stmts, setStmts] = useState<{ key: string; data: StatementList | null; error: string } | null>(null)
 
   useEffect(() => {
     if (brandId === null || customerId === null) return
@@ -59,9 +64,22 @@ function InvoiceContent() {
     return () => { cancelled = true }
   }, [brandId, customerId, month, key])
 
+  useEffect(() => {
+    if (brandId === null || customerId === null) return
+    let cancelled = false
+    fetchStatements(brandId, customerId, month)
+      .then((d) => { if (!cancelled) setStmts({ key, data: d, error: '' }) })
+      .catch((e) => { if (!cancelled) setStmts({ key, data: null, error: errorMessage(e, '거래명세표를 불러오지 못했습니다.') }) })
+    return () => { cancelled = true }
+  }, [brandId, customerId, month, key])
+
   const inv = state?.key === key ? state.data : null
   const error = state?.key === key ? state.error : ''
   const selected = useMemo(() => (inv ? inv.orders.filter((o) => !unchecked.has(o.orderId)) : []), [inv, unchecked])
+  const statementList = stmts?.key === key ? stmts.data : null
+  const locked = statementList?.lockedOrders ?? {}
+  const candidates = selected.filter((o) => !locked[String(o.orderId)])
+    .map((o) => ({ orderId: o.orderId, orderNo: o.orderNo, sale: o.sale }))
   const totals = useMemo(() => ({
     sale: selected.reduce((n, o) => n + o.sale, 0),
     allocated: selected.reduce((n, o) => n + o.allocated, 0),
@@ -124,6 +142,13 @@ function InvoiceContent() {
         <p className="print-hide rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
           사업체 정보(상호·사업자번호 등)가 비어 있어요. 브랜드 관리 → [사업체 정보]에서 입력하면 공급자 칸에 찍혀요.
         </p>
+      )}
+
+      {inv && (
+        <MonthlyStatements brandId={brandId} customerId={customerId} month={month} data={statementList}
+          loadError={stmts?.key === key ? stmts.error : ''} candidates={candidates}
+          lockedSelected={selected.length - candidates.length}
+          onChanged={(next) => setStmts({ key, data: next, error: '' })} />
       )}
 
       {!inv && !error && <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-10 w-full" />)}</div>}
@@ -189,6 +214,12 @@ function InvoiceContent() {
                         {i === 0 && (
                           <td rowSpan={o.items.length + (o.adjustmentAmount !== 0 ? 2 : 1)} className="print-hide py-1 text-center align-top">
                             <input type="checkbox" aria-label={`${o.orderNo} 포함`} checked={!off} onChange={() => toggle(o.orderId)} />
+                            {locked[String(o.orderId)] && (
+                              <span className="mt-0.5 block text-[10px] leading-tight text-green-700"
+                                title={`거래명세표 ${locked[String(o.orderId)]}`} aria-label={`거래명세표 ${locked[String(o.orderId)]}에 포함`}>
+                                명세표
+                              </span>
+                            )}
                           </td>
                         )}
                         <td className="px-1 py-1 align-top whitespace-nowrap">{i === 0 ? day(o.bookedOn) : ''}</td>

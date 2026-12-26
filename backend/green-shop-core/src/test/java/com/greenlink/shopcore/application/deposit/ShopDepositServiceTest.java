@@ -88,7 +88,8 @@ class ShopDepositServiceTest {
 
     @BeforeEach
     void setUp() {
-        ShopDepositWriter writer = new ShopDepositWriter(depositRepository, orderRepository, ledgerRepository, audit);
+        ShopDepositWriter writer = new ShopDepositWriter(depositRepository, orderRepository, ledgerRepository, audit,
+            org.mockito.Mockito.mock(com.greenlink.shopcore.application.point.service.OrderPointSync.class));
         service = new ShopDepositService(writer, depositRepository, orderRepository, ledgerRepository,
             customerRepository, brandRepository, brandAccess, identityVerifier,
             Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE));

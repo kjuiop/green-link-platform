@@ -1,5 +1,6 @@
 package com.greenlink.shop.adapter.in.web;
 
+import com.greenlink.shop.adapter.in.web.dto.DeliveryPhotoGroupResponse;
 import com.greenlink.shop.adapter.in.web.dto.DeliveryPhotoResponse;
 import com.greenlink.shop.security.ShopPrincipal;
 import com.greenlink.shopcore.application.order.usecase.ShopOrderPhotoUseCase;
@@ -27,6 +28,15 @@ public class ShopAdminOrderPhotoController {
                                                       @AuthenticationPrincipal ShopPrincipal principal) {
         return photoUseCase.deliveryPhotos(principal.toActor(), brandId, orderId).stream()
             .map(DeliveryPhotoResponse::from)
+            .toList();
+    }
+
+    /** 발주(온우림 참조번호)별 배송완료 사진, 최근 발주부터(#1193). */
+    @GetMapping("/{orderId}/delivery-photo-groups")
+    public List<DeliveryPhotoGroupResponse> deliveryPhotoGroups(@PathVariable Long brandId, @PathVariable Long orderId,
+                                                                @AuthenticationPrincipal ShopPrincipal principal) {
+        return photoUseCase.deliveryPhotoGroups(principal.toActor(), brandId, orderId).stream()
+            .map(DeliveryPhotoGroupResponse::from)
             .toList();
     }
 }

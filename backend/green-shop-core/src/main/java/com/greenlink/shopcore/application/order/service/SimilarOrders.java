@@ -43,7 +43,8 @@ final class SimilarOrders {
 
     static DuplicateOrderRule.Subject subject(ShopOrder o) {
         var d = o.getDetails();
-        return new DuplicateOrderRule.Subject(d.ordererPhone(), d.receiverName(), d.receiverPhone(), d.placeName(),
+        // 장소 비교는 배송지 한 칸 기준(#1192) — 장소명만 있는 예전 주문과 주소 칸만 있는 새 주문도 같은 글자면 겹친다
+        return new DuplicateOrderRule.Subject(d.ordererPhone(), d.receiverName(), d.receiverPhone(), d.deliveryPlace(),
             d.deliveryAddress(),
             o.getItems().stream().map(ShopOrderItem::getSaleSettingId).filter(Objects::nonNull).toList(),
             o.getItems().stream().map(ShopOrderItem::getName).toList(),

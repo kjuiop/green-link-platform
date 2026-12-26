@@ -8,6 +8,7 @@ import { CustomerContacts } from '@/components/customers/CustomerContacts'
 import { CustomerPoints } from '@/components/customers/CustomerPoints'
 import { CustomerStatement } from '@/components/customers/CustomerStatement'
 import { CustomerProfileDialog } from '@/components/customers/CustomerProfileDialog'
+import { BrandPointRate } from '@/components/customers/BrandPointRate'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -102,11 +103,15 @@ function CustomersView() {
   const [brands, setBrands] = useState<Brand[] | null>(null)
   const [brandsError, setBrandsError] = useState(false)
   const [brandId, setBrandId] = useState<number | null>(null)
+  /** 브랜드 기본 적립률(#1213) — 고객률 미설정 고객 표시에 쓴다 */
+  const [brandPointRate, setBrandPointRate] = useState<number | null>(null)
 
   const [segment, setSegment] = useState<CustomerSegmentFilter>('ALL')
   const [keywordInput, setKeywordInput] = useState('')
   const [keyword, setKeyword] = useState('')
   const [page, setPage] = useState(0)
+  /** 목록 다시 읽기: 검색·필터를 같은 값으로 다시 눌러도 목록을 비운 채 두지 않는다 */
+  const [listKey, setListKey] = useState(0)
 
   const [data, setData] = useState<AdminCustomerPage | null>(null)
   const [loadError, setLoadError] = useState('')
@@ -152,7 +157,7 @@ function CustomersView() {
       })
       .catch((e) => { if (!cancelled) setLoadError(errorMessage(e, '고객 목록을 불러오지 못했습니다.')) })
     return () => { cancelled = true }
-  }, [brandId, segment, keyword, page, reloadKey])
+  }, [brandId, segment, keyword, page, reloadKey, listKey])
 
   useEffect(() => {
     if (brandId === null || selectedId === null) return
@@ -169,6 +174,8 @@ function CustomersView() {
 
   function resetView() {
     setData(null)
+    // 조건이 그대로여도 목록을 다시 읽는다(#1204)
+    setListKey((k) => k + 1)
     setLoadError('')
   }
 
@@ -330,6 +337,7 @@ function CustomersView() {
               <p className="text-xs text-gray-400">
                 쇼핑몰 주문은 로그인 계정으로, 비회원은 보내는 분 휴대폰으로 고객에 묶여요. 전화 주문은 접수할 때 고객을 골라야 연결돼요.
               </p>
+              {brandId !== null && <BrandPointRate key={brandId} brandId={brandId} onChange={setBrandPointRate} />}
             </CardContent>
           </Card>
 
@@ -357,6 +365,8 @@ function CustomersView() {
                         <TableHead>전화</TableHead>
                         <TableHead className="text-right">결제 주문</TableHead>
                         <TableHead className="text-right">결제 합계</TableHead>
+                        <TableHead className="text-right">기본 적립률</TableHead>
+                        <TableHead className="text-right">보유 포인트</TableHead>
                         <TableHead>최근 주문</TableHead>
                         <TableHead>메모</TableHead>
                       </TableRow>
@@ -382,6 +392,18 @@ function CustomersView() {
                           <TableCell className="whitespace-nowrap">{phone(c.phone)}</TableCell>
                           <TableCell className="whitespace-nowrap text-right">{c.orderCount.toLocaleString('ko-KR')}건</TableCell>
                           <TableCell className="whitespace-nowrap text-right">{won(c.paidAmount)}</TableCell>
+                          <TableCell
+                            className={`whitespace-nowrap text-right ${c.defaultPointRate == null ? 'text-gray-400' : ''}`}
+                          >
+                            {c.defaultPointRate != null
+                              ? `${c.defaultPointRate}%`
+                              : brandPointRate != null
+                                ? `브랜드 기본 ${brandPointRate}%`
+                                : '미설정'}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap text-right">
+                            {c.pointBalance.toLocaleString('ko-KR')}P
+                          </TableCell>
                           <TableCell className="whitespace-nowrap">{date(c.lastOrderAt)}</TableCell>
                           <TableCell className="max-w-56 truncate text-gray-500">{c.memoPreview ?? ''}</TableCell>
                         </TableRow>

@@ -92,7 +92,7 @@ public class ShopOrderDocumentService implements ShopOrderDocumentUseCase {
         }
         String brandName = brandRepository.findById(brandId).map(ShopBrand::getName).orElse(null);
         return new OrderDocumentView(brandName, supplier, buyer(order, brandId), order.getOrderNo(),
-            LocalDate.now(clock), order.getDetails().deliveryAt(), order.getDetails().placeName(),
+            LocalDate.now(clock), order.getDetails().deliveryAt(), order.getDetails().deliveryPlace(),
             order.getDetails().receiverName(),
             order.getItems().stream().map(i -> new OrderDocumentView.Item(i.getName(), i.getSpec(), i.getQuantity(),
                 i.getUnitPrice(), i.getLineAmount())).toList(),

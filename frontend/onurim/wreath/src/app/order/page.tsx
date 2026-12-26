@@ -16,7 +16,7 @@ import { authStore, updateMember, useMember } from '@/lib/auth/authStore'
 import { draftStore, patchDraft, useDraft } from '@/lib/draft/draftStore'
 import { RIBBON_PRESETS } from '@/lib/ribbonPresets'
 import { eventKindLabel, suggestedReceiver } from '@/lib/event'
-import { formatPhoneInput, formatPrice, formatScheduledAt, isValidPhone } from '@/lib/format'
+import { formatPhoneInput, formatPrice, formatScheduledAt, formatShortSchedule, isValidPhone } from '@/lib/format'
 import type { EventInfo, Member, OrderForm, SenderInfo } from '@/types/wreath'
 
 const EMPTY_FORM: OrderForm = {
@@ -65,8 +65,25 @@ function validate(form: OrderForm, now: string): FormErrors {
   return errors
 }
 
-function initialForm(member: Member | null, sender: SenderInfo | null | undefined, event: EventInfo): OrderForm {
+/** 10분 단위로 올림(가장 이른 배송 시간을 보기 좋게). */
+function roundUpTo10(value: string): string {
+  const d = new Date(value)
+  d.setMinutes(Math.ceil(d.getMinutes() / 10) * 10, 0, 0)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+/**
+ * 근조는 일시를 묻지 않으므로 가장 빠른 배송 시간으로 채운다. 부고 일정(발인일 수 있음)에 맞추면 늦으니 기본값으로 쓰지 않는다.
+ * 그 외 행사는 행사 일시(가능하면).
+ */
+function defaultDeliveryAt(event: EventInfo): string {
+  if (event.kind === 'FUNERAL') return roundUpTo10(earliestDelivery())
   const scheduled = event.scheduledAt.slice(0, 16)
+  return scheduled >= earliestDelivery() ? scheduled : ''
+}
+
+function initialForm(member: Member | null, sender: SenderInfo | null | undefined, event: EventInfo): OrderForm {
   return {
     ...EMPTY_FORM,
     ribbonLeft: member?.ribbonLeft ?? '',
@@ -74,7 +91,7 @@ function initialForm(member: Member | null, sender: SenderInfo | null | undefine
     senderPhone: sender?.phone || member?.phone || '',
     placeName: event.venueName,
     address: event.address,
-    deliveryAt: scheduled >= earliestDelivery() ? scheduled : '',
+    deliveryAt: defaultDeliveryAt(event),
     receiverName: event.receiverName || suggestedReceiver(event),
   }
 }
@@ -209,7 +226,9 @@ function OrderFormView({ draft }: { draft: ReadyDraft }) {
             error={submitted ? errors.deliveryAt : ''}
             hint={
               event.kind === 'FUNERAL'
-                ? `행사 일시보다 앞당겨도 돼요. 빈소가 차려진 뒤 빨리 받는 경우가 많아요. (지금부터 ${MIN_LEAD_HOURS}시간 이후)`
+                ? event.scheduledAt
+                  ? `부고의 일정(${formatShortSchedule(event.scheduledAt)}) 전에 도착하도록 가장 빠른 시간으로 넣었어요. 바꿀 수 있어요. (지금부터 ${MIN_LEAD_HOURS}시간 이후)`
+                  : `근조화환은 빈소가 차려진 뒤 빨리 받는 경우가 많아 가장 빠른 시간으로 넣었어요. 바꿀 수 있어요. (지금부터 ${MIN_LEAD_HOURS}시간 이후)`
                 : `꽃집 준비·배송에 최소 ${MIN_LEAD_HOURS}시간이 필요해요.`
             }
           >

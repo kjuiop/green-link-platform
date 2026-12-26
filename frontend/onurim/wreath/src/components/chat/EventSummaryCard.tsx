@@ -1,5 +1,5 @@
 import { EvidenceLine } from './ChatBubble'
-import { SLOT_ORDER, isFilled, isSenderFilled, slotLabel, slotValue, type SenderField } from '@/lib/conversation'
+import { isFilled, slotsFor, isSenderFilled, slotLabel, slotValue, type SenderField } from '@/lib/conversation'
 import { eventKindLabel } from '@/lib/event'
 import type { EventInfo, SenderInfo, SlotKey } from '@/types/wreath'
 
@@ -46,13 +46,13 @@ function Row({
 
 export function EventSummaryCard({ event, sender, onEditSender, onEdit, onEditKind, onConfirm }: EventSummaryCardProps) {
   const requiredReady =
-    SLOT_ORDER.filter((slot) => slot !== 'targetName').every((slot) => isFilled(slot, event)) && isSenderFilled(sender)
+    slotsFor(event.kind).filter((slot) => slot !== 'targetName').every((slot) => isFilled(slot, event)) && isSenderFilled(sender)
 
   return (
     <section aria-label="행사 정보 요약" className="rounded-2xl bg-white p-4 shadow-sm">
       <div className="divide-y divide-gray-100">
         <Row label="행사 종류" value={eventKindLabel(event.kind)} onEdit={onEditKind} />
-        {SLOT_ORDER.map((slot) => (
+        {slotsFor(event.kind).map((slot) => (
           <Row
             key={slot}
             label={slotLabel(slot, event.kind)}

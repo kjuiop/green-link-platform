@@ -13,6 +13,9 @@ const TYPE_LABEL: Record<PointTransactionType, string> = {
   EARN: '배송 완료 적립',
   USE: '주문에 사용',
   USE_CANCEL: '사용 취소',
+  ORDER_EARN: '주문 적립',
+  ORDER_EARN_CANCEL: '적립 취소',
+  ORDER_EARN_ADJUST: '적립 조정',
   EXPIRE: '소멸',
   ADJUST: '조정',
 }
