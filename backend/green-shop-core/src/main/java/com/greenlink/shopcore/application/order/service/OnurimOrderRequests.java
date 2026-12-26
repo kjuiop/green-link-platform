@@ -39,7 +39,7 @@ final class OnurimOrderRequests {
         if (isBlank(d.sido()) || isBlank(d.sigungu()) || isBlank(d.placeName()) || order.getItems().isEmpty()) {
             throw new IllegalStateException("지역·장소 이름이 없는 주문이라 온우림에 보낼 수 없어요");
         }
-        return build(order, order.getOrderNo(), order.getItems(), d.placeName(), d.memo());
+        return build(order, order.getOrderNo(), order.getItems(), d.deliveryAddress(), d.placeName(), d.memo());
     }
 
     /**
@@ -50,7 +50,11 @@ final class OnurimOrderRequests {
      */
     static OnurimOrderRequest forStaff(ShopOrder order, String externalRef, List<ShopOrderItem> mapped) {
         ShopOrderDetails d = order.getDetails();
-        return build(order, externalRef, mapped, d.placeName() == null ? "" : d.placeName(), staffVendorMemo(order.getIntake()));
+        // 배송지 한 칸(#1192): 주소가 없으면(장소명만 있는 예전 주문) 장소명을 주소로 보내고 장소 칸은 비워 두 번 찍히지 않게 한다
+        boolean placeOnly = isBlank(d.deliveryAddress());
+        String address = placeOnly ? d.placeName() : d.deliveryAddress();
+        String placeName = placeOnly || d.placeName() == null ? "" : d.placeName();
+        return build(order, externalRef, mapped, address, placeName, staffVendorMemo(order.getIntake()));
     }
 
     static String staffVendorMemo(ShopOrderIntake in) {
@@ -64,8 +68,8 @@ final class OnurimOrderRequests {
         return memo.length() > VENDOR_MEMO_MAX ? memo.substring(0, VENDOR_MEMO_MAX) : memo;
     }
 
-    private static OnurimOrderRequest build(ShopOrder order, String externalRef, List<ShopOrderItem> items, String placeName,
-                                            String vendorMemo) {
+    private static OnurimOrderRequest build(ShopOrder order, String externalRef, List<ShopOrderItem> items, String address,
+                                            String placeName, String vendorMemo) {
         ShopOrderDetails d = order.getDetails();
         LocalDateTime at = d.deliveryAt();
         String eventType = EVENT_TYPE.getOrDefault(d.eventKind(), "기타");
@@ -93,7 +97,7 @@ final class OnurimOrderRequests {
             timeType.hasTime() ? at.format(HOUR) : "",
             timeType.hasTime() ? at.format(MINUTE) : "",
             timeType == DeliveryTimeType.CUSTOM ? order.getIntake().deliveryTimeCustom() : null,
-            d.deliveryAddress(),
+            address,
             d.deliveryAddressDetail(),
             eventType,
             placeName,

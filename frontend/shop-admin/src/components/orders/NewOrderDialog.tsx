@@ -10,6 +10,7 @@ import { RibbonPhraseChips } from '@/components/orders/RibbonPhraseChips'
 import { SIDO, sigunguOptions } from '@/data/regions'
 import { ApiError } from '@/lib/api/client'
 import { fetchIntakeCustomerContext, fetchOrder, receiveOrder, reviseOrder, searchIntakeCustomers, searchIntakeOwnProducts, searchIntakeProducts } from '@/lib/api/orderApi'
+import { deliveryPlace } from '@/lib/deliveryPlace'
 import { formatPhone, formatPhoneInput } from '@/lib/phone'
 import { CASH_RECEIPT_TYPE_LABEL, type CashReceiptType } from '@/types/customer'
 import {
@@ -225,7 +226,7 @@ export function NewOrderDialog({
   /** 배송시간 형식(#1152, 온우림과 같은 5가지). 3시간이내·직접입력은 시·분 없이 배송일만 */
   const [timeType, setTimeType] = useState<DeliveryTimeType>('BY')
   const [timeCustom, setTimeCustom] = useState('')
-  const [placeName, setPlaceName] = useState('')
+  /** 배송지 한 칸(#1192). 주소 칸에 저장한다(장소명 칸은 비움) */
   const [address, setAddress] = useState('')
   const [addressDetail, setAddressDetail] = useState('')
   const [sido, setSido] = useState('')
@@ -265,7 +266,7 @@ export function NewOrderDialog({
 
   const dirty =
     !!customer || lines.length > 0 ||
-    [ordererName, ordererPhone, deliveryDate, placeName, address, addressDetail, receiverName, receiverPhone, ribbonLeft,
+    [ordererName, ordererPhone, deliveryDate, address, addressDetail, receiverName, receiverPhone, ribbonLeft,
       ribbonRight, cardMessage, memo, vendorMemo, internalMemo, adjustment].some((v) => v.trim() !== '')
 
   // 고객 검색(2자 이상, 입력 멈춘 뒤 300ms)
@@ -318,7 +319,6 @@ export function NewOrderDialog({
     setMinute('00')
     setTimeType('BY')
     setTimeCustom('')
-    setPlaceName('')
     setAddress('')
     setAddressDetail('')
     setSido('')
@@ -368,8 +368,8 @@ export function NewOrderDialog({
       vendorName: i.vendorName,
       onurimPrice: i.onurimPrice,
     })))
-    setPlaceName(src.placeName ?? '')
-    setAddress(src.deliveryAddress ?? '')
+    // 예전 주문은 장소명·주소를 이어 한 칸에 보여 준다. 저장하면 이 한 칸 값으로 정리된다
+    setAddress(deliveryPlace(src.placeName, src.deliveryAddress))
     setAddressDetail(src.deliveryAddressDetail ?? '')
     setSido(src.sido ?? '')
     setSigungu(src.sigungu ?? '')
@@ -579,7 +579,7 @@ export function NewOrderDialog({
         bad.add('cashReceipt')
       }
     }
-    if (!placeName.trim() && !address.trim()) bad.add('place')
+    if (!address.trim()) bad.add('place')
     const itemsOk =
       lines.length > 0 &&
       lines.every((l) => {
@@ -621,7 +621,7 @@ export function NewOrderDialog({
       deliveryAt: `${deliveryAtValue()}:00`,
       deliveryTimeType: timeType,
       deliveryTimeCustom: timeType === 'CUSTOM' ? timeCustom.trim() : null,
-      placeName: placeName.trim() || null,
+      placeName: null,
       deliveryAddress: address.trim() || null,
       deliveryAddressDetail: addressDetail.trim() || null,
       sido: sido || null,
@@ -1041,23 +1041,21 @@ export function NewOrderDialog({
                 ) : timeType === 'WITHIN_3H' ? (
                   <p className="text-xs text-gray-500">수주사가 수주를 승인한 뒤 3시간 이내 배송이에요(온우림 기준).</p>
                 ) : null}
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <FieldLabel label="장소명" required>
+                <div className="grid gap-2 sm:grid-cols-[2fr_1fr]">
+                  <FieldLabel label="배송지" required>
                     <Input
-                      aria-label="장소명"
+                      aria-label="배송지"
                       className={bad('place')}
-                      placeholder={eventKind === 'FUNERAL' ? '예: 서울성모병원 장례식장' : eventKind === 'WEDDING' ? '예: 더채플앳청담' : '예: 판교 사무실'}
-                      value={placeName}
-                      onChange={(e) => setPlaceName(e.target.value)}
+                      maxLength={200}
+                      placeholder={eventKind === 'FUNERAL' ? '예: 서울 강남구 성모병원 장례식장' : eventKind === 'WEDDING' ? '예: 더채플앳청담' : '예: 판교 사무실 또는 도로명 주소'}
+                      value={address}
+                      onChange={(e) => setAddress(e.target.value)}
                     />
                   </FieldLabel>
                   <FieldLabel label={eventKind === 'FUNERAL' ? '빈소·호실' : eventKind === 'WEDDING' ? '홀·층' : '상세 위치'}>
                     <Input aria-label="상세 위치" value={addressDetail} onChange={(e) => setAddressDetail(e.target.value)} />
                   </FieldLabel>
                 </div>
-                <FieldLabel label="주소 (장소명이나 주소 중 하나는 필수)">
-                  <Input aria-label="주소" className={bad('place')} value={address} onChange={(e) => setAddress(e.target.value)} />
-                </FieldLabel>
                 <div className="flex flex-wrap items-end gap-2">
                   <FieldLabel label="지역(선택 · 발주 때 필요)">
                     <select aria-label="시도" className={SELECT_CLASS} value={sido} onChange={(e) => changeSido(e.target.value)}>
@@ -1170,7 +1168,7 @@ export function NewOrderDialog({
                 ordererPhone,
                 receiverName: receiverName.trim(),
                 receiverPhone,
-                place: [placeName.trim(), address.trim()].filter(Boolean).join(' · '),
+                place: address.trim(),
                 deliveryAt: deliveryDate ? formatDelivery(deliveryAtValue(), timeType, timeCustom.trim()) : '',
                 items: lines.map((l) => l.name.trim()).filter(Boolean).join(', '),
                 ribbonRight: ribbonRight.trim(),
@@ -1214,7 +1212,7 @@ const COMPARE_ROWS: { label: string; field: DuplicateField | null; old: (c: Dupl
     old: (c) => `${c.ordererName} · ${formatPhone(c.ordererPhone)}`,
     now: (o) => `${o.ordererName} · ${o.ordererPhone}`,
   },
-  { label: '장소', field: 'PLACE', old: (c) => [c.placeName, c.deliveryAddress].filter(Boolean).join(' · '), now: (o) => o.place },
+  { label: '배송지', field: 'PLACE', old: (c) => deliveryPlace(c.placeName, c.deliveryAddress), now: (o) => o.place },
   { label: '상품', field: 'PRODUCT', old: (c) => c.itemSummary, now: (o) => o.items },
   { label: '리본 문구', field: 'RIBBON', old: (c) => c.ribbonRight ?? '', now: (o) => o.ribbonRight },
   { label: '금액', field: null, old: (c) => won(c.totalAmount), now: (o) => won(o.total) },
@@ -1236,7 +1234,7 @@ function DuplicateCompare({ candidates, current, busy, onBack, onContinue }: {
           <div className="border-b border-gray-100 px-4 py-3">
             <Dialog.Title className="text-base font-semibold">비슷한 주문이 있어요</Dialog.Title>
             <Dialog.Description className="mt-1 text-xs text-gray-500">
-              같은 날 배송되는 주문 중 받는 분·주문자·장소·상품·리본이 여러 개 같아요. 같은 주문을 두 번 넣는 건 아닌지 확인해 주세요.
+              같은 날 배송되는 주문 중 받는 분·주문자·배송지·상품·리본이 여러 개 같아요. 같은 주문을 두 번 넣는 건 아닌지 확인해 주세요.
             </Dialog.Description>
           </div>
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3">

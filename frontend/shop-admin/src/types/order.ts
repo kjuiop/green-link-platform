@@ -504,7 +504,7 @@ export type DuplicateField = 'RECIPIENT' | 'ORDERER_PHONE' | 'PLACE' | 'PRODUCT'
 export const DUPLICATE_FIELD_LABEL: Record<DuplicateField, string> = {
   RECIPIENT: '받는 분',
   ORDERER_PHONE: '주문자 전화',
-  PLACE: '장소',
+  PLACE: '배송지',
   PRODUCT: '상품',
   RIBBON: '리본 문구',
 }
