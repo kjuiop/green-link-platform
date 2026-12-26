@@ -61,6 +61,9 @@ class OrderPointSyncTest {
             return ids.stream().distinct().filter(products::containsKey).collect(Collectors.toMap(i -> i, products::get));
         }
         public void saveProductSetting(Long b, ProductPointSetting s, LocalDateTime t) { products.put(s.productId(), s); }
+        Integer brand;
+        public Integer brandRate(Long b) { return brand; }
+        public void saveBrandRate(Long b, Integer bp, String n, LocalDateTime t) { brand = bp; }
     }
 
     static class Plans implements OrderPointPlanRepository {
@@ -154,6 +157,24 @@ class OrderPointSyncTest {
     private void pay(ShopOrder o, long amount) {
         allocated.put(o.getId(), amount);
         sync.afterPayment(BRAND, List.of(o.getId()));
+    }
+
+    @Test
+    void 고객률이_없으면_브랜드_기본_적립률_고객률이_있으면_고객률() {
+        settings.brand = 100;
+        sync.afterOrderSaved(order(1L, CUSTOMER, 0, direct("꽃", 50_000)));
+        assertThat(plans.rows.get(1L).expectedPoints()).isEqualTo(500);
+        assertThat(plans.rows.get(1L).lines().getFirst().source()).isEqualTo(PointRateSource.BRAND);
+
+        settings.customers.put(CUSTOMER, 300);
+        sync.afterOrderSaved(order(2L, CUSTOMER, 0, direct("꽃", 50_000)));
+        assertThat(plans.rows.get(2L).expectedPoints()).isEqualTo(1_500);
+        assertThat(plans.rows.get(2L).lines().getFirst().source()).isEqualTo(PointRateSource.CUSTOMER);
+
+        settings.brand = null;
+        settings.customers.clear();
+        sync.afterOrderSaved(order(3L, CUSTOMER, 0, direct("꽃", 50_000)));
+        assertThat(plans.rows.get(3L).lines().getFirst().source()).isEqualTo(PointRateSource.NONE);
     }
 
     @Test

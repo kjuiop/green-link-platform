@@ -20,6 +20,11 @@ public interface ShopPointRateUseCase {
     ProductPointSetting setProductPolicy(ManagementActor actor, Long brandId, Long productId, ProductPointPolicy policy,
                                          BigDecimal percent);
 
+    /** 브랜드 기본 적립률(#1213) — 고객률 미설정 고객에 쓴다. null = 미설정(0%) */
+    Integer brandRate(ManagementActor actor, Long brandId);
+
+    void setBrandRate(ManagementActor actor, Long brandId, BigDecimal percent);
+
     /** 목록용(권한은 목록을 연 쪽에서 확인) — 설정한 고객만 */
     Map<Long, Integer> customerRates(Long brandId, Collection<Long> customerIds);
 

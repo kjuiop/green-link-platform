@@ -13,7 +13,7 @@ import java.util.Map;
  * 예상 포인트 계산(#1207). 순수 계산 — 저장소를 모른다.
  * <ol>
  *   <li>적립 대상 금액: 줄 금액에서 주문 할인(음수 조정 금액)을 줄 금액 비율로 나눠 뺀다(추가금은 대상 아님)</li>
- *   <li>적용률: 자체 상품의 상품 적립률·적립 제외 → 고객 기본 적립률 → 미설정이면 0%(NONE)</li>
+ *   <li>적용률: 자체 상품의 상품 적립률·적립 제외 → 고객 기본 적립률 → 브랜드 기본 적립률(#1213) → 미설정이면 0%(NONE)</li>
  *   <li>포인트: 대상 금액 × 적용률, 줄마다 소수점 버림 후 합계</li>
  * </ol>
  * 고객이 없으면 모두 0%. 이미 적립된 주문을 고칠 때는 kept 의 같은 줄 적용률을 그대로 써서 적립률 변경이 소급되지 않게 한다.
@@ -27,6 +27,12 @@ public final class OrderPointPlanner {
 
     public static OrderPointPlan plan(Long orderId, Long brandId, Long customerId, List<Item> items,
                                       long adjustmentAmount, Integer customerRateBp,
+                                      Map<Long, ProductPointSetting> products, Map<String, OrderPointPlan.Line> kept) {
+        return plan(orderId, brandId, customerId, items, adjustmentAmount, customerRateBp, null, products, kept);
+    }
+
+    public static OrderPointPlan plan(Long orderId, Long brandId, Long customerId, List<Item> items,
+                                      long adjustmentAmount, Integer customerRateBp, Integer brandRateBp,
                                       Map<Long, ProductPointSetting> products, Map<String, OrderPointPlan.Line> kept) {
         String signature = signature(customerId, items, adjustmentAmount);
         long[] bases = bases(items, adjustmentAmount);
@@ -54,6 +60,9 @@ public final class OrderPointPlanner {
                 } else if (customerRateBp != null) {
                     bp = customerRateBp;
                     source = PointRateSource.CUSTOMER;
+                } else if (brandRateBp != null) {
+                    bp = brandRateBp;
+                    source = PointRateSource.BRAND;
                 } else {
                     bp = 0;
                     source = PointRateSource.NONE;

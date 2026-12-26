@@ -406,7 +406,7 @@ export function CustomerProfileDialog({ brandId, detail, onClose, onSaved, onOpe
                   disabled={!rateLoaded}
                   onChange={(e) => { setRateInput(e.target.value.replace(/[^\d.]/g, '')); setError('') }}
                 />
-                <span className="text-xs text-gray-400">비우면 미설정(0%로 계산), 0~100</span>
+                <span className="text-xs text-gray-400">비우면 브랜드 기본 적립률 사용(미설정이면 0%), 0~100</span>
               </div>
               <span className="block text-xs text-gray-400">
                 상품별 적립률이 없는 상품·직접 입력 상품에 적용해요. 바꿔도 이미 적립된 주문은 그대로예요.

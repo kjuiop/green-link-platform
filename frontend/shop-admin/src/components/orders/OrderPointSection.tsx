@@ -65,7 +65,7 @@ export function OrderPointSection({ brandId, orderId, version, cancelled }: {
         <span>
           적립됨 <b className={`text-sm ${data.earned > 0 ? 'text-green-700' : 'text-gray-900'}`}>{p(data.earned)}</b>
         </span>
-        {!data.customerRateSet && <span className="text-amber-700">고객 기본 적립률 미설정(0%로 계산)</span>}
+        {!data.customerRateSet && <span className="text-amber-700">고객·브랜드 기본 적립률 미설정(0%로 계산)</span>}
       </div>
       {data.plan.lines.length > 0 && (
         <ul className="mt-2 space-y-0.5 text-xs text-gray-500">

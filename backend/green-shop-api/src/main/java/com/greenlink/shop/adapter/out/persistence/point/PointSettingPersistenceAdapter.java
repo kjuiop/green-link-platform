@@ -20,16 +20,19 @@ import java.util.stream.Collectors;
 class PointSettingPersistenceAdapter implements PointSettingRepository, OrderPointPlanRepository {
 
     private final ShopCustomerPointRateJpaRepository customerRates;
+    private final ShopBrandPointRateJpaRepository brandRates;
     private final ShopOwnProductPointSettingJpaRepository productSettings;
     private final ShopOrderPointPlanJpaRepository plans;
     private final ShopOrderPointLineJpaRepository lines;
     private final Clock clock;
 
     PointSettingPersistenceAdapter(ShopCustomerPointRateJpaRepository customerRates,
+                                   ShopBrandPointRateJpaRepository brandRates,
                                    ShopOwnProductPointSettingJpaRepository productSettings,
                                    ShopOrderPointPlanJpaRepository plans, ShopOrderPointLineJpaRepository lines,
                                    Clock clock) {
         this.customerRates = customerRates;
+        this.brandRates = brandRates;
         this.productSettings = productSettings;
         this.plans = plans;
         this.lines = lines;
@@ -60,6 +63,18 @@ class PointSettingPersistenceAdapter implements PointSettingRepository, OrderPoi
             .orElseGet(() -> new ShopCustomerPointRateJpaEntity(brandId, customerId));
         e.change(rateBp, adminName, now);
         customerRates.saveAndFlush(e);
+    }
+
+    @Override
+    public Integer brandRate(Long brandId) {
+        return brandRates.findById(brandId).map(ShopBrandPointRateJpaEntity::getRateBp).orElse(null);
+    }
+
+    @Override
+    public void saveBrandRate(Long brandId, Integer rateBp, String adminName, LocalDateTime now) {
+        ShopBrandPointRateJpaEntity e = brandRates.findById(brandId).orElseGet(() -> new ShopBrandPointRateJpaEntity(brandId));
+        e.change(rateBp, adminName, now);
+        brandRates.saveAndFlush(e);
     }
 
     @Override

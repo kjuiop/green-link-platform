@@ -16,6 +16,11 @@ public interface PointSettingRepository {
 
     void saveCustomerRate(Long brandId, Long customerId, Integer rateBp, String adminName, LocalDateTime now);
 
+    /** 브랜드 기본 적립률(#1213) — 고객률 미설정 고객에 쓴다. null = 미설정(0%) */
+    Integer brandRate(Long brandId);
+
+    void saveBrandRate(Long brandId, Integer rateBp, String adminName, LocalDateTime now);
+
     /** 설정한 상품만(없으면 고객률 사용) */
     Map<Long, ProductPointSetting> productSettings(Long brandId, Collection<Long> productIds);
 

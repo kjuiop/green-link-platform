@@ -33,6 +33,14 @@ public class ShopPointRateWriter {
     }
 
     @Transactional
+    public void saveBrandRate(Long companyId, Long brandId, Integer before, Integer rateBp, String adminName,
+                              LocalDateTime now) {
+        settingRepository.saveBrandRate(brandId, rateBp, adminName, now);
+        audit.record(AuditEntry.of(AuditAction.CUSTOMER_UPDATE, companyId, brandId, "BRAND", brandId,
+            "브랜드 기본 적립률 " + label(before) + " → " + label(rateBp)));
+    }
+
+    @Transactional
     public void saveProductSetting(Long companyId, Long brandId, ProductPointSetting before, ProductPointSetting next,
                                    LocalDateTime now) {
         settingRepository.saveProductSetting(brandId, next, now);

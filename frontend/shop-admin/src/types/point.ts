@@ -7,8 +7,8 @@ export const PRODUCT_POINT_POLICIES: { value: ProductPointPolicy; label: string 
   { value: 'EXCLUDED', label: '적립 제외' },
 ]
 
-/** PRODUCT: 상품 적립률, EXCLUDED: 적립 제외 상품, CUSTOMER: 고객 기본 적립률, NONE: 고객 적립률 미설정(0%) */
-export type PointRateSource = 'PRODUCT' | 'EXCLUDED' | 'CUSTOMER' | 'NONE'
+/** PRODUCT: 상품 적립률, EXCLUDED: 적립 제외, CUSTOMER: 고객 기본 적립률, BRAND: 브랜드 기본 적립률(#1213), NONE: 모두 미설정(0%) */
+export type PointRateSource = 'PRODUCT' | 'EXCLUDED' | 'CUSTOMER' | 'BRAND' | 'NONE'
 
 export interface PointPlanLine {
   name: string
@@ -66,7 +66,9 @@ export function sourceText(source: PointRateSource, rate: number): string {
       return '적립 제외'
     case 'CUSTOMER':
       return `고객 ${rate}%`
+    case 'BRAND':
+      return `브랜드 기본 ${rate}%`
     default:
-      return '고객률 미설정(0%)'
+      return '적립률 미설정(0%)'
   }
 }
