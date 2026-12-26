@@ -16,6 +16,7 @@ import type {
   ReceiveOrderBody,
   VendorCandidate,
   DispatchOptions,
+  ChangeDeliveryResult,
 } from '@/types/order'
 import { apiFetch } from './client'
 
@@ -102,6 +103,20 @@ export function reassignOrder(
   return apiFetch<AdminOrderDetail>(`${base(brandId)}/${orderId}/reassign`, {
     method: 'POST',
     body: { vendorCompanyId, expectedTotalAmount },
+  })
+}
+
+/** 발주된 주문 배송지·빈소/호실 수정(#1196) — 온우림 주문서에 먼저 반영. version 은 화면이 연 주문 버전 */
+export function changeOrderDelivery(
+  brandId: number,
+  orderId: number,
+  deliveryPlace: string,
+  addressDetail: string,
+  version: number,
+): Promise<ChangeDeliveryResult> {
+  return apiFetch<ChangeDeliveryResult>(`${base(brandId)}/${orderId}/delivery`, {
+    method: 'PUT',
+    body: { deliveryPlace, addressDetail, version },
   })
 }
 

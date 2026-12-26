@@ -203,6 +203,9 @@ class ShopSecurityRulesTest {
         @Bean com.greenlink.shopcore.application.order.usecase.ShopOrderDispatchUseCase shopOrderDispatchUseCase() {
             return mock(com.greenlink.shopcore.application.order.usecase.ShopOrderDispatchUseCase.class);
         }
+        @Bean com.greenlink.shopcore.application.order.usecase.ShopOrderDeliveryChangeUseCase shopOrderDeliveryChangeUseCase() {
+            return mock(com.greenlink.shopcore.application.order.usecase.ShopOrderDeliveryChangeUseCase.class);
+        }
         @Bean com.greenlink.shopcore.application.order.usecase.ShopOrderStatusChangeUseCase shopOrderStatusChangeUseCase() {
             return mock(com.greenlink.shopcore.application.order.usecase.ShopOrderStatusChangeUseCase.class);
         }
@@ -299,6 +302,7 @@ class ShopSecurityRulesTest {
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderStatusChangeUseCase statusChangeUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderReviseUseCase reviseUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderDispatchUseCase dispatchUseCase;
+    @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderDeliveryChangeUseCase deliveryChangeUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderIntakeLookupUseCase intakeLookupUseCase;
     @Autowired com.greenlink.shopcore.application.ownproduct.usecase.OwnProductManagementUseCase ownProductUseCase;
 
@@ -1320,6 +1324,28 @@ class ShopSecurityRulesTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.orderNo").value("S-20261202-ABC234"));
         verify(orderManagementUseCase).get(any(), eq(1L), eq(5L));
+    }
+
+    @Test
+    void 배송지_수정은_인증이_필요하고_배송지가_비면_400_결과에_꽃집_수락_여부를_준다() throws Exception {
+        String body = "{\"deliveryPlace\":\"서울 서초구 강남성모병원\",\"addressDetail\":\"3호실\",\"version\":3}";
+        mvc.perform(put("/api/brands/1/orders/5/delivery").contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(put("/api/brands/1/orders/5/delivery").header("Authorization", brandAdmin())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"deliveryPlace\":\" \",\"version\":3}"))
+            .andExpect(status().isBadRequest());
+        verifyNoInteractions(deliveryChangeUseCase);
+
+        when(deliveryChangeUseCase.changeDelivery(any(), eq(1L), eq(5L), eq("서울 서초구 강남성모병원"), eq("3호실"), eq(3L)))
+            .thenReturn(new com.greenlink.shopcore.application.order.usecase.ShopOrderDeliveryChangeUseCase.DeliveryChanged(
+                order(), List.of("배송지"), true));
+        when(orderManagementUseCase.get(any(), eq(1L), eq(5L))).thenReturn(order());
+        mvc.perform(put("/api/brands/1/orders/5/delivery").header("Authorization", brandAdmin())
+                .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.order.orderNo").value("S-20261202-ABC234"))
+            .andExpect(jsonPath("$.changes[0]").value("배송지"))
+            .andExpect(jsonPath("$.vendorAccepted").value(true));
     }
 
     @Test

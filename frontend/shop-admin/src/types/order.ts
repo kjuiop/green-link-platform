@@ -543,3 +543,10 @@ export interface DeliveryPhoto {
   sentToCustomer: boolean
   uploadedAt: string | null
 }
+
+/** 발주된 주문 배송지 수정 결과(#1196). vendorAccepted 면 꽃집에 전화로도 알려야 한다 */
+export interface ChangeDeliveryResult {
+  order: AdminOrderDetail
+  changes: string[]
+  vendorAccepted: boolean
+}

@@ -46,6 +46,7 @@ public class ShopAdminOrderController {
     private final com.greenlink.shopcore.application.order.usecase.ShopOrderStatusChangeUseCase statusChangeUseCase;
     private final com.greenlink.shopcore.application.order.usecase.ShopOrderReviseUseCase reviseUseCase;
     private final com.greenlink.shopcore.application.order.usecase.ShopOrderDispatchUseCase dispatchUseCase;
+    private final com.greenlink.shopcore.application.order.usecase.ShopOrderDeliveryChangeUseCase deliveryChangeUseCase;
     private final Clock clock;
 
     public ShopAdminOrderController(ShopOrderManagementUseCase managementUseCase,
@@ -57,7 +58,9 @@ public class ShopAdminOrderController {
                                     com.greenlink.shopcore.application.order.usecase.ShopOrderStatusChangeUseCase statusChangeUseCase,
                                     com.greenlink.shopcore.application.order.usecase.ShopOrderReviseUseCase reviseUseCase,
                                     com.greenlink.shopcore.application.order.usecase.ShopOrderDispatchUseCase dispatchUseCase,
+                                    com.greenlink.shopcore.application.order.usecase.ShopOrderDeliveryChangeUseCase deliveryChangeUseCase,
                                     Clock clock) {
+        this.deliveryChangeUseCase = deliveryChangeUseCase;
         this.dispatchUseCase = dispatchUseCase;
         this.reviseUseCase = reviseUseCase;
         this.statusChangeUseCase = statusChangeUseCase;
@@ -110,6 +113,20 @@ public class ShopAdminOrderController {
         // 커밋 뒤 다시 읽어 올라간 version 을 돌려준다(저장 직후 객체는 flush 전 버전) — 이어서 또 고칠 때 거짓 충돌이 없게
         return AdminOrderDetailResponse.from(managementUseCase.get(principal.toActor(), brandId, orderId),
             handOffUseCase.testPaymentEnabled(), now());
+    }
+
+    /** 발주된 주문 배송지·빈소/호실 수정(#1196): 온우림에 먼저 반영. 배송완료·취소면 409 SHOP_ORDER_039, 버전이 다르면 409 SHOP_ORDER_027 */
+    @org.springframework.web.bind.annotation.PutMapping("/{orderId}/delivery")
+    public com.greenlink.shop.adapter.in.web.dto.ChangeDeliveryResponse changeDelivery(
+        @PathVariable Long brandId, @PathVariable Long orderId,
+        @Valid @RequestBody com.greenlink.shop.adapter.in.web.dto.ChangeDeliveryRequest request,
+        @AuthenticationPrincipal ShopPrincipal principal) {
+        var changed = deliveryChangeUseCase.changeDelivery(principal.toActor(), brandId, orderId, request.deliveryPlace(),
+            request.addressDetail(), request.version());
+        // 커밋 뒤 다시 읽어 올라간 version 을 돌려준다(revise 와 같은 이유)
+        return new com.greenlink.shop.adapter.in.web.dto.ChangeDeliveryResponse(
+            AdminOrderDetailResponse.from(managementUseCase.get(principal.toActor(), brandId, orderId),
+                handOffUseCase.testPaymentEnabled(), now()), changed.changes(), changed.vendorAccepted());
     }
 
     @PostMapping("/{orderId}/status")

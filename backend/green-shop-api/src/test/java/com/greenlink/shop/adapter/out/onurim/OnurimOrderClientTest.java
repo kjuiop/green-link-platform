@@ -133,4 +133,25 @@ class OnurimOrderClientTest {
         assertThat(client.photos("S-2")).isEmpty();
         assertThat(catchThrowableOfType(OnurimOrderException.class, () -> client.photos("S-3")).isRetryable()).isTrue();
     }
+
+    @Test
+    void 배송지_수정은_PUT으로_시크릿과_본문을_보내고_배송완료_거절은_오류_코드를_넘긴다() {
+        server.expect(requestTo(URL + "/S-1/delivery"))
+            .andExpect(method(HttpMethod.PUT))
+            .andExpect(header("X-Internal-Secret", "s3cret"))
+            .andExpect(jsonPath("$.address").value("서울 서초구 강남성모병원"))
+            .andExpect(jsonPath("$.addressDetail").value("3호실"))
+            .andExpect(jsonPath("$.placeName").value(""))
+            .andRespond(withSuccess("{\"orderId\":500}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(URL + "/S-2/delivery")).andRespond(withStatus(HttpStatus.CONFLICT)
+            .contentType(MediaType.APPLICATION_JSON).body("{\"code\":\"SHOPSVC_009\",\"message\":\"배송완료\"}"));
+
+        client.updateDelivery("S-1", "서울 서초구 강남성모병원", "3호실", "");
+        OnurimOrderException e = catchThrowableOfType(OnurimOrderException.class,
+            () -> client.updateDelivery("S-2", "서울", null, ""));
+
+        assertThat(e.getCode()).isEqualTo("SHOPSVC_009");
+        assertThat(e.isRetryable()).isFalse();
+        server.verify();
+    }
 }
