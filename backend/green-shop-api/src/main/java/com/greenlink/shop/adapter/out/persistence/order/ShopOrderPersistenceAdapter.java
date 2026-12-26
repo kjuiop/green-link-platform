@@ -1,5 +1,8 @@
 package com.greenlink.shop.adapter.out.persistence.order;
 
+import com.greenlink.shop.adapter.out.persistence.evidence.ShopOrderEvidenceJpaEntity;
+import com.greenlink.shopcore.domain.evidence.model.EvidenceStatus;
+
 import com.greenlink.shopcore.domain.customer.model.CustomerOrderStats;
 import com.greenlink.shopcore.domain.order.model.OnurimProgress;
 import com.greenlink.shopcore.domain.order.model.ShopCustomerOrderStatus;
@@ -173,6 +176,15 @@ class ShopOrderPersistenceAdapter implements ShopOrderRepository {
             }
             if (search.uncheckedOnly()) {
                 where.add(uncheckedPredicate(root, cb));
+            }
+            if (search.evidencePendingOnly()) {
+                // 증빙 미처리(#1200): 처리 행(발행완료·발행 불필요)이 없고 취소되지 않은 주문
+                var done = query.subquery(Long.class);
+                var ev = done.from(ShopOrderEvidenceJpaEntity.class);
+                done.select(ev.get("orderId")).where(cb.equal(ev.get("orderId"), root.get("id")),
+                    ev.get("status").in(EvidenceStatus.ISSUED, EvidenceStatus.NOT_REQUIRED));
+                where.add(cb.not(cb.exists(done)));
+                where.add(cb.notEqual(root.get("orderStatus"), ShopCustomerOrderStatus.CANCELLED));
             }
             String kw = search.keyword() == null ? "" : search.keyword().trim();
             if (!kw.isEmpty()) {

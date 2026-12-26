@@ -101,7 +101,7 @@ class ShopSecurityRulesTest {
     @Import({SecurityConfig.class, ShopJwtProvider.class, GlobalExceptionHandler.class,
         ShopAuthController.class, ShopSignupController.class, ShopPasswordSetupController.class, ClientIpResolver.class, AccessRequestController.class, MemberController.class, BrandController.class, MenuController.class, OnurimApplicationController.class,
         MenuManagementController.class, CompanyOverviewController.class,
-        BrandSaleSettingController.class, ShopCustomerProductController.class, ShopCustomerOrderController.class, ShopAdminOrderController.class, ShopAdminDashboardController.class, ShopAdminLedgerController.class, ShopAdminDepositController.class, ShopAdminInvoiceController.class, InvoiceExcelWriter.class, BrandBusinessInfoController.class, ShopAdminOrderPhotoController.class, ShopAdminPrintController.class, ShopAdminOrderDocumentController.class,
+        BrandSaleSettingController.class, ShopCustomerProductController.class, ShopCustomerOrderController.class, ShopAdminOrderController.class, ShopAdminDashboardController.class, ShopAdminLedgerController.class, ShopAdminDepositController.class, ShopAdminInvoiceController.class, InvoiceExcelWriter.class, BrandBusinessInfoController.class, ShopAdminOrderPhotoController.class, ShopAdminPrintController.class, ShopAdminOrderDocumentController.class, ShopAdminOrderEvidenceController.class,
         ShopCustomerAiController.class, ShopAdminAiSettingController.class, ShopConversationLogController.class,
         ShopCustomerPlaceController.class, ShopAdminSiteSettingController.class, ShopCustomerVendorController.class,
         ShopAdminCustomerController.class, ShopAdminCustomerContactController.class, ShopCustomerSenderController.class,
@@ -206,6 +206,9 @@ class ShopSecurityRulesTest {
         @Bean com.greenlink.shopcore.application.order.usecase.ShopOrderDeliveryChangeUseCase shopOrderDeliveryChangeUseCase() {
             return mock(com.greenlink.shopcore.application.order.usecase.ShopOrderDeliveryChangeUseCase.class);
         }
+        @Bean com.greenlink.shopcore.application.evidence.usecase.ShopOrderEvidenceUseCase shopOrderEvidenceUseCase() {
+            return mock(com.greenlink.shopcore.application.evidence.usecase.ShopOrderEvidenceUseCase.class);
+        }
         @Bean com.greenlink.shopcore.application.order.usecase.ShopOrderStatusChangeUseCase shopOrderStatusChangeUseCase() {
             return mock(com.greenlink.shopcore.application.order.usecase.ShopOrderStatusChangeUseCase.class);
         }
@@ -303,6 +306,7 @@ class ShopSecurityRulesTest {
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderReviseUseCase reviseUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderDispatchUseCase dispatchUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderDeliveryChangeUseCase deliveryChangeUseCase;
+    @Autowired com.greenlink.shopcore.application.evidence.usecase.ShopOrderEvidenceUseCase evidenceUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderIntakeLookupUseCase intakeLookupUseCase;
     @Autowired com.greenlink.shopcore.application.ownproduct.usecase.OwnProductManagementUseCase ownProductUseCase;
 
@@ -991,7 +995,19 @@ class ShopSecurityRulesTest {
             .andExpect(jsonPath("$.items[0].orderNo").value("S-20261202-ABC234"))
             .andExpect(jsonPath("$.items[0].itemSummary").value("근조화환"))
             .andExpect(jsonPath("$.items[0].vendorName").value("가게A"))
-            .andExpect(jsonPath("$.items[0].ordererPhone").doesNotExist());
+            .andExpect(jsonPath("$.items[0].ordererPhone").doesNotExist())
+            .andExpect(jsonPath("$.items[0].evidenceStatus").value("PENDING"));
+
+        // 증빙 미처리만(#1200)도 함께 넘기고, 처리한 주문은 그 상태로
+        var pendingOnly = new com.greenlink.shopcore.application.order.dto.OrderListQuery(null, null, null, null, null,
+            null, null, false, true);
+        when(orderManagementUseCase.list(any(), eq(1L), eq(pendingOnly), eq(0), eq(20)))
+            .thenReturn(new com.greenlink.shopcore.application.order.dto.OrderListResult(page, 130000, 0));
+        when(evidenceUseCase.statuses(eq(1L), any())).thenReturn(java.util.Collections.singletonMap(order().getId(), // 이 테스트 주문은 id 가 없다
+            com.greenlink.shopcore.domain.evidence.model.EvidenceStatus.NOT_REQUIRED));
+        mvc.perform(get("/api/brands/1/orders?evidencePendingOnly=true").header("Authorization", partnerAdmin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].evidenceStatus").value("NOT_REQUIRED"));
     }
 
     @Test
@@ -1324,6 +1340,31 @@ class ShopSecurityRulesTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.orderNo").value("S-20261202-ABC234"));
         verify(orderManagementUseCase).get(any(), eq(1L), eq(5L));
+    }
+
+    @Test
+    void 증빙처리는_인증이_필요하고_종류가_없으면_400_처리하면_상태를_준다() throws Exception {
+        mvc.perform(get("/api/brands/1/orders/5/evidence")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/brands/1/orders/5/evidence/issue").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"type\":\"TAX_INVOICE\"}")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/brands/1/orders/5/evidence/issue").header("Authorization", brandAdmin())
+            .contentType(MediaType.APPLICATION_JSON).content("{\"externalNo\":\"1\"}")).andExpect(status().isBadRequest());
+        verify(evidenceUseCase, org.mockito.Mockito.never()).get(any(), any(), any());
+        verify(evidenceUseCase, org.mockito.Mockito.never()).markIssued(any(), any(), any(), any(), any(), any());
+
+        var evidence = com.greenlink.shopcore.domain.evidence.model.OrderEvidence.restore(1L, 0L, 1L, 5L,
+            com.greenlink.shopcore.domain.evidence.model.EvidenceStatus.ISSUED, 10L, "김담당",
+            java.time.LocalDateTime.of(2026, 12, 26, 15, 0), null);
+        when(evidenceUseCase.markIssued(any(), eq(1L), eq(5L),
+                eq(com.greenlink.shopcore.domain.evidence.model.EvidenceType.TAX_INVOICE), eq("2026-001"), eq(null)))
+            .thenReturn(new com.greenlink.shopcore.application.evidence.usecase.ShopOrderEvidenceUseCase.EvidenceView(
+                evidence, List.of(), false, false));
+        mvc.perform(post("/api/brands/1/orders/5/evidence/issue").header("Authorization", brandAdmin())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"type\":\"TAX_INVOICE\",\"externalNo\":\"2026-001\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("ISSUED"))
+            .andExpect(jsonPath("$.changedByName").value("김담당"))
+            .andExpect(jsonPath("$.canRevert").value(false));
     }
 
     @Test

@@ -67,6 +67,8 @@ export interface AdminOrderRow {
   /** 배송시간 형식(#1152). 이전 주문은 BY */
   deliveryTimeType: DeliveryTimeType
   deliveryTimeCustom: string | null
+  /** 증빙(#1200): 처리 기록이 없으면 PENDING */
+  evidenceStatus: import('./evidence').EvidenceStatus
 }
 
 export interface AdminOrderPage {
