@@ -139,6 +139,7 @@ class ShopLedgerServiceTest {
     @Test
     void 기록기는_지금까지_합과의_차액만_쌓는다() {
         ShopLedgerRecorder recorder = new ShopLedgerRecorder(ledgerRepository,
+            org.mockito.Mockito.mock(com.greenlink.shopcore.application.point.service.OrderPointSync.class),
             Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE));
         given(ledgerRepository.totalsOf(5L)).willReturn(new OrderLedger.Totals(80000, 0));
 

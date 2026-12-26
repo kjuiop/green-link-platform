@@ -2,6 +2,7 @@ package com.greenlink.shopcore.domain.point.port;
 
 import com.greenlink.shopcore.domain.point.model.PointTransaction;
 
+import com.greenlink.shopcore.domain.point.model.PointTransactionType;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.OptionalLong;
@@ -26,4 +27,23 @@ public interface ShopPointRepository {
 
     /** 고객 기록을 합칠 때 거래 내역을 옮긴다(잔액은 호출자가 옮긴다). */
     void moveTransactions(Long brandId, Long fromCustomerId, Long toCustomerId);
+
+    /** 판매주문 적립(#1207): 그 주문의 고객별 순적립·줄 수(잠그며 읽기 — 같은 트랜잭션에서 이어 쓴다) */
+    List<OrderNet> orderNetsForUpdate(Long orderId);
+
+    /** 주문별 순적립(목록·상세 표시용) */
+    java.util.Map<Long, Long> orderNets(java.util.Collection<Long> orderIds);
+
+    /** 고객 누적 — 유형·증감별 합(부호 있음) */
+    List<TypeTotal> totalsByType(Long brandId, Long customerId);
+
+    /** 고객 여러 명 잔액 */
+    java.util.Map<Long, Long> balancesOf(java.util.Collection<Long> customerIds);
+
+    /** 판매주문 적립 취소는 잔액이 모자라도 기록한다(사용·차감 뒤 환수 — 음수 허용). 바뀐 잔액 */
+    long add(Long customerId, long delta);
+
+    record OrderNet(Long customerId, long net, int count) {}
+
+    record TypeTotal(PointTransactionType type, boolean positive, long sum) {}
 }

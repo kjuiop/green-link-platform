@@ -49,6 +49,10 @@ export interface OwnProduct {
   updatedByName: string | null
   /** 대표 사진 주소(#1103). 없으면 null */
   photoUrl: string | null
+  /** 적립 정책(#1207). 설정 전이면 CUSTOMER_RATE */
+  pointPolicy: import('./point').ProductPointPolicy
+  /** PRODUCT_RATE 일 때 % */
+  pointRate: number | null
 }
 
 /**

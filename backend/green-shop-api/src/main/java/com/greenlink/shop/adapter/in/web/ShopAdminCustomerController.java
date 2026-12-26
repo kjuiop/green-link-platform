@@ -36,8 +36,12 @@ public class ShopAdminCustomerController {
     private final ShopPointManagementUseCase pointUseCase;
     private final Clock clock;
 
+    private final com.greenlink.shopcore.application.point.usecase.ShopPointRateUseCase pointRates;
+
     public ShopAdminCustomerController(ShopCustomerManagementUseCase customerUseCase,
-                                       ShopPointManagementUseCase pointUseCase, Clock clock) {
+                                       ShopPointManagementUseCase pointUseCase, Clock clock,
+                                       com.greenlink.shopcore.application.point.usecase.ShopPointRateUseCase pointRates) {
+        this.pointRates = pointRates;
         this.customerUseCase = customerUseCase;
         this.pointUseCase = pointUseCase;
         this.clock = clock;
@@ -50,8 +54,31 @@ public class ShopAdminCustomerController {
                                           @RequestParam(defaultValue = "0") int page,
                                           @RequestParam(defaultValue = "20") int size,
                                           @AuthenticationPrincipal ShopPrincipal principal) {
-        return AdminCustomerListResponse.from(
-            customerUseCase.list(principal.toActor(), brandId, keyword, segment, page, size));
+        var view = customerUseCase.list(principal.toActor(), brandId, keyword, segment, page, size);
+        var ids = view.items().stream().map(s -> s.customer().getId()).toList();
+        return AdminCustomerListResponse.from(view, pointRates.customerRates(brandId, ids), pointRates.balances(ids));
+    }
+
+    /** 고객 기본 적립률(#1207). rate null = 미설정 */
+    public record PointRateRequest(java.math.BigDecimal rate) {}
+
+    public record PointRateResponse(java.math.BigDecimal rate) {}
+
+    @GetMapping("/{customerId}/point-rate")
+    public PointRateResponse pointRate(@PathVariable Long brandId, @PathVariable Long customerId,
+                                       @AuthenticationPrincipal ShopPrincipal principal) {
+        customerUseCase.get(principal.toActor(), brandId, customerId);
+        return new PointRateResponse(com.greenlink.shopcore.domain.point.model.PointRate.toPercent(
+            pointRates.customerRates(brandId, java.util.List.of(customerId)).get(customerId)));
+    }
+
+    @PutMapping("/{customerId}/point-rate")
+    public PointRateResponse updatePointRate(@PathVariable Long brandId, @PathVariable Long customerId,
+                                             @RequestBody PointRateRequest request,
+                                             @AuthenticationPrincipal ShopPrincipal principal) {
+        pointRates.setCustomerRate(principal.toActor(), brandId, customerId, request.rate());
+        return new PointRateResponse(com.greenlink.shopcore.domain.point.model.PointRate.toPercent(
+            pointRates.customerRates(brandId, java.util.List.of(customerId)).get(customerId)));
     }
 
     /** 직원 고객 등록(#1095). 유선 번호 가능, 같은 번호가 있으면 409 SHOP_CUSTOMER_004 */

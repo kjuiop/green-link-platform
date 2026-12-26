@@ -1,5 +1,7 @@
 package com.greenlink.shopcore.application.deposit.service;
 
+import com.greenlink.shopcore.application.point.service.OrderPointSync;
+
 import com.greenlink.shopcore.application.audit.dto.AuditEntry;
 import com.greenlink.shopcore.application.audit.service.AuditRecorder;
 import com.greenlink.shopcore.application.deposit.dto.AllocationLine;
@@ -39,13 +41,15 @@ public class ShopDepositWriter {
     private final ShopOrderRepository orderRepository;
     private final ShopLedgerRepository ledgerRepository;
     private final AuditRecorder audit;
+    private final OrderPointSync pointSync;
 
     public ShopDepositWriter(ShopDepositRepository depositRepository, ShopOrderRepository orderRepository,
-                             ShopLedgerRepository ledgerRepository, AuditRecorder audit) {
+                             ShopLedgerRepository ledgerRepository, AuditRecorder audit, OrderPointSync pointSync) {
         this.depositRepository = depositRepository;
         this.orderRepository = orderRepository;
         this.ledgerRepository = ledgerRepository;
         this.audit = audit;
+        this.pointSync = pointSync;
     }
 
     @Transactional
@@ -57,6 +61,7 @@ public class ShopDepositWriter {
         ShopDeposit saved = depositRepository.save(deposit);
         audit.record(AuditEntry.of(AuditAction.DEPOSIT_CREATE, companyId, brandId, "DEPOSIT", saved.getId(),
             saved.getReceivedOn() + " · " + saved.getAmount() + "원 · 배분 " + lines.size() + "건"));
+        pointSync.afterPayment(brandId, lines.keySet());
         return saved;
     }
 
@@ -70,6 +75,7 @@ public class ShopDepositWriter {
         ShopDeposit saved = depositRepository.save(deposit);
         audit.record(AuditEntry.of(AuditAction.DEPOSIT_ALLOCATE, saved.getCompanyId(), brandId, "DEPOSIT", depositId,
             "배분 " + merged.size() + "건 · " + merged.values().stream().mapToLong(Long::longValue).sum() + "원"));
+        pointSync.afterPayment(brandId, merged.keySet());
         return saved;
     }
 
@@ -80,6 +86,7 @@ public class ShopDepositWriter {
         ShopDeposit saved = depositRepository.save(deposit);
         audit.record(AuditEntry.of(AuditAction.DEPOSIT_RELEASE, saved.getCompanyId(), brandId, "DEPOSIT", depositId,
             "주문 " + released.orderId() + " · " + released.amount() + "원"));
+        pointSync.afterPayment(brandId, java.util.List.of(released.orderId()));
         return saved;
     }
 
@@ -90,6 +97,8 @@ public class ShopDepositWriter {
         ShopDeposit saved = depositRepository.save(deposit);
         audit.record(AuditEntry.of(AuditAction.DEPOSIT_CANCEL, saved.getCompanyId(), brandId, "DEPOSIT", depositId,
             saved.getAmount() + "원 · " + saved.getCancelReason()));
+        // 취소된 입금의 배분 주문 — 미수가 생기면 적립 취소
+        pointSync.afterPayment(brandId, saved.getAllocations().stream().map(DepositAllocation::orderId).toList());
         return saved;
     }
 
@@ -170,6 +179,7 @@ public class ShopDepositWriter {
         }
         audit.record(AuditEntry.of(AuditAction.DEPOSIT_PREPAID_USE, order.getCompanyId(), brandId, "ORDER", orderId,
             order.getOrderNo() + " · " + use + "원 · 입금 " + used + "건"));
+        pointSync.afterPayment(brandId, java.util.List.of(orderId));
         return use;
     }
 

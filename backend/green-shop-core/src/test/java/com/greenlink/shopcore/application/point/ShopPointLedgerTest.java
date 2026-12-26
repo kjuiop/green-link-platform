@@ -8,6 +8,7 @@ import com.greenlink.shopcore.domain.customer.model.ShopCustomer;
 import com.greenlink.shopcore.domain.customer.model.ShopCustomerType;
 import com.greenlink.shopcore.domain.customer.port.ShopCustomerRepository;
 import com.greenlink.shopcore.domain.order.model.ShopOrder;
+import com.greenlink.shopcore.domain.order.model.ShopOrderIntake;
 import com.greenlink.shopcore.domain.order.model.ShopOrderStatus;
 import com.greenlink.shopcore.domain.point.model.PointPolicy;
 import com.greenlink.shopcore.domain.point.model.PointTransaction;
@@ -71,6 +72,7 @@ class ShopPointLedgerTest {
         given(o.getOrderNo()).willReturn("S-20261206-ABC234");
         given(o.getTotalAmount()).willReturn(amount);
         given(o.getStatus()).willReturn(ShopOrderStatus.ORDERED);
+        given(o.getIntake()).willReturn(com.greenlink.shopcore.domain.order.model.ShopOrderIntake.aiFlower());
         return o;
     }
 
@@ -107,6 +109,18 @@ class ShopPointLedgerTest {
         ledger.earnForDelivery(order(30L, 60_000), NOW);
 
         verify(pointRepository, never()).increase(any(), anyLong());
+        verify(pointRepository, never()).append(any());
+    }
+
+    @Test
+    void 직원_접수_주문은_배송_완료_5퍼센트_적립을_하지_않는다() {
+        ShopOrder staff = order(30L, 60_000);
+        ShopOrderIntake intake = mock(ShopOrderIntake.class);
+        given(intake.channel()).willReturn(com.greenlink.shopcore.domain.order.model.OrderChannel.PHONE);
+        given(staff.getIntake()).willReturn(intake);
+
+        ledger.earnForDelivery(staff, NOW);
+
         verify(pointRepository, never()).append(any());
     }
 

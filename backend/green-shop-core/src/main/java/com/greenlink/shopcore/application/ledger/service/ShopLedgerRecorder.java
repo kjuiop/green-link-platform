@@ -1,5 +1,7 @@
 package com.greenlink.shopcore.application.ledger.service;
 
+import com.greenlink.shopcore.application.point.service.OrderPointSync;
+
 import com.greenlink.shopcore.domain.ledger.model.LedgerEntry;
 import com.greenlink.shopcore.domain.ledger.model.OrderLedger;
 import com.greenlink.shopcore.domain.ledger.port.ShopLedgerRepository;
@@ -21,10 +23,12 @@ import java.util.List;
 public class ShopLedgerRecorder {
 
     private final ShopLedgerRepository ledgerRepository;
+    private final OrderPointSync pointSync;
     private final Clock clock;
 
-    public ShopLedgerRecorder(ShopLedgerRepository ledgerRepository, Clock clock) {
+    public ShopLedgerRecorder(ShopLedgerRepository ledgerRepository, OrderPointSync pointSync, Clock clock) {
         this.ledgerRepository = ledgerRepository;
+        this.pointSync = pointSync;
         this.clock = clock;
     }
 
@@ -39,5 +43,7 @@ public class ShopLedgerRecorder {
         if (!entries.isEmpty()) {
             ledgerRepository.saveAll(entries);
         }
+        // 판매주문 포인트(#1207)도 같은 자리에서 맞춘다 — 주문 저장마다 불리는 곳(LedgerSyncCoverageTest)
+        pointSync.afterOrderSaved(saved);
     }
 }

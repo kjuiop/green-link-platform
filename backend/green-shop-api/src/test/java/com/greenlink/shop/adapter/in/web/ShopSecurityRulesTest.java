@@ -101,7 +101,7 @@ class ShopSecurityRulesTest {
     @Import({SecurityConfig.class, ShopJwtProvider.class, GlobalExceptionHandler.class,
         ShopAuthController.class, ShopSignupController.class, ShopPasswordSetupController.class, ClientIpResolver.class, AccessRequestController.class, MemberController.class, BrandController.class, MenuController.class, OnurimApplicationController.class,
         MenuManagementController.class, CompanyOverviewController.class,
-        BrandSaleSettingController.class, ShopCustomerProductController.class, ShopCustomerOrderController.class, ShopAdminOrderController.class, ShopAdminDashboardController.class, ShopAdminLedgerController.class, ShopAdminDepositController.class, ShopAdminInvoiceController.class, InvoiceExcelWriter.class, BrandBusinessInfoController.class, ShopAdminOrderPhotoController.class, ShopAdminPrintController.class, ShopAdminOrderDocumentController.class, ShopAdminOrderEvidenceController.class, ShopAdminStatementController.class,
+        BrandSaleSettingController.class, ShopCustomerProductController.class, ShopCustomerOrderController.class, ShopAdminOrderController.class, ShopAdminDashboardController.class, ShopAdminLedgerController.class, ShopAdminDepositController.class, ShopAdminInvoiceController.class, InvoiceExcelWriter.class, BrandBusinessInfoController.class, ShopAdminOrderPhotoController.class, ShopAdminPrintController.class, ShopAdminOrderDocumentController.class, ShopAdminOrderEvidenceController.class, ShopAdminStatementController.class, ShopAdminOrderPointController.class,
         ShopCustomerAiController.class, ShopAdminAiSettingController.class, ShopConversationLogController.class,
         ShopCustomerPlaceController.class, ShopAdminSiteSettingController.class, ShopCustomerVendorController.class,
         ShopAdminCustomerController.class, ShopAdminCustomerContactController.class, ShopCustomerSenderController.class,
@@ -209,6 +209,9 @@ class ShopSecurityRulesTest {
         @Bean com.greenlink.shopcore.application.evidence.usecase.ShopOrderEvidenceUseCase shopOrderEvidenceUseCase() {
             return mock(com.greenlink.shopcore.application.evidence.usecase.ShopOrderEvidenceUseCase.class);
         }
+        @Bean com.greenlink.shopcore.application.point.usecase.ShopPointRateUseCase shopPointRateUseCase() {
+            return mock(com.greenlink.shopcore.application.point.usecase.ShopPointRateUseCase.class);
+        }
         @Bean com.greenlink.shopcore.application.statement.usecase.ShopStatementUseCase shopStatementUseCase() {
             return mock(com.greenlink.shopcore.application.statement.usecase.ShopStatementUseCase.class);
         }
@@ -311,6 +314,7 @@ class ShopSecurityRulesTest {
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderDeliveryChangeUseCase deliveryChangeUseCase;
     @Autowired com.greenlink.shopcore.application.evidence.usecase.ShopOrderEvidenceUseCase evidenceUseCase;
     @Autowired com.greenlink.shopcore.application.statement.usecase.ShopStatementUseCase statementUseCase;
+    @Autowired com.greenlink.shopcore.application.point.usecase.ShopPointRateUseCase pointRateUseCase;
     @Autowired com.greenlink.shopcore.application.order.usecase.ShopOrderIntakeLookupUseCase intakeLookupUseCase;
     @Autowired com.greenlink.shopcore.application.ownproduct.usecase.OwnProductManagementUseCase ownProductUseCase;
 
@@ -2686,5 +2690,47 @@ class ShopSecurityRulesTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.payments[0].method").value("TRANSFER"))
             .andExpect(jsonPath("$.paidTotal").value(50000));
+    }
+
+    @Test
+    void 적립률_API는_인증이_필요하고_설정값과_예상_포인트를_돌려준다() throws Exception {
+        mvc.perform(put("/api/brands/1/customers/3/point-rate").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"rate\":3}")).andExpect(status().isUnauthorized());
+        mvc.perform(put("/api/brands/1/products/4/point-policy").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"policy\":\"EXCLUDED\"}")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/brands/1/orders/5/points")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/brands/1/orders/points-preview").contentType(MediaType.APPLICATION_JSON)
+            .content("{}")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/brands/1/orders/5/points").header("Authorization", limited()))
+            .andExpect(status().isForbidden());
+
+        when(pointRateUseCase.customerRates(eq(1L), any())).thenReturn(java.util.Map.of(3L, 350));
+        mvc.perform(put("/api/brands/1/customers/3/point-rate").header("Authorization", brandAdmin())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"rate\":3.5}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.rate").value(3.5));
+        verify(pointRateUseCase).setCustomerRate(any(), eq(1L), eq(3L), eq(new java.math.BigDecimal("3.5")));
+
+        when(pointRateUseCase.setProductPolicy(any(), eq(1L), eq(4L),
+            eq(com.greenlink.shopcore.domain.point.model.ProductPointPolicy.PRODUCT_RATE), any()))
+            .thenReturn(com.greenlink.shopcore.domain.point.model.ProductPointSetting.of(4L,
+                com.greenlink.shopcore.domain.point.model.ProductPointPolicy.PRODUCT_RATE, 1000));
+        mvc.perform(put("/api/brands/1/products/4/point-policy").header("Authorization", brandAdmin())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"policy\":\"PRODUCT_RATE\",\"rate\":10}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.pointPolicy").value("PRODUCT_RATE"))
+            .andExpect(jsonPath("$.pointRate").value(10));
+
+        var plan = new com.greenlink.shopcore.domain.point.model.OrderPointPlan(null, 1L, 3L,
+            List.of(new com.greenlink.shopcore.domain.point.model.OrderPointPlan.Line("own:4", "장미", 50000, 50000, 1000,
+                com.greenlink.shopcore.domain.point.model.PointRateSource.PRODUCT, 5000)), 5000, "sig");
+        when(pointRateUseCase.preview(any(), eq(1L), eq(3L), any(), eq(0L), eq(null))).thenReturn(plan);
+        mvc.perform(post("/api/brands/1/orders/points-preview").header("Authorization", brandAdmin())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"customerId\":3,\"lines\":[{\"ownProductId\":4,\"name\":\"장미\",\"lineAmount\":50000}]}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.expectedPoints").value(5000))
+            .andExpect(jsonPath("$.lines[0].rate").value(10))
+            .andExpect(jsonPath("$.lines[0].source").value("PRODUCT"));
     }
 }

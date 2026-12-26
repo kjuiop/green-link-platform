@@ -59,4 +59,45 @@ class ShopPointPersistenceAdapter implements ShopPointRepository {
     public void moveTransactions(Long brandId, Long fromCustomerId, Long toCustomerId) {
         jpaRepository.moveTransactions(brandId, fromCustomerId, toCustomerId);
     }
+
+    @Override
+    public List<OrderNet> orderNetsForUpdate(Long orderId) {
+        return jpaRepository.orderNetsForUpdate(orderId).stream()
+            .map(r -> new OrderNet(((Number) r[0]).longValue(), ((Number) r[1]).longValue(), ((Number) r[2]).intValue()))
+            .toList();
+    }
+
+    @Override
+    public java.util.Map<Long, Long> orderNets(java.util.Collection<Long> orderIds) {
+        if (orderIds == null || orderIds.isEmpty()) {
+            return java.util.Map.of();
+        }
+        java.util.Map<Long, Long> out = new java.util.HashMap<>();
+        jpaRepository.orderNets(orderIds).forEach(r -> out.put((Long) r[0], ((Number) r[1]).longValue()));
+        return out;
+    }
+
+    @Override
+    public List<TypeTotal> totalsByType(Long brandId, Long customerId) {
+        return jpaRepository.totalsByType(brandId, customerId).stream()
+            .map(r -> new TypeTotal(PointTransactionType.valueOf((String) r[0]), ((Number) r[1]).intValue() == 1,
+                ((Number) r[2]).longValue()))
+            .toList();
+    }
+
+    @Override
+    public java.util.Map<Long, Long> balancesOf(java.util.Collection<Long> customerIds) {
+        if (customerIds == null || customerIds.isEmpty()) {
+            return java.util.Map.of();
+        }
+        java.util.Map<Long, Long> out = new java.util.HashMap<>();
+        jpaRepository.balancesOf(customerIds)
+            .forEach(r -> out.put(((Number) r[0]).longValue(), ((Number) r[1]).longValue()));
+        return out;
+    }
+
+    @Override
+    public long add(Long customerId, long delta) {
+        return increase(customerId, delta);
+    }
 }

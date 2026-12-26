@@ -22,8 +22,8 @@ function errorMessage(e: unknown, fallback: string): string {
 type Direction = 'GIVE' | 'TAKE'
 
 /**
- * 고객 상세 안의 포인트 — 잔액·적립 예정·내역, 회원이면 지급·차감(사유 필수).
- * 적립은 배송 완료 때 자동, 탈퇴하면 잔액이 소멸된다.
+ * 고객 상세 안의 포인트 — 잔액·누적 합계·내역, 회원이면 지급·차감(사유 필수).
+ * 직원 접수 주문은 고객·상품 적립률로 전액 입금 때 적립(#1207), AI flower 주문은 배송 완료 때 5%.
  */
 export function CustomerPoints({ brandId, customerId, member }: { brandId: number; customerId: number; member: boolean }) {
   const [data, setData] = useState<AdminPointSummary | null>(null)
@@ -81,6 +81,22 @@ export function CustomerPoints({ brandId, customerId, member }: { brandId: numbe
             {data.pending > 0 && <span className="text-xs text-gray-500">적립 예정 {points(data.pending)} (배송 완료 시)</span>}
           </div>
 
+          {data.totals && (
+            <dl className="grid grid-cols-4 gap-2 text-center text-xs">
+              {[
+                ['누적 적립', data.totals.earned],
+                ['사용', data.totals.used],
+                ['취소·환수', data.totals.cancelled],
+                ['관리자 조정', data.totals.adjusted],
+              ].map(([label, n]) => (
+                <div key={label} className="rounded-md border border-gray-100 px-1 py-1.5">
+                  <dt className="text-gray-500">{label}</dt>
+                  <dd className="font-medium">{points(n as number)}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+
           {member ? (
             <div className="space-y-2 rounded-md border border-gray-100 p-3">
               <div className="flex gap-2">
@@ -113,7 +129,9 @@ export function CustomerPoints({ brandId, customerId, member }: { brandId: numbe
               </Button>
             </div>
           ) : (
-            <p className="text-xs text-gray-400">비회원은 포인트가 적립되지 않고 지급·차감할 수 없어요.</p>
+            <p className="text-xs text-gray-400">
+              직원 접수 주문은 기본 적립률로 적립돼요. 관리자 지급·차감은 회원만 할 수 있어요.
+            </p>
           )}
 
           {data.items.length === 0 ? (

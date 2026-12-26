@@ -18,8 +18,12 @@ import java.time.LocalDateTime;
 /** 포인트 거래 내역. 같은 주문의 같은 유형(적립 등)은 한 번만((order_id, type) 유니크, order_id null 은 중복 허용). */
 @Entity
 @Table(name = "shop_point_transactions",
-    uniqueConstraints = @UniqueConstraint(name = "uk_shop_point_tx_order_type", columnNames = {"order_id", "type"}),
-    indexes = @Index(name = "idx_shop_point_tx_brand_customer", columnList = "brand_id, customer_id, id"))
+    uniqueConstraints = {
+        @UniqueConstraint(name = "uk_shop_point_tx_order_type", columnNames = {"order_id", "type"}),
+        @UniqueConstraint(name = "uk_shop_point_tx_dedup", columnNames = "dedup_key")},
+    indexes = {
+        @Index(name = "idx_shop_point_tx_brand_customer", columnList = "brand_id, customer_id, id"),
+        @Index(name = "idx_shop_point_tx_ref_order", columnList = "ref_order_id")})
 public class ShopPointTransactionJpaEntity {
 
     @Id
@@ -60,6 +64,14 @@ public class ShopPointTransactionJpaEntity {
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
+    /** 판매주문 적립·취소·조정(#1207)의 주문 — 한 주문에 여러 줄이라 order_id(유일) 대신 */
+    @Column(name = "ref_order_id")
+    private Long refOrderId;
+
+    /** 같은 변화를 두 번 쌓지 않게(ORDER:{주문}:{순번}) */
+    @Column(name = "dedup_key", length = 60)
+    private String dedupKey;
+
     protected ShopPointTransactionJpaEntity() {}
 
     static ShopPointTransactionJpaEntity from(PointTransaction t) {
@@ -75,11 +87,13 @@ public class ShopPointTransactionJpaEntity {
         e.adminId = t.adminId();
         e.adminName = t.adminName();
         e.createdAt = t.createdAt();
+        e.refOrderId = t.refOrderId();
+        e.dedupKey = t.dedupKey();
         return e;
     }
 
     PointTransaction toDomain() {
         return new PointTransaction(id, brandId, customerId, type, amount, balanceAfter, orderId, orderNo, reason, adminId,
-            adminName, createdAt);
+            adminName, createdAt, refOrderId, dedupKey);
     }
 }
