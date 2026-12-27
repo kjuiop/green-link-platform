@@ -24,10 +24,11 @@ import { ONURIM_PROGRESS_LABEL, ORDER_STATUS_LABEL } from '@/types/order'
 
 const SELECT_CLASS = 'h-8 rounded-md border border-gray-200 bg-white px-2 text-sm'
 
+// 온우림 상품 관리는 슈퍼관리자 전용 메뉴라 superOnly 항목은 슈퍼관리자에게만 보인다 (#1216)
 const QUICK_LINKS = [
-  { href: '/orders', label: '주문 관리', desc: '들어온 주문을 확인합니다', icon: ClipboardList },
-  { href: '/onurim-products', label: '판매 상품', desc: '판매가와 노출 상품을 정합니다', icon: PackageSearch },
-  { href: '/ai-settings', label: 'AI 설정', desc: '부고·청첩 문구 AI 읽기를 설정합니다', icon: Sparkles },
+  { href: '/orders', label: '주문 관리', desc: '들어온 주문을 확인합니다', icon: ClipboardList, superOnly: false },
+  { href: '/onurim-products', label: '판매 상품', desc: '판매가와 노출 상품을 정합니다', icon: PackageSearch, superOnly: true },
+  { href: '/ai-settings', label: 'AI 설정', desc: '부고·청첩 문구 AI 읽기를 설정합니다', icon: Sparkles, superOnly: false },
 ]
 
 function won(value: number): string {
@@ -68,6 +69,8 @@ function StatCard({
 
 export default function DashboardPage() {
   const { session } = useSession()
+  const isSuper = session?.role === 'SUPER_ADMIN'
+  const quickLinks = QUICK_LINKS.filter((link) => isSuper || !link.superOnly)
   const [brands, setBrands] = useState<Brand[] | null>(null)
   const [brandId, setBrandId] = useState<number | null>(null)
   const [summary, setSummary] = useState<DashboardSummary | null>(null)
@@ -148,7 +151,7 @@ export default function DashboardPage() {
         </Card>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <div className={cn('grid grid-cols-2 gap-4', isSuper ? 'lg:grid-cols-4' : 'lg:grid-cols-3')}>
             <StatCard
               title="오늘 주문"
               value={loading ? '-' : `${summary.todayOrders}건`}
@@ -176,12 +179,14 @@ export default function DashboardPage() {
               }
               tone="text-yellow-600"
             />
-            <StatCard
-              title="판매 중 상품"
-              value={loading ? '-' : `${summary.exposedProducts}개`}
-              sub={loading || summary.reverseMarginProducts === 0 ? undefined : `역마진 ${summary.reverseMarginProducts}개 (노출 안 됨)`}
-              href="/onurim-products"
-            />
+            {isSuper && (
+              <StatCard
+                title="판매 중 상품"
+                value={loading ? '-' : `${summary.exposedProducts}개`}
+                sub={loading || summary.reverseMarginProducts === 0 ? undefined : `역마진 ${summary.reverseMarginProducts}개 (노출 안 됨)`}
+                href="/onurim-products"
+              />
+            )}
           </div>
 
           {brandId !== null && (
@@ -273,8 +278,8 @@ export default function DashboardPage() {
         </>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        {QUICK_LINKS.map(({ href, label, desc, icon: Icon }) => (
+      <div className={cn('grid gap-4', quickLinks.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2')}>
+        {quickLinks.map(({ href, label, desc, icon: Icon }) => (
           <Link key={href} href={href}>
             <Card className="h-full transition-colors hover:bg-gray-50">
               <CardContent className="flex items-center gap-3 py-4">
