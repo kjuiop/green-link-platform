@@ -229,3 +229,62 @@ export interface CustomerContactInput {
 export const CUSTOMER_CONTACT_NAME_MAX = 50
 export const CUSTOMER_CONTACT_MEMO_MAX = 100
 export const CUSTOMER_CONTACT_LIMIT = 50
+
+/** 고객 추가 정보(#1220). 예전 프로그램에서 옮겨 온 항목 — 나중에 홈페이지와 연동 */
+export interface CustomerExtras {
+  legacyNo: string | null
+  groupCode: string | null
+  ceoName: string | null
+  department: string | null
+  jobTitle: string | null
+  tel: string | null
+  workPostalCode: string | null
+  workAddress: string | null
+  homePostalCode: string | null
+  homeAddress: string | null
+  orderer: string | null
+  birthDate: string | null
+  anniversary: string | null
+  bizName: string | null
+  legacyRegisteredOn: string | null
+  legacyOrderCount: number | null
+  senderNames: string[]
+}
+
+export const CUSTOMER_SENDER_LIMIT = 30
+
+/** 엑셀 가져오기 미리보기(#1220) */
+export interface ImportFieldChange {
+  rowNo: number | null
+  field: string
+  before: string | null
+  after: string | null
+  action: 'FILLED' | 'OVERWRITTEN' | 'KEPT'
+}
+
+export interface CustomerImportPreview {
+  token: string
+  totalRows: number
+  customers: number
+  newCustomers: number
+  existingCustomers: number
+  mergedRows: number
+  errorRows: number
+  warningCount: number
+  pointsTotal: number
+  segmentValues: { value: string; count: number; suggested: 'PERSONAL' | 'BUSINESS' }[]
+  errors: { rowNo: number; message: string }[]
+  warnings: { rowNo: number; message: string }[]
+  merges: { phone: string; name: string; rows: number[]; existingCustomerId: number | null; changes: ImportFieldChange[] }[]
+}
+
+export interface CustomerImportChunkResult {
+  offset: number
+  processed: number
+  created: number
+  merged: number
+  unchanged: number
+  pointsGranted: number
+  nextOffset: number
+  total: number
+}

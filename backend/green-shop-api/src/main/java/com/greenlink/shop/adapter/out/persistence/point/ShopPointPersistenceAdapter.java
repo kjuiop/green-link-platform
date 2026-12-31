@@ -50,6 +50,11 @@ class ShopPointPersistenceAdapter implements ShopPointRepository {
     }
 
     @Override
+    public boolean existsDedupKey(String dedupKey) {
+        return jpaRepository.existsByDedupKey(dedupKey);
+    }
+
+    @Override
     public List<PointTransaction> findRecent(Long brandId, Long customerId, LocalDateTime since, int limit) {
         return jpaRepository.findRecent(brandId, customerId, since, PageRequest.of(0, limit)).stream()
             .map(ShopPointTransactionJpaEntity::toDomain).toList();

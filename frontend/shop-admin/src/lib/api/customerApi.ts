@@ -4,6 +4,9 @@ import type {
   AdminPointSummary,
   CustomerContact,
   CustomerContactInput,
+  CustomerExtras,
+  CustomerImportChunkResult,
+  CustomerImportPreview,
   CustomerDuplicates,
   CustomerProfileInput,
   CustomerSegmentFilter,
@@ -85,4 +88,34 @@ export function updateCustomerContact(
 
 export function deleteCustomerContact(brandId: number, customerId: number, contactId: number): Promise<void> {
   return apiFetch<void>(`${base(brandId)}/${customerId}/contacts/${contactId}`, { method: 'DELETE' })
+}
+
+/** 고객 추가 정보(#1220) */
+export function fetchCustomerExtras(brandId: number, customerId: number): Promise<CustomerExtras> {
+  return apiFetch<CustomerExtras>(`${base(brandId)}/${customerId}/extras`)
+}
+
+export function updateCustomerExtras(brandId: number, customerId: number, body: CustomerExtras): Promise<CustomerExtras> {
+  return apiFetch<CustomerExtras>(`${base(brandId)}/${customerId}/extras`, { method: 'PUT', body })
+}
+
+/** 엑셀 가져오기 미리보기(#1220): 저장하지 않는다. 슈퍼·파트너 관리자만 */
+export function previewCustomerImport(brandId: number, file: File): Promise<CustomerImportPreview> {
+  const form = new FormData()
+  form.append('file', file)
+  return apiFetch<CustomerImportPreview>(`${base(brandId)}/import/preview`, { method: 'POST', body: form })
+}
+
+/** 미리보기 고객 목록의 [offset, offset+limit) 저장. 같은 묶음을 다시 보내도 두 번 들어가지 않는다 */
+export function commitCustomerImport(
+  brandId: number,
+  token: string,
+  segmentMap: Record<string, 'PERSONAL' | 'BUSINESS'>,
+  offset: number,
+  limit: number,
+): Promise<CustomerImportChunkResult> {
+  return apiFetch<CustomerImportChunkResult>(`${base(brandId)}/import/${encodeURIComponent(token)}/commit`, {
+    method: 'POST',
+    body: { segmentMap, offset, limit },
+  })
 }

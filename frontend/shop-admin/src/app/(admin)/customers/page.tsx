@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { CustomerConversations } from '@/components/customers/CustomerConversations'
 import { CustomerContacts } from '@/components/customers/CustomerContacts'
+import { CustomerExtrasSection } from '@/components/customers/CustomerExtrasSection'
+import { CustomerImportDialog } from '@/components/customers/CustomerImportDialog'
 import { CustomerPoints } from '@/components/customers/CustomerPoints'
 import { CustomerStatement } from '@/components/customers/CustomerStatement'
 import { CustomerProfileDialog } from '@/components/customers/CustomerProfileDialog'
@@ -127,6 +129,7 @@ function CustomersView() {
   const [memoSaved, setMemoSaved] = useState(false)
   /** 등록·수정 팝업: 'create' 등록, 'edit' 지금 상세 수정. 열 때마다 key 로 새로 마운트 */
   const [profileDialog, setProfileDialog] = useState<null | 'create' | 'edit'>(null)
+  const [importOpen, setImportOpen] = useState(false)
   const [dialogKey, setDialogKey] = useState(0)
 
   useEffect(() => {
@@ -267,6 +270,8 @@ function CustomersView() {
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.size)) : 1
   const memoChanged = detail !== null && memo.trim() !== (detail.memo ?? '')
   const memoTooLong = memo.trim().length > CUSTOMER_MEMO_MAX
+  /** 엑셀 가져오기(#1220)는 슈퍼·파트너 관리자만 */
+  const canImport = session?.role === 'SUPER_ADMIN' || session?.role === 'PARTNER_ADMIN'
 
   return (
     <div className="space-y-4">
@@ -274,6 +279,9 @@ function CustomersView() {
         <h1 className="text-xl font-bold">고객 관리</h1>
         {brands && brands.length > 0 && (
           <div className="flex items-center gap-2">
+          {canImport && (
+            <Button size="sm" variant="outline" onClick={() => setImportOpen(true)} disabled={brandId === null}>엑셀로 가져오기</Button>
+          )}
           <Button size="sm" onClick={() => openProfileDialog('create')} disabled={brandId === null}>고객 등록</Button>
           <select
             aria-label="브랜드 선택"
@@ -502,6 +510,10 @@ function CustomersView() {
                 </dl>
 
                 {brandId !== null && (
+                  <CustomerExtrasSection key={`extras-${detail.id}`} brandId={brandId} customerId={detail.id} />
+                )}
+
+                {brandId !== null && (
                   <CustomerContacts key={`contacts-${detail.id}`} brandId={brandId} customerId={detail.id} />
                 )}
 
@@ -582,6 +594,14 @@ function CustomersView() {
           </div>
         </SheetContent>
       </Sheet>
+
+      {importOpen && brandId !== null && (
+        <CustomerImportDialog
+          brandId={brandId}
+          onClose={() => setImportOpen(false)}
+          onDone={() => setReloadKey((k) => k + 1)}
+        />
+      )}
 
       {profileDialog !== null && brandId !== null && (profileDialog === 'create' || detail !== null) && (
         <CustomerProfileDialog

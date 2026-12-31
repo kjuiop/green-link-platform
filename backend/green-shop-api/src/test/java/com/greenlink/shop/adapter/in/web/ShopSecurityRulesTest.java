@@ -142,6 +142,12 @@ class ShopSecurityRulesTest {
         @Bean com.greenlink.shopcore.application.customer.usecase.ShopCustomerContactUseCase shopCustomerContactUseCase() {
             return mock(com.greenlink.shopcore.application.customer.usecase.ShopCustomerContactUseCase.class);
         }
+        @Bean com.greenlink.shopcore.application.customer.importing.CustomerImportUseCase customerImportUseCase() {
+            return mock(com.greenlink.shopcore.application.customer.importing.CustomerImportUseCase.class);
+        }
+        @Bean com.greenlink.shopcore.application.customer.usecase.ShopCustomerExtrasUseCase shopCustomerExtrasUseCase() {
+            return mock(com.greenlink.shopcore.application.customer.usecase.ShopCustomerExtrasUseCase.class);
+        }
         @Bean com.greenlink.shopcore.application.customerauth.usecase.MemberSenderUseCase memberSenderUseCase() {
             return mock(com.greenlink.shopcore.application.customerauth.usecase.MemberSenderUseCase.class);
         }

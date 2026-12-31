@@ -14,6 +14,8 @@ interface ShopPointTransactionJpaRepository extends JpaRepository<ShopPointTrans
 
     boolean existsByOrderIdAndType(Long orderId, PointTransactionType type);
 
+    boolean existsByDedupKey(String dedupKey);
+
     @Query("select t from ShopPointTransactionJpaEntity t where t.brandId = :brandId and t.customerId = :customerId"
         + " and (:since is null or t.createdAt >= :since) order by t.id desc")
     List<ShopPointTransactionJpaEntity> findRecent(@Param("brandId") Long brandId, @Param("customerId") Long customerId,

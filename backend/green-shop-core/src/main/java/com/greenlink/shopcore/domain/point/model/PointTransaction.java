@@ -38,6 +38,19 @@ public record PointTransaction(Long id, Long brandId, Long customerId, PointTran
             null, null, now);
     }
 
+    /** 예전 프로그램 적립포인트 이관(#1220). 고객 번호당 한 번(dedupKey) */
+    public static PointTransaction imported(Long brandId, Long customerId, long amount, long balanceAfter,
+                                            String phone, Long adminId, String adminName, LocalDateTime now) {
+        return new PointTransaction(null, brandId, customerId, PointTransactionType.ADJUST, amount, balanceAfter, null,
+            null, IMPORT_REASON, adminId, adminName, now, null, importKey(brandId, phone));
+    }
+
+    public static final String IMPORT_REASON = "예전 프로그램 적립포인트 이관";
+
+    public static String importKey(Long brandId, String phone) {
+        return "IMPORT:" + brandId + ":" + phone;
+    }
+
     public static PointTransaction adjust(Long brandId, Long customerId, long delta, long balanceAfter, String reason,
                                           Long adminId, String adminName, LocalDateTime now) {
         return new PointTransaction(null, brandId, customerId, PointTransactionType.ADJUST, delta, balanceAfter, null,

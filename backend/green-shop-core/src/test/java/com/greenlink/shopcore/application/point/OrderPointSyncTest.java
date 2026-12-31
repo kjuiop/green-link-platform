@@ -87,6 +87,7 @@ class OrderPointSyncTest {
             return t;
         }
         public boolean existsEarn(Long orderId) { return false; }
+        public boolean existsDedupKey(String key) { return rows.stream().anyMatch(r -> key.equals(r.dedupKey())); }
         public List<PointTransaction> findRecent(Long b, Long c, LocalDateTime s, int l) { return rows; }
         public void moveTransactions(Long b, Long f, Long t) {}
         public List<OrderNet> orderNetsForUpdate(Long orderId) {
