@@ -58,6 +58,22 @@ class CustomerExcelReaderTest {
     }
 
     @Test
+    void 발주자1_2_칸을_모두_읽어_잇는다() throws IOException {
+        byte[] file = xlsx(new String[][]{
+            {"핸드폰", "발주자1", "발주자2", "발주자"},
+            {"010-1111-2222", "김부장", "이과장", "김부장"},
+            {"010-3333-4444", null, "박대리", null},
+            {"010-5555-6666", "가".repeat(40), "나".repeat(40), null},
+        });
+
+        List<RawImportRow> rows = new CustomerExcelReader().read(new ByteArrayInputStream(file));
+
+        assertThat(rows.get(0).values()).containsEntry(ImportField.ORDERER, "김부장, 이과장");
+        assertThat(rows.get(1).values()).containsEntry(ImportField.ORDERER, "박대리");
+        assertThat(rows.get(2).values().get(ImportField.ORDERER)).hasSize(ImportField.ORDERER.max());
+    }
+
+    @Test
     void 번호_머리글이_없으면_읽지_않는다() throws IOException {
         byte[] file = xlsx(new String[][]{{"이름", "주소"}, {"홍길동", "서울"}});
         assertThatThrownBy(() -> new CustomerExcelReader().read(new ByteArrayInputStream(file)))

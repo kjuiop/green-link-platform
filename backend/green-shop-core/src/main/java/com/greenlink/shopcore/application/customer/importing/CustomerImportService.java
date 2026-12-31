@@ -39,7 +39,7 @@ public class CustomerImportService implements CustomerImportUseCase {
     static final int MAX_ROWS = 20_000;
     static final int LIST_LIMIT = 300;
     static final int CHUNK_MAX = 500;
-    private static final Pattern BUSINESS_WORDS = Pattern.compile("기업|법인|회사|업체|거래처|사업|단체|관공서");
+    private static final Pattern BUSINESS_WORDS = Pattern.compile("기업|법인|회사|업체|거래처|사업|단체|관공서|화원|꽃집");
 
     private final BrandAccessUseCase brandAccess;
     private final ShopBrandRepository brandRepository;

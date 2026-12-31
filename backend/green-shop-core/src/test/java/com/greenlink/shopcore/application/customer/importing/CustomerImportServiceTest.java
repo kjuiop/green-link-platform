@@ -1,5 +1,6 @@
 package com.greenlink.shopcore.application.customer.importing;
 
+import com.greenlink.shopcore.domain.customer.model.ShopCustomerSegment;
 import com.greenlink.shopcore.application.auth.port.IdentityVerifier;
 import com.greenlink.shopcore.application.brand.usecase.BrandAccessUseCase;
 import com.greenlink.shopcore.application.common.ManagementActor;
@@ -84,6 +85,13 @@ class CustomerImportServiceTest {
         assertThat(p.segmentValues().getFirst().suggested().name()).isEqualTo("BUSINESS");
         assertThat(p.merges()).hasSize(1);
         verifyNoInteractions(writer);
+    }
+
+    @Test
+    void 화원_꽃집은_기업으로_제안한다() {
+        assertThat(CustomerImportService.suggest("화원")).isEqualTo(ShopCustomerSegment.BUSINESS);
+        assertThat(CustomerImportService.suggest("꽃집")).isEqualTo(ShopCustomerSegment.BUSINESS);
+        assertThat(CustomerImportService.suggest("고객")).isEqualTo(ShopCustomerSegment.PERSONAL);
     }
 
     @Test
