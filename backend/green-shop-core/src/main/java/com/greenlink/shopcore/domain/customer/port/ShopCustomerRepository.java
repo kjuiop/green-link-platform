@@ -56,6 +56,9 @@ public interface ShopCustomerRepository {
     /** 거래처 정보·이름·수정자만 반영(주문·메모·회원 컬럼과 서로 덮어쓰지 않게) */
     ShopCustomer saveProfile(ShopCustomer customer);
 
+    /** 번호 여러 개로 이 브랜드 고객 찾기(#1220 엑셀 가져오기) */
+    List<ShopCustomer> findAllByBrandIdAndPhoneIn(Long brandId, java.util.Collection<String> phones);
+
     /** 같은 사업자번호 고객(중복 경고용), 최근 등록순 최대 limit */
     List<ShopCustomer> findByBrandIdAndBizNo(Long brandId, String bizNo, int limit);
 }

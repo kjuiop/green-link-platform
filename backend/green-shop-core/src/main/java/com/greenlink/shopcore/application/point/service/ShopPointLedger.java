@@ -107,6 +107,22 @@ public class ShopPointLedger {
         return saved;
     }
 
+    /**
+     * 예전 프로그램 적립포인트 이관(#1220, 엑셀 가져오기). 고객 번호당 한 번 — 이미 이관했으면 false.
+     * 가져오기 묶음 트랜잭션에 합류한다. 감사 로그는 묶음 단위로 가져오기가 남긴다.
+     */
+    @Transactional
+    public boolean importGrant(ShopCustomer customer, long points, Long adminId, String adminName, LocalDateTime now) {
+        if (points <= 0 || pointRepository.existsDedupKey(PointTransaction.importKey(customer.getBrandId(),
+            customer.getPhone()))) {
+            return false;
+        }
+        long balance = pointRepository.increase(customer.getId(), points);
+        pointRepository.append(PointTransaction.imported(customer.getBrandId(), customer.getId(), points, balance,
+            customer.getPhone(), adminId, adminName, now));
+        return true;
+    }
+
     /** 휴대폰 번호 변경으로 비회원 기록을 회원에 합칠 때: 거래 내역과 잔액을 옮긴다(비회원은 보통 0). */
     @Transactional
     public void mergeGuest(Long brandId, Long guestId, Long memberId) {

@@ -22,6 +22,9 @@ public interface ShopPointRepository {
 
     boolean existsEarn(Long orderId);
 
+    /** 같은 dedupKey 거래가 있는지(#1220 이관 중복 방지) */
+    boolean existsDedupKey(String dedupKey);
+
     /** 고객 내역 최신순. since 가 있으면 그 이후 거래만(지금 계정 가입 이후). */
     List<PointTransaction> findRecent(Long brandId, Long customerId, LocalDateTime since, int limit);
 

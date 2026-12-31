@@ -21,6 +21,7 @@ import java.util.Optional;
 class ShopCustomerPersistenceAdapter implements ShopCustomerRepository {
 
     private static final char ESCAPE = '\\';
+    private static final int PHONE_BATCH = 1000;
 
     private final ShopCustomerJpaRepository jpaRepository;
 
@@ -169,6 +170,19 @@ class ShopCustomerPersistenceAdapter implements ShopCustomerRepository {
         ShopCustomerJpaEntity entity = jpaRepository.findById(customer.getId()).orElseThrow();
         entity.applyProfile(customer);
         return jpaRepository.save(entity).toDomain();
+    }
+
+    /** IN 목록이 너무 길지 않게 1,000개씩 나눠 찾는다 */
+    @Override
+    @Transactional(readOnly = true)
+    public List<ShopCustomer> findAllByBrandIdAndPhoneIn(Long brandId, java.util.Collection<String> phones) {
+        List<String> all = new ArrayList<>(new java.util.LinkedHashSet<>(phones));
+        List<ShopCustomer> out = new ArrayList<>();
+        for (int i = 0; i < all.size(); i += PHONE_BATCH) {
+            jpaRepository.findAllByBrandIdAndPhoneIn(brandId, all.subList(i, Math.min(all.size(), i + PHONE_BATCH)))
+                .forEach(e -> out.add(e.toDomain()));
+        }
+        return out;
     }
 
     @Override
