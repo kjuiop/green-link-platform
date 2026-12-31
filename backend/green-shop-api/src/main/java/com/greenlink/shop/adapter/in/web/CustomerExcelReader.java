@@ -20,6 +20,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -30,6 +31,7 @@ import java.util.regex.Pattern;
  * 고객 엑셀(.xlsx·.xls) 첫 시트를 읽는다(#1220). 머리글 이름으로 칸을 찾으므로 칸 순서가 달라도 된다.
  * {@link ImportField} 에 맞는 머리글만 읽고, 나머지 칸(신용카드·DC카드·계좌번호 등)은 값을 읽지 않는다.
  * 머리글이 그냥 "우편번호" 면 바로 앞의 주소 칸(직장·홈·사업자)의 우편번호로 본다.
+ * "발주자"·"발주자1"·"발주자2"… 칸은 모두 읽어 ", " 로 이어 발주자 한 칸에 담는다(#1222).
  */
 @Component
 public class CustomerExcelReader {
@@ -37,6 +39,7 @@ public class CustomerExcelReader {
     static final int HEADER_SCAN_ROWS = 10;
     static final int MAX_ROWS = 20_000;
     private static final Pattern SENDER = Pattern.compile("^(?:보내는분|보내는사람|보내는이)(\\d{1,2})$");
+    private static final Pattern ORDERER = Pattern.compile("^(?:발주자|발주인)\\d{0,2}$");
     private static final Map<String, ImportField> ALIASES = new HashMap<>();
 
     static {
@@ -53,7 +56,6 @@ public class CustomerExcelReader {
         alias(ImportField.WORK_POSTAL, "직장우편번호", "회사우편번호");
         alias(ImportField.HOME_ADDRESS, "홈주소", "집주소", "자택주소");
         alias(ImportField.HOME_POSTAL, "홈우편번호", "집우편번호", "자택우편번호");
-        alias(ImportField.ORDERER, "발주자");
         alias(ImportField.EMAIL, "이메일", "email", "e-mail", "메일");
         alias(ImportField.BIRTH_DATE, "생년월일", "생일");
         alias(ImportField.ANNIVERSARY, "결혼기념일", "기념일");
@@ -105,6 +107,10 @@ public class CustomerExcelReader {
                         values.put(field, v);
                     }
                 });
+                String orderer = joinOrderers(row, header.orderers, formatter, evaluator);
+                if (!orderer.isEmpty()) {
+                    values.put(ImportField.ORDERER, orderer);
+                }
                 List<String> senders = new ArrayList<>();
                 header.senders.values().forEach(col -> {
                     String v = text(row.getCell(col), formatter, evaluator);
@@ -128,7 +134,22 @@ public class CustomerExcelReader {
         }
     }
 
-    private record Header(int rowIndex, Map<Integer, ImportField> fields, TreeMap<Integer, Integer> senders) {}
+    private record Header(int rowIndex, Map<Integer, ImportField> fields, TreeMap<Integer, Integer> senders,
+                          List<Integer> orderers) {}
+
+    /** 발주자 칸들의 값을 겹치지 않게 ", " 로 잇고, 발주자 최대 길이에서 자른다 */
+    private static String joinOrderers(Row row, List<Integer> cols, DataFormatter formatter, FormulaEvaluator evaluator) {
+        LinkedHashSet<String> names = new LinkedHashSet<>();
+        for (int col : cols) {
+            String v = text(row.getCell(col), formatter, evaluator);
+            if (!v.isEmpty()) {
+                names.add(v);
+            }
+        }
+        String joined = String.join(", ", names);
+        int max = ImportField.ORDERER.max();
+        return joined.length() > max ? joined.substring(0, max).strip() : joined;
+    }
 
     /** 앞 10행 중 알아본 머리글이 가장 많은 행(핸드폰·전화번호 중 하나는 있어야 한다) */
     private static Header findHeader(Sheet sheet, DataFormatter formatter, FormulaEvaluator evaluator) {
@@ -140,7 +161,7 @@ public class CustomerExcelReader {
                 continue;
             }
             Header h = parseHeader(r, row, formatter, evaluator);
-            int score = h.fields.size() + h.senders.size();
+            int score = h.fields.size() + h.senders.size() + (h.orderers.isEmpty() ? 0 : 1);
             boolean hasPhone = h.fields.containsValue(ImportField.MOBILE) || h.fields.containsValue(ImportField.TEL);
             if (hasPhone && score > bestScore) {
                 best = h;
@@ -156,6 +177,7 @@ public class CustomerExcelReader {
     private static Header parseHeader(int rowIndex, Row row, DataFormatter formatter, FormulaEvaluator evaluator) {
         Map<Integer, ImportField> fields = new TreeMap<>();
         TreeMap<Integer, Integer> senders = new TreeMap<>();
+        List<Integer> orderers = new ArrayList<>();
         ImportField lastAddress = null;
         for (Cell cell : row) {
             String k = key(text(cell, formatter, evaluator));
@@ -166,6 +188,10 @@ public class CustomerExcelReader {
             Matcher m = SENDER.matcher(k);
             if (m.matches()) {
                 senders.put(Integer.parseInt(m.group(1)), col);
+                continue;
+            }
+            if (ORDERER.matcher(k).matches()) {
+                orderers.add(col);
                 continue;
             }
             if (k.equals("우편번호")) {
@@ -184,7 +210,7 @@ public class CustomerExcelReader {
                 lastAddress = f;
             }
         }
-        return new Header(rowIndex, fields, senders);
+        return new Header(rowIndex, fields, senders, orderers);
     }
 
     private static ImportField postalOf(ImportField address) {
